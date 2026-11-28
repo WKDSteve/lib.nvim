@@ -37,8 +37,11 @@ The helper is started with `FILETREE_HELPER_SINK=lib.nvim.fs.helper` and answers
 `require('lib.nvim.fs.helper').on(kind, gen, payload)`, the only thing it can make the editor do.
 
 Right after the start the helper is asked `ping`. One that speaks another protocol (an old build below
-`stdpath("data")/filetree-helper/`) or does not answer within `PING_TIMEOUT_MS` is ended and counts as
-one that could not start; `require("filetree.native.fs.helper").build()` puts a matching one there.
+`stdpath("data")/filetree-helper/`) is ended and counts as one that could not start;
+`require("filetree.native.fs.helper").build()` puts a matching one there. One that does not answer within
+`PING_TIMEOUT_MS` is ended too, but only that request goes to the next tier: the next start waits
+`PING_RETRY_TIMEOUT_MS` (a fresh build checked by the virus scanner, a loaded machine), and only a second
+miss counts as an end.
 
 A helper that ends or cannot start is not started again in the session: every open request gets
 `"lost"`, and the user is told once. `state()` and `health(ok, info, warn)` say what is going on,

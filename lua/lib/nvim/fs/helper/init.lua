@@ -12,8 +12,9 @@
 --- - `request(method, arg, handler, opts?)`: a generation per request; an answer of a dropped request is
 ---   thrown away before anybody sees it; `drop(gen, method?)` forgets one (and tells the helper);
 ---   `tell(gen, method, arg)` says something more about one that is open (`"follow"` for a watch)
---- - The start asks `ping`: a helper of another protocol, or one that does not answer within
----   `PING_TIMEOUT_MS`, is ended and counts as one that could not start
+--- - The start asks `ping`: a helper of another protocol is ended and counts as one that could not
+---   start; one that does not answer within `PING_TIMEOUT_MS` is ended, that request goes to the next
+---   tier, and the next start waits `PING_RETRY_TIMEOUT_MS` before a second miss counts as an end
 --- - A helper that ends or cannot start is not started again in this session: every request still
 ---   open gets `"lost"`, the callers go on without it, and the user is told once
 --- - `state()`: everything at once, plain data
@@ -41,8 +42,13 @@ M.PROTOCOL = 3
 --- The module the helper calls back (`FILETREE_HELPER_SINK`).
 M.SINK = "lib.nvim.fs.helper"
 
---- How long the `ping` at start may take before the helper counts as broken (it is then ended).
+--- How long the `ping` at start may take before the start counts as failed (the process is then
+--- ended and the request goes to the next tier).
 M.PING_TIMEOUT_MS = 3000
+
+--- A first start that missed `PING_TIMEOUT_MS` is no loss yet (a fresh build scanned by the virus
+--- checker, a loaded machine): the next start waits this long, and only a second miss loses it.
+M.PING_RETRY_TIMEOUT_MS = 10000
 
 ---The command that runs the program `exe` (one argument more for `--version`). A seam for specs,
 ---which run a Lua stand-in through Neovim; plugins leave it alone.
@@ -72,6 +78,8 @@ local state = {
   found = nil,
   ---@type { version: string|nil, protocol: integer|nil }|nil  what the running helper said to `ping`
   info = nil,
+  ---@type boolean  a start already missed the `ping` time limit once
+  slow = false,
 }
 
 ---@return string
@@ -171,7 +179,7 @@ end
 ---@param reason string
 local function lose(reason)
   state.lost = reason
-  state.chan, state.pid = nil, nil
+  state.chan, state.pid, state.info = nil, nil, nil
   local waiting = state.handlers
   state.handlers = {}
   for _, handler in pairs(waiting) do
@@ -197,13 +205,15 @@ end
 ---Lua loop does exactly that) would keep the request waiting for ever.
 ---@param chan integer
 ---@param pid integer|nil
+---@param limit_ms integer
 ---@return { version: string|nil, protocol: integer|nil }|nil info
 ---@return string|nil err
-local function ping(chan, pid)
+---@return boolean|nil timed_out  The limit ran out (the program may just be slow), not a refusal.
+local function ping(chan, pid, limit_ms)
   local timer = pid and uv.new_timer() or nil
   local timed_out = false
   if timer then
-    timer:start(M.PING_TIMEOUT_MS, 0, function()
+    timer:start(limit_ms, 0, function()
       timed_out = true
       pcall(uv.kill, pid, "sigkill")
     end)
@@ -214,7 +224,7 @@ local function ping(chan, pid)
     timer:close()
   end
   if timed_out then
-    return nil, ("no answer within %d ms"):format(M.PING_TIMEOUT_MS)
+    return nil, ("no answer within %d ms"):format(limit_ms), true
   end
   if not ok then
     return nil, tostring(answer)
@@ -249,7 +259,7 @@ local function start()
       end
       -- stopped on purpose, or Neovim is quitting and took it along: no end to report
       if state.stopping or vim.v.exiting ~= vim.NIL then
-        state.chan, state.pid = nil, nil
+        state.chan, state.pid, state.info = nil, nil, nil
         return
       end
       lose(("ended (exit code %s)"):format(tostring(code)))
@@ -264,12 +274,19 @@ local function start()
   pid = pid_ok and pid or nil
   -- `state.chan` stays nil until the helper answered: an end before that is reported here, not by
   -- `on_exit`
-  local info, err = ping(chan, pid)
+  local info, err, timed_out =
+    ping(chan, pid, state.slow and M.PING_RETRY_TIMEOUT_MS or M.PING_TIMEOUT_MS)
   if not info then
     pcall(vim.fn.jobstop, chan)
+    if timed_out and not state.slow then
+      -- slow, not broken (yet): this request goes to the next tier, the next start waits longer
+      state.slow = true
+      return nil
+    end
     lose(("did not answer ping (%s): %s"):format(exe, err))
     return nil
   end
+  state.slow = false
   if info.protocol ~= M.PROTOCOL then
     pcall(vim.fn.jobstop, chan)
     lose(
@@ -388,6 +405,7 @@ function M.configure(mode)
   state.found = nil
   state.lost = nil
   state.told = false
+  state.slow = false
 end
 
 ---@return Lib.Fs.Helper.State

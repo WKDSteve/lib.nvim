@@ -1,7 +1,7 @@
 -- TESTS/fixtures/fs_helper_standin.lua -- a stand-in for `filetree-helper` that speaks just enough
 -- msgpack-RPC on stdin/stdout for lib.nvim.fs.helper's start: it answers the request `ping` with the
--- protocol in $STANDIN_PROTOCOL (default 3), or never when $STANDIN_SILENT is set, ignores every
--- notification and prints that protocol for `--version`. Run as `nvim -n --clean --headless -l TESTS/fixtures/fs_helper_standin.lua`.
+-- protocol in $STANDIN_PROTOCOL (default 3), after $STANDIN_DELAY_MS (a slow first start), or never
+-- when $STANDIN_SILENT is set, ignores every notification and prints that protocol for `--version`. Run as `nvim -n --clean --headless -l TESTS/fixtures/fs_helper_standin.lua`.
 
 local uv = vim.uv or vim.loop
 
@@ -17,6 +17,7 @@ stdin:open(0)
 stdout:open(1)
 
 local silent = (os.getenv("STANDIN_SILENT") or "") ~= ""
+local delay = tonumber(os.getenv("STANDIN_DELAY_MS") or "") or 0
 local unpacker = vim.mpack.Unpacker()
 local buffer = ""
 local done = false
@@ -35,7 +36,7 @@ stdin:read_start(function(err, chunk)
     end
     pos = nextpos
     if type(msg) == "table" and msg[1] == 0 and msg[3] == "ping" and not silent then
-      stdout:write(vim.mpack.encode({
+      local answer = vim.mpack.encode({
         1,
         msg[2],
         vim.NIL,
@@ -45,7 +46,16 @@ stdin:read_start(function(err, chunk)
           protocol = protocol,
           pid = uv.os_getpid(),
         },
-      }))
+      })
+      if delay > 0 then
+        local timer = assert(uv.new_timer())
+        timer:start(delay, 0, function()
+          timer:close()
+          stdout:write(answer)
+        end)
+      else
+        stdout:write(answer)
+      end
     end
   end
   buffer = buffer:sub(pos)

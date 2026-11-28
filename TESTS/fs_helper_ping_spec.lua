@@ -16,8 +16,9 @@ return function(H)
   ok(uv.fs_stat(standin) ~= nil, "the stand-in is there: " .. standin)
 
   local saved_command, saved_timeout = helper._command, helper.PING_TIMEOUT_MS
+  local saved_retry = helper.PING_RETRY_TIMEOUT_MS
   local saved_notify = vim.notify
-  local saved_env = { vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT }
+  local saved_env = { vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT, vim.env.STANDIN_DELAY_MS }
   local notes = {}
   ---@diagnostic disable-next-line: duplicate-set-field
   vim.notify = function(msg, level)
@@ -43,6 +44,7 @@ return function(H)
   local function start_with(env)
     vim.env.STANDIN_PROTOCOL = env.protocol
     vim.env.STANDIN_SILENT = env.silent
+    vim.env.STANDIN_DELAY_MS = env.delay
     notes = {}
     helper.configure(standin)
     return helper.request("size", vim.fn.getcwd(), function() end)
@@ -93,7 +95,8 @@ return function(H)
     flush()
     eq(#notes, 1, "protocol 2: the user is told once")
     eq(helper.request("size", ".", function() end), nil, "a second request: not taken")
-    flush()
+    -- a second notice would be scheduled too: give it the time to arrive
+    vim.wait(50)
     eq(#notes, 1, "protocol 2: still told only once")
     ok(
       fast.tier() ~= "helper",
@@ -110,25 +113,58 @@ return function(H)
       "health of an old helper warns with its protocol: " .. tostring(lines[1])
     )
 
+    -- ── a helper that ends: state() forgets what it said to ping ─────────────
+    helper.PING_TIMEOUT_MS = 10000
+    ok(start_with({ protocol = tostring(helper.PROTOCOL) }) ~= nil, "ended: the request is taken")
+    s = helper.state()
+    eq(s.protocol, helper.PROTOCOL, "ended: running first, with its protocol")
+    uv.kill(s.pid, "sigkill")
+    vim.wait(5000, function()
+      return not helper.state().running
+    end, 20)
+    s = helper.state()
+    eq(s.running, false, "ended: no longer running")
+    eq(s.protocol, nil, "ended: no protocol of a helper that is gone")
+    eq(s.version, nil, "ended: no version of a helper that is gone")
+    flush()
+
+    -- ── a slow first start: no loss, the next start waits longer ─────────────
+    helper.PING_TIMEOUT_MS, helper.PING_RETRY_TIMEOUT_MS = 300, 15000
+    gen = start_with({ protocol = tostring(helper.PROTOCOL), delay = "1500" })
+    eq(gen, nil, "slow: the first request goes to the next tier")
+    eq((helper.available()), true, "slow: still available after one late answer")
+    eq(helper.state().lost, nil, "slow: not lost")
+    gen = helper.request("size", vim.fn.getcwd(), function() end)
+    ok(gen ~= nil, "slow: the second start waits longer and takes the request")
+    eq(helper.state().running, true, "slow: the helper runs")
+    flush()
+    eq(#notes, 0, "slow: nobody is told about a late first answer")
+
     -- ── a helper that never answers: ended after the time limit, not hanging ──
-    helper.PING_TIMEOUT_MS = 300
+    helper.PING_TIMEOUT_MS, helper.PING_RETRY_TIMEOUT_MS = 300, 300
     local t0 = uv.hrtime()
     gen = start_with({ protocol = tostring(helper.PROTOCOL), silent = "1" })
-    local ms = (uv.hrtime() - t0) / 1e6
     eq(gen, nil, "silent: the request is not taken")
-    ok(ms < 8000, ("silent: the start gives up (took %d ms)"):format(ms))
+    eq((helper.available()), true, "silent: one miss is not a loss yet")
+    gen = helper.request("size", vim.fn.getcwd(), function() end)
+    local ms = (uv.hrtime() - t0) / 1e6
+    eq(gen, nil, "silent: the second request is not taken either")
+    ok(ms < 8000, ("silent: both starts give up (took %d ms)"):format(ms))
     s = helper.state()
     ok(
       s.lost and s.lost:find("ping", 1, true) ~= nil,
-      "silent: the reason names the ping: " .. tostring(s.lost)
+      "silent: after the second miss it is lost, and the reason names the ping: "
+        .. tostring(s.lost)
     )
     flush()
   end)
 
   helper.configure(false)
   helper._command, helper.PING_TIMEOUT_MS = saved_command, saved_timeout
+  helper.PING_RETRY_TIMEOUT_MS = saved_retry
   vim.notify = saved_notify
   vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT = saved_env[1], saved_env[2]
+  vim.env.STANDIN_DELAY_MS = saved_env[3]
   if not ok_run then
     error(err, 0)
   end
