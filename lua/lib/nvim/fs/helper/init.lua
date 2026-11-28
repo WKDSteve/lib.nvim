@@ -12,6 +12,8 @@
 --- - `request(method, arg, handler, opts?)`: a generation per request; an answer of a dropped request is
 ---   thrown away before anybody sees it; `drop(gen, method?)` forgets one (and tells the helper);
 ---   `tell(gen, method, arg)` says something more about one that is open (`"follow"` for a watch)
+--- - The start asks `ping`: a helper of another protocol, or one that does not answer within
+---   `PING_TIMEOUT_MS`, is ended and counts as one that could not start
 --- - A helper that ends or cannot start is not started again in this session: every request still
 ---   open gets `"lost"`, the callers go on without it, and the user is told once
 --- - `state()`: everything at once, plain data
@@ -39,6 +41,17 @@ M.PROTOCOL = 3
 --- The module the helper calls back (`FILETREE_HELPER_SINK`).
 M.SINK = "lib.nvim.fs.helper"
 
+--- How long the `ping` at start may take before the helper counts as broken (it is then ended).
+M.PING_TIMEOUT_MS = 3000
+
+---The command that runs the program `exe` (one argument more for `--version`). A seam for specs,
+---which run a Lua stand-in through Neovim; plugins leave it alone.
+---@param exe string
+---@return string[]
+function M._command(exe)
+  return { exe }
+end
+
 local state = {
   ---@type integer|nil
   chan = nil,
@@ -57,6 +70,8 @@ local state = {
   provider = nil,
   ---@type { key: string, exe: string|nil, why: string|nil }|nil
   found = nil,
+  ---@type { version: string|nil, protocol: integer|nil }|nil  what the running helper said to `ping`
+  info = nil,
 }
 
 ---@return string
@@ -175,6 +190,43 @@ local function lose(reason)
   end
 end
 
+---Ask a freshly started helper `ping` and wait for the answer. `vim.rpcrequest` has no time limit,
+---so a timer ends the process after `M.PING_TIMEOUT_MS`: that closes the channel and the request
+---returns with an error (a helper that never answers must not hang the editor).
+---@param chan integer
+---@param pid integer|nil
+---@return { version: string|nil, protocol: integer|nil }|nil info
+---@return string|nil err
+local function ping(chan, pid)
+  local timer = pid and uv.new_timer() or nil
+  local timed_out = false
+  if timer then
+    timer:start(M.PING_TIMEOUT_MS, 0, function()
+      timed_out = true
+      pcall(uv.kill, pid, "sigterm")
+    end)
+  end
+  local ok, answer = pcall(vim.rpcrequest, chan, "ping")
+  if timer then
+    timer:stop()
+    timer:close()
+  end
+  if timed_out then
+    return nil, ("no answer within %d ms"):format(M.PING_TIMEOUT_MS)
+  end
+  if not ok then
+    return nil, tostring(answer)
+  end
+  if type(answer) ~= "table" then
+    return nil, "answer is not a table: " .. vim.inspect(answer)
+  end
+  local version = answer.version
+  return {
+    version = type(version) == "string" and version or nil,
+    protocol = tonumber(answer.protocol),
+  }
+end
+
 ---Start the helper if it is not running. Nothing when it is not available.
 ---@return integer|nil channel
 local function start()
@@ -186,7 +238,7 @@ local function start()
   end
   local exe = assert(M.find())
   local chan
-  local ok, result = pcall(vim.fn.jobstart, { exe }, {
+  local ok, result = pcall(vim.fn.jobstart, M._command(exe), {
     rpc = true,
     env = { FILETREE_HELPER_SINK = M.SINK },
     on_exit = function(_, code)
@@ -206,10 +258,32 @@ local function start()
     return nil
   end
   chan = result
+  local pid_ok, pid = pcall(vim.fn.jobpid, chan)
+  pid = pid_ok and pid or nil
+  -- `state.chan` stays nil until the helper answered: an end before that is reported here, not by
+  -- `on_exit`
+  local info, err = ping(chan, pid)
+  if not info then
+    pcall(vim.fn.jobstop, chan)
+    lose(("did not answer ping (%s): %s"):format(exe, err))
+    return nil
+  end
+  if info.protocol ~= M.PROTOCOL then
+    pcall(vim.fn.jobstop, chan)
+    lose(
+      ("speaks protocol %s (version %s, %s), this lib.nvim needs %d; "):format(
+        tostring(info.protocol),
+        tostring(info.version),
+        exe,
+        M.PROTOCOL
+      ) .. 'require("filetree.native.fs.helper").build() puts a matching one there'
+    )
+    return nil
+  end
+  state.info = info
   state.chan = chan
   state.stopping = false
-  local pid_ok, pid = pcall(vim.fn.jobpid, chan)
-  state.pid = pid_ok and pid or nil
+  state.pid = pid
   return chan
 end
 
@@ -300,7 +374,7 @@ function M.stop()
     pcall(handler, "lost", "stopped")
   end
   pcall(vim.fn.jobstop, chan)
-  state.chan, state.pid = nil, nil
+  state.chan, state.pid, state.info = nil, nil, nil
 end
 
 ---Use `mode` instead of the provider and the global (nil: back to them), and forget an earlier end.
@@ -325,7 +399,29 @@ function M.state()
     off = why,
     lost = state.lost,
     requests = vim.tbl_count(state.handlers),
+    version = state.info and state.info.version,
+    protocol = state.info and state.info.protocol,
   }
+end
+
+---What a program says about itself to `--version` (`filetree-helper 0.2.0 (protocol 3)`), without
+---starting it as the helper. Blocks for at most `M.PING_TIMEOUT_MS`; for `:checkhealth`.
+---@param exe string
+---@return string|nil version
+---@return integer|nil protocol
+function M.version_of(exe)
+  local cmd = M._command(exe)
+  cmd[#cmd + 1] = "--version"
+  local ok, proc = pcall(vim.system, cmd, { text = true })
+  if not ok then
+    return nil, nil
+  end
+  local res = proc:wait(M.PING_TIMEOUT_MS)
+  if res.code ~= 0 or type(res.stdout) ~= "string" then
+    return nil, nil
+  end
+  local version, protocol = res.stdout:match("filetree%-helper%s+(%S+)%s+%(protocol%s+(%d+)%)")
+  return version, tonumber(protocol)
 end
 
 ---`:checkhealth`: what the helper does on this machine.
@@ -339,13 +435,26 @@ function M.health(ok, info, warn, label)
   if s.lost then
     warn(label .. ": the process " .. s.lost .. "; fd and Lua serve this session")
   elseif s.exe then
-    ok(
-      ("%s: %s (%s)"):format(
-        label,
-        s.running and ("running, pid " .. tostring(s.pid)) or "found, starts on first need",
-        s.exe
-      )
+    local version, protocol = s.version, s.protocol
+    if not s.running then
+      version, protocol = M.version_of(s.exe)
+    end
+    local what = protocol and ("version %s, protocol %d"):format(tostring(version), protocol)
+      or "version and protocol unknown (no answer to --version)"
+    local line = ("%s: %s (%s; %s)"):format(
+      label,
+      s.running and ("running, pid " .. tostring(s.pid)) or "found, starts on first need",
+      s.exe,
+      what
     )
+    if protocol and protocol ~= M.PROTOCOL then
+      warn(
+        ("%s; this lib.nvim needs protocol %d, it will not be used"):format(line, M.PROTOCOL)
+          .. ' (require("filetree.native.fs.helper").build() puts a matching one there)'
+      )
+    else
+      ok(line)
+    end
   else
     info(label .. ": " .. (s.off or "off"))
   end

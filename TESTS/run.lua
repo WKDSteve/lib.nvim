@@ -138,6 +138,7 @@ local specs = {
   "async_walk_spec.lua",
   "collect_skip_spec.lua",
   "fs_fast_spec.lua",
+  "fs_helper_ping_spec.lua",
   "collect_gitignore_spec.lua",
   "async_map_limit_spec.lua",
   "async_all_spec.lua",

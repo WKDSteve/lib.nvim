@@ -20,10 +20,14 @@
 ---@field off? string Why no helper is used, when none is.
 ---@field lost? string Why the helper of this session ended, when it did.
 ---@field requests integer Requests waiting for an answer.
+---@field version? string What the running helper said to `ping`.
+---@field protocol? integer The protocol the running helper said it speaks.
 
 ---@class Lib.Fs.Helper
 ---@field PROTOCOL integer
 ---@field SINK string
+---@field PING_TIMEOUT_MS integer
+---@field version_of fun(exe: string): string|nil, integer|nil
 ---@field binary_name fun(): string
 ---@field install_dir fun(): string
 ---@field default_path fun(): string
@@ -39,6 +43,6 @@
 ---@field stop fun()
 ---@field configure fun(mode?: Lib.Fs.Helper.Mode)
 ---@field state fun(): Lib.Fs.Helper.State
----@field health fun(ok: fun(msg: string), info: fun(msg: string), warn: fun(msg: string))
+---@field health fun(ok: fun(msg: string), info: fun(msg: string), warn: fun(msg: string), label?: string)
 
 return {}
