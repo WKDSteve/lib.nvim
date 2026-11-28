@@ -192,7 +192,9 @@ end
 
 ---Ask a freshly started helper `ping` and wait for the answer. `vim.rpcrequest` has no time limit,
 ---so a timer ends the process after `M.PING_TIMEOUT_MS`: that closes the channel and the request
----returns with an error (a helper that never answers must not hang the editor).
+---returns with an error (a helper that never answers must not hang the editor). SIGKILL, not
+---SIGTERM: a program that catches SIGTERM and never gets round to acting on it (a Neovim busy in a
+---Lua loop does exactly that) would keep the request waiting for ever.
 ---@param chan integer
 ---@param pid integer|nil
 ---@return { version: string|nil, protocol: integer|nil }|nil info
@@ -203,7 +205,7 @@ local function ping(chan, pid)
   if timer then
     timer:start(M.PING_TIMEOUT_MS, 0, function()
       timed_out = true
-      pcall(uv.kill, pid, "sigterm")
+      pcall(uv.kill, pid, "sigkill")
     end)
   end
   local ok, answer = pcall(vim.rpcrequest, chan, "ping")
