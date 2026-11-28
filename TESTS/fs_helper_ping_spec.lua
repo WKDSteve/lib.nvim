@@ -17,6 +17,7 @@ return function(H)
 
   local saved_command, saved_timeout = helper._command, helper.PING_TIMEOUT_MS
   local saved_retry = helper.PING_RETRY_TIMEOUT_MS
+  local saved_pause = helper.PING_RETRY_PAUSE_MS
   local saved_notify = vim.notify
   local saved_env = { vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT, vim.env.STANDIN_DELAY_MS }
   local notes = {}
@@ -130,6 +131,7 @@ return function(H)
 
     -- ── a slow first start: no loss, the next start waits longer ─────────────
     helper.PING_TIMEOUT_MS, helper.PING_RETRY_TIMEOUT_MS = 300, 15000
+    helper.PING_RETRY_PAUSE_MS = 0
     gen = start_with({ protocol = tostring(helper.PROTOCOL), delay = "1500" })
     eq(gen, nil, "slow: the first request goes to the next tier")
     eq((helper.available()), true, "slow: still available after one late answer")
@@ -142,6 +144,7 @@ return function(H)
 
     -- ── a helper that never answers: ended after the time limit, not hanging ──
     helper.PING_TIMEOUT_MS, helper.PING_RETRY_TIMEOUT_MS = 300, 300
+    helper.PING_RETRY_PAUSE_MS = 0
     local t0 = uv.hrtime()
     gen = start_with({ protocol = tostring(helper.PROTOCOL), silent = "1" })
     eq(gen, nil, "silent: the request is not taken")
@@ -157,11 +160,38 @@ return function(H)
         .. tostring(s.lost)
     )
     flush()
+
+    -- ── right after a miss: no second wait, the next request goes on at once ──
+    -- (a tree lists and watches in a row: a hanging helper must cost one limit, not both)
+    helper.PING_TIMEOUT_MS, helper.PING_RETRY_TIMEOUT_MS = 300, 3000
+    helper.PING_RETRY_PAUSE_MS = 60000
+    t0 = uv.hrtime()
+    gen = start_with({ protocol = tostring(helper.PROTOCOL), silent = "1" })
+    eq(gen, nil, "pause: the first request is not taken")
+    local first_ms = (uv.hrtime() - t0) / 1e6
+    t0 = uv.hrtime()
+    gen = helper.request("size", vim.fn.getcwd(), function() end)
+    local second_ms = (uv.hrtime() - t0) / 1e6
+    eq(gen, nil, "pause: the second request goes to the next tier")
+    ok(
+      second_ms < 200,
+      ("pause: the second request does not wait again (first %d ms, second %d ms)"):format(
+        first_ms,
+        second_ms
+      )
+    )
+    eq((helper.available()), true, "pause: still available, the retry comes later")
+    eq(helper.state().lost, nil, "pause: not lost")
+    -- once the pause is over the retry runs (and here, silent again, loses it)
+    helper.PING_RETRY_PAUSE_MS, helper.PING_RETRY_TIMEOUT_MS = 0, 300
+    eq(helper.request("size", vim.fn.getcwd(), function() end), nil, "pause over: retried")
+    ok(helper.state().lost ~= nil, "pause over: a second miss loses it")
+    flush()
   end)
 
   helper.configure(false)
   helper._command, helper.PING_TIMEOUT_MS = saved_command, saved_timeout
-  helper.PING_RETRY_TIMEOUT_MS = saved_retry
+  helper.PING_RETRY_TIMEOUT_MS, helper.PING_RETRY_PAUSE_MS = saved_retry, saved_pause
   vim.notify = saved_notify
   vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT = saved_env[1], saved_env[2]
   vim.env.STANDIN_DELAY_MS = saved_env[3]

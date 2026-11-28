@@ -28,6 +28,7 @@
 ---@field SINK string
 ---@field PING_TIMEOUT_MS integer
 ---@field PING_RETRY_TIMEOUT_MS integer
+---@field PING_RETRY_PAUSE_MS integer
 ---@field version_of fun(exe: string): string|nil, integer|nil
 ---@field binary_name fun(): string
 ---@field install_dir fun(): string

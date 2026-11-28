@@ -50,6 +50,10 @@ M.PING_TIMEOUT_MS = 3000
 --- checker, a loaded machine): the next start waits this long, and only a second miss loses it.
 M.PING_RETRY_TIMEOUT_MS = 10000
 
+--- After a missed first `ping` the second try waits this long: requests in between go straight to
+--- the next tier, so a tree that lists and watches at once is not frozen for both limits in a row.
+M.PING_RETRY_PAUSE_MS = 30000
+
 ---The command that runs the program `exe` (one argument more for `--version`). A seam for specs,
 ---which run a Lua stand-in through Neovim; plugins leave it alone.
 ---@param exe string
@@ -80,6 +84,8 @@ local state = {
   info = nil,
   ---@type boolean  a start already missed the `ping` time limit once
   slow = false,
+  ---@type number  `uv.hrtime()` of that miss
+  slow_at = 0,
 }
 
 ---@return string
@@ -248,6 +254,10 @@ local function start()
   if not M.available() then
     return nil
   end
+  if state.slow and (uv.hrtime() - state.slow_at) / 1e6 < M.PING_RETRY_PAUSE_MS then
+    -- the first start just missed its limit: no second wait this soon
+    return nil
+  end
   local exe = assert(M.find())
   local chan
   local ok, result = pcall(vim.fn.jobstart, M._command(exe), {
@@ -279,8 +289,8 @@ local function start()
   if not info then
     pcall(vim.fn.jobstop, chan)
     if timed_out and not state.slow then
-      -- slow, not broken (yet): this request goes to the next tier, the next start waits longer
-      state.slow = true
+      -- slow, not broken (yet): this request goes to the next tier, a later start waits longer
+      state.slow, state.slow_at = true, uv.hrtime()
       return nil
     end
     lose(("did not answer ping (%s): %s"):format(exe, err))
