@@ -4,7 +4,8 @@
 --- A catalogue row is a claim: "plugin X offers this entry, built by module Y". This module
 --- compares each row with the checkout of the plugin next to lib.nvim (`<repos>/<plugin>.nvim`)
 --- and reports what no longer holds:
----   * `no-checkout`     the plugin's repository is not there (nothing to compare, not an error)
+---   * `no-checkout`     the plugin's repository is not there (nothing to compare, not an error);
+---                       also for a missing `cross` plugin whose files a label part may be in
 ---   * `source-missing`  the module named in `source` has no file in the plugin
 ---   * `label-missing`   the label (without leading icon/space) occurs in none of the plugin's
 ---                       Lua files, i.e. the entry was renamed or removed
@@ -115,7 +116,7 @@ function M.check(root, entries)
         places[#places + 1] = other
       end
       for _, part in ipairs(M.label_parts(e.label)) do
-        local found = false
+        local found, absent = false, {}
         for _, place in ipairs(places) do
           local pdir = plugin_dir(root, place)
           if vim.fn.isdirectory(pdir) == 1 then
@@ -124,9 +125,24 @@ function M.check(root, entries)
               found = true
               break
             end
+          else
+            absent[#absent + 1] = { place = place, dir = pdir }
           end
         end
-        if not found then
+        if not found and #absent > 0 then
+          -- the part may live in a cross plugin that is not checked out: nothing to compare,
+          -- so report the missing checkout (once per plugin), not a missing label
+          for _, a in ipairs(absent) do
+            if not reported_missing[a.place] then
+              reported_missing[a.place] = true
+              findings[#findings + 1] = {
+                id = a.place,
+                kind = "no-checkout",
+                detail = a.dir .. " is not there",
+              }
+            end
+          end
+        elseif not found then
           findings[#findings + 1] = {
             id = e.id,
             kind = "label-missing",

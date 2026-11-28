@@ -131,6 +131,24 @@ return function(H)
     { "label-missing" },
     "fixture: without `cross` the other plugin is not searched"
   )
+  eq(
+    kinds({ row({ label = "Not in demo", cross = { "ghost" } }) }),
+    { "no-checkout" },
+    "fixture: owner there, cross plugin missing -> no-checkout, not label-missing"
+  )
+  eq(
+    kinds({
+      row({ id = "demo.a", label = "Not in demo", cross = { "ghost" } }),
+      row({ id = "demo.b", label = "Also not / Nor this", cross = { "ghost" } }),
+    }),
+    { "no-checkout" },
+    "fixture: a missing cross plugin is reported once"
+  )
+  eq(
+    kinds({ row({ label = "Friend tools", cross = { "ghost", "friend" } }) }),
+    {},
+    "fixture: a part found in a present cross plugin needs no missing one"
+  )
   vim.fn.delete(root, "rf")
 
   -- ---------- on the real checkouts ----------
