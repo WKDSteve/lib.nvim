@@ -10,9 +10,9 @@ Columns: **from** uses **to**; **kind** how (`requires`, `optional`: a guarded r
 entries that bring it in (`lib.nvim.contextmenu.catalog`, field `cross`); **ideas** the numbers
 of the cross-feature analysis of 2026-11-17 (`1`..`10`, `K-n`).
 
-21 connections with a private repo are not listed here.
+23 connections with a private repo are not listed here.
 
-## Present (206)
+## Present (209)
 
 Connections that exist.
 
@@ -197,6 +197,7 @@ Connections that exist.
 | `pickers>filetree` | pickers | filetree | optional | The right-click menu of a pickers.nvim result or preview shows its file in filetree.nvim ("Reveal in filetree") when filetree.nvim is installed and set up. | `pickers.nvim/lua/pickers/preview_mouse.lua` | `filetree.from_template`, `pickers.reveal_filetree` | - |
 | `pickers>mdview` | pickers | mdview | optional | The right-click menu of a pickers.nvim result or preview opens a Markdown file in the browser preview of mdview.nvim ("Preview in mdview") when mdview.nvim is installed. | `pickers.nvim/lua/pickers/preview_mouse.lua` | `pickers.mdview` | - |
 | `pickers>gitsuite` | pickers | gitsuite | optional | The right-click menu of a pickers.nvim result or preview blames the row's line through gitsuite.nvim (`gitsuite.features.blame.for_location`) when gitsuite.nvim is installed. | `pickers.nvim/lua/pickers/preview_mouse.lua` | `pickers.blame_line` | - |
+| `gitsuite>github_stats` | gitsuite | github_stats | optional | The dashboard of gitsuite.nvim shows the GitHub views and clones of the last 14 days per repository (VIEWS/CLONES), read from what github_stats.nvim has stored, when it is loaded (`github_stats.analytics`). | `gitsuite.nvim/lua/gitsuite/features/dashboard/precheck.lua` | - | K-3 |
 | `ai>ai-desktop` | ai | ai-desktop | talks-to | The `ai_desktop` provider of ai.nvim sends its ask and stream requests (`/ask`, `/ask/stream`) to a local ai-desktop server. | `ai.nvim/lua/ai/providers/ai_desktop.lua` | - | - |
 | `hub-desktop>testing` | hub-desktop | testing | reads | The monitor of hub-desktop shows a light per repository, read from an export folder of testing.nvim (`testing-export/1`). | `hub-desktop/crates/hub-desktop/src/monitor.rs` | - | - |
 | `tasks>rules` | tasks | rules | reads | `import --from-rules` of tasks.nvim turns a work list of rules.nvim (`rules-work-list/1`) into tasks of an area. | `tasks.nvim/lua/tasks_nvim/rules_import.lua` | - | - |
@@ -224,6 +225,8 @@ Connections that exist.
 | `ui>color_my_ascii` | ui | color_my_ascii | optional | The right-click menu of ui.nvim shows a Color My ASCII fly-out (only in a Markdown buffer) with the entries of color_my_ascii.nvim (`color_my_ascii.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_color_my_ascii` | - |
 | `ui>lsp` | ui | lsp | optional | The right-click menu of ui.nvim shows an LSP fly-out with the entries of lsp.nvim (`lsp.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_lsp` | - |
 | `ui>gopath` | ui | gopath | optional | The right-click menu of ui.nvim shows a Paths fly-out with the entries of gopath.nvim (`gopath.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_gopath` | - |
+| `gitsuite>reposcope` | gitsuite | reposcope | event | An open dashboard of gitsuite.nvim takes in a repository that reposcope.nvim has just cloned (`User ReposcopeCloned`). | `gitsuite.nvim/lua/gitsuite/bindings/autocmds.lua` | - | K-4 |
+| `terminal>reposcope` | terminal | reposcope | event | A repository that reposcope.nvim has just cloned joins the repository status panel of terminal.nvim (`User ReposcopeCloned`). | `terminal.nvim/lua/terminal/bindings/autocmds.lua` | - | K-4 |
 
 ## Planned (15)
 
