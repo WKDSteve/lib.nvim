@@ -184,9 +184,28 @@ return function(H)
       end,
     },
   }, function()
-    popup.deliver("quiet by default\nline two", vim.log.levels.ERROR, { source = "spec" })
-    ok(not hist_has("quiet by default"), "NOT written to :messages by default")
+    popup.deliver("quiet by default\nline two", vim.log.levels.WARN, { source = "spec" })
+    ok(not hist_has("quiet by default"), "a warning is NOT written to :messages by default")
     ok(#popup.history() > 0, "but always in the popup's own history regardless")
+
+    -- An error is (messages_min_level, default ERROR): a failed git push stays findable in :messages and for
+    -- tools that read it; the echo that comes with it is accepted for errors only (decision of 2026-11-30, T4-3).
+    vim.cmd("messages clear")
+    popup.deliver("an error by default", vim.log.levels.ERROR, { source = "spec" })
+    ok(hist_has("an error by default"), "an error is written to :messages by default")
+    popup.deliver(
+      "an error kept quiet",
+      vim.log.levels.ERROR,
+      { source = "spec", messages = false }
+    )
+    ok(not hist_has("an error kept quiet"), "a per-call messages = false keeps even an error out")
+    popup.setup({ messages_min_level = false })
+    popup.deliver("no level at all", vim.log.levels.ERROR, { source = "spec" })
+    ok(not hist_has("no level at all"), "messages_min_level = false: nothing by level")
+    popup.setup({ messages_min_level = vim.log.levels.WARN })
+    popup.deliver("a warning now", vim.log.levels.WARN, { source = "spec" })
+    ok(hist_has("a warning now"), "the level is configurable")
+    popup.setup({ messages_min_level = vim.log.levels.ERROR })
 
     vim.cmd("messages clear")
     popup.deliver("shown here", vim.log.levels.INFO, { source = "spec", messages = true })

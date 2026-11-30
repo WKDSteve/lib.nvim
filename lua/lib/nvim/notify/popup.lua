@@ -42,6 +42,12 @@
 --- = true })` to restore the old default everywhere) for a message that must
 --- land in real `:messages` regardless.
 ---
+--- Errors are the exception (`messages_min_level`, default ERROR): a message
+--- at or above that level goes to `:messages` too unless its call says
+--- `messages = false`, so a failed `git push` stays findable there and for a
+--- `:messages`-reading tool; the echo is accepted for errors, which are rare.
+--- `popup.setup({ messages_min_level = false })` turns that off.
+---
 --- Use it through `require("lib.nvim.notify").create(prefix, { popup = true })`
 --- or call `deliver` directly.
 
@@ -53,6 +59,7 @@ local M = {}
 
 ---@class Lib.Notify.Popup.Config
 ---@field messages boolean Also record every message in real `:messages` (default: false -- see the module doc comment for why; `:Lib notify history`/`:Lib notify last` always have the full text regardless)
+---@field messages_min_level integer|false At or above this vim.log.levels value a message also goes to `:messages` when its call does not say `messages = false` (default ERROR); false: only `messages` decides
 ---@field max_lines integer Toast line cap (default 12)
 ---@field width integer|nil Toast wrap width in columns; nil (default) follows the toast's own text budget (`ui.kit.toast.inner_width()`, 40% of the editor minus border/padding), falling back to 38 when ui.nvim's toast is too old to report it
 ---@field toast_max_bytes integer Bytes of a message considered when wrapping for the toast (default 4000); a message can be arbitrarily large (a whole command's output) but only its head is ever shown in a toast
@@ -67,6 +74,7 @@ local M = {}
 ---field optional, a field left unset keeps its current value.
 ---@class Lib.Notify.Popup.SetupOpts
 ---@field messages? boolean
+---@field messages_min_level? integer|false
 ---@field max_lines? integer
 ---@field width? integer|false  `false` resets to "follow the chip's text budget"
 ---@field toast? table Forwarded to `ui.kit.toast.setup` (`width`, `min_width`, `padding`: columns or "NN%") when ui.nvim is installed -- the size of the chip itself
@@ -81,6 +89,7 @@ local M = {}
 ---@type Lib.Notify.Popup.Config
 local config = {
   messages = false,
+  messages_min_level = vim.log.levels.ERROR,
   max_lines = 12,
   width = nil, -- nil: follow the toast's text budget (see Lib.Notify.Popup.Config.width)
   toast_max_bytes = 4000,
@@ -630,7 +639,8 @@ M.deliver = fast_event.guard(function(message, level, opts)
   -- out of that table.
   local to_messages = opts.messages
   if to_messages == nil then
-    to_messages = config.messages
+    local min = config.messages_min_level
+    to_messages = config.messages or (min ~= false and level >= min)
   end
   if to_messages then
     write_messages(message, level)
@@ -662,6 +672,9 @@ function M.setup(opts)
   opts = opts or {}
   if opts.messages ~= nil then
     config.messages = opts.messages and true or false
+  end
+  if opts.messages_min_level ~= nil then
+    config.messages_min_level = opts.messages_min_level
   end
   if opts.max_lines ~= nil then
     config.max_lines = opts.max_lines
