@@ -40,6 +40,9 @@
 --- list is built from one directory listing instead (no `stat` per candidate, matched and
 --- sorted as `getcompletion()` does, cut to 300): `getcompletion()` took half a second
 --- for five thousand files.
+--- With a completion of either kind, `<Down>` and `<Up>` open the popup too (filtered by
+--- the typed text, `<Down>` on its first entry, `<Up>` on its last) and walk it while it is
+--- open; where there is nothing to offer, `<Down>` still goes on to the button row.
 --- A fragment that holds a backtick is never completed: `getcompletion()` would run
 --- the span between backticks through the shell, and a pasted line is not to be
 --- trusted with that.
@@ -1011,7 +1014,41 @@ function M.open(opts)
     end
   end
 
+  --- Open the completion popup from an arrow key and select its first (`<C-n>`) or last
+  --- (`<C-p>`) entry. The popup lists what the typed text starts, then what contains it,
+  --- so `f` then <Down> walks the values that begin with `f`. False when there is nothing
+  --- to offer, so the caller can let the key do what it did before.
+  ---@param first_key string  "<C-n>" or "<C-p>"
+  ---@return boolean opened
+  local function open_by_arrow(first_key)
+    if not opts.completion or btn_focus then
+      return false
+    end
+    trigger_completion(bufnr, surf.winid, opts.completion)
+    if fn.pumvisible() ~= 1 then
+      return false
+    end
+    pass_through(first_key)
+    return true
+  end
+
   if opts.completion then
+    -- <Down>/<Up>: walk the popup when it is open, open it (filtered by what is typed)
+    -- when it is not. Without buttons nothing else wants these keys in a one-line field.
+    vim.keymap.set("i", "<Down>", function()
+      if fn.pumvisible() == 1 then
+        pass_through("<Down>")
+      else
+        open_by_arrow("<C-n>")
+      end
+    end, { buffer = bufnr, nowait = true })
+    vim.keymap.set("i", "<Up>", function()
+      if fn.pumvisible() == 1 then
+        pass_through("<Up>")
+      else
+        open_by_arrow("<C-p>")
+      end
+    end, { buffer = bufnr, nowait = true })
     -- <Tab>/<S-Tab> drive the native pum once it's open (advance/retreat);
     -- otherwise <Tab> triggers completion and <S-Tab> is a no-op literal tab.
     -- <Tab> is NOT an <expr> mapping: `complete()` raises E565 under the textlock
@@ -1101,7 +1138,9 @@ function M.open(opts)
       end
       if fn.pumvisible() == 1 then
         pass_through("<Down>")
-      else
+      elseif not open_by_arrow("<C-n>") then
+        -- a field with a value list opens it first; with nothing to offer the key goes on
+        -- to the button row as before
         focus_buttons()
       end
     end, key_opts)
