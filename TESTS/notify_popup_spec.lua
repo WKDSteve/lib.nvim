@@ -193,6 +193,18 @@ return function(H)
     vim.cmd("messages clear")
     popup.deliver("an error by default", vim.log.levels.ERROR, { source = "spec" })
     ok(hist_has("an error by default"), "an error is written to :messages by default")
+    -- By level, one line that fits the command line: a longer echo would stop at a hit-enter prompt (diff.nvim's
+    -- sheets did); the whole text stays in the history.
+    vim.cmd("messages clear")
+    popup.deliver("first of two\nsecond of two", vim.log.levels.ERROR, { source = "spec" })
+    ok(hist_has("first of two"), "the first line of a multi-line error is in :messages")
+    ok(not hist_has("second of two"), "the rest is not echoed")
+    popup.deliver(("w"):rep(500), vim.log.levels.ERROR, { source = "spec" })
+    local last = vim.split(vim.api.nvim_exec2("messages", { output = true }).output, "\n")
+    ok(
+      vim.fn.strdisplaywidth(last[#last]) <= vim.v.echospace,
+      "a long line is cut to the room of the command line"
+    )
     popup.deliver(
       "an error kept quiet",
       vim.log.levels.ERROR,

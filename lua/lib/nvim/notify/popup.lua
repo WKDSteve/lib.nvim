@@ -638,12 +638,25 @@ M.deliver = fast_event.guard(function(message, level, opts)
   -- writing the default into it would freeze a later `setup({ messages = ... })`
   -- out of that table.
   local to_messages = opts.messages
+  local by_level = false
   if to_messages == nil then
     local min = config.messages_min_level
-    to_messages = config.messages or (min ~= false and level >= min)
+    by_level = not config.messages and min ~= false and level >= min
+    to_messages = config.messages or by_level
   end
   if to_messages then
-    write_messages(message, level)
+    -- By level, one line that fits the command line (`v:echospace`): a longer echo stops at a
+    -- hit-enter prompt, which no caller asked for. The whole text is in the history.
+    local text = message
+    if by_level then
+      local first = message:match("^[^\n]*") or ""
+      local room = math.max(vim.v.echospace, 1)
+      text = truncate_to_width(first, room)
+      if first ~= message and vim.fn.strdisplaywidth(text) == vim.fn.strdisplaywidth(first) then
+        text = truncate_to_width(first .. " …", room)
+      end
+    end
+    write_messages(text, level)
   end
 
   -- Below toast_min_level: stays in history/:messages only. This is what
