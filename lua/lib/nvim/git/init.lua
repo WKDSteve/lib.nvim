@@ -2504,6 +2504,219 @@ function M.update_async(opts, on_done, git_cmd)
   }
 end
 
+-- =========================================================
+-- Writing: stage, unstage, discard, commit
+-- =========================================================
+--
+-- Added for gitsuite.nvim's status panel (the lazygit replacement): the
+-- index and work-tree verbs of a staging UI, named, so no plugin builds git
+-- arguments for them itself. All of them are async, take a list of paths
+-- relative to `opts.dir` (or the cwd, or absolute), and treat those paths as
+-- file names, never as pathspecs: `*.lua` or `:(top)x` is that file, not a
+-- pattern (`--literal-pathspecs`, with inherited pathspec switches neutralised).
+-- `on_done(ok, err)` is always `vim.schedule`d, also when the arguments are
+-- refused before git starts; `err` is git's own message.
+
+---@internal
+--- Refuse what cannot be a list of paths: not a list, empty, or holding an
+--- entry `bad_path` refuses.
+---@param paths any
+---@param what string The git subcommand, for the message.
+---@return string|nil err
+local function bad_paths(paths, what)
+  if type(paths) ~= "table" or #paths == 0 or not vim.islist(paths) then
+    return ("git %s: `paths` must be a non-empty list of paths, got %s"):format(
+      what,
+      vim.inspect(paths)
+    )
+  end
+  for _, path in ipairs(paths) do
+    local bad = bad_path(path, what)
+    if bad then
+      return bad
+    end
+  end
+  return nil
+end
+
+---@internal
+--- Answer a refused call the way a git failure is answered: scheduled, once.
+---@param on_done fun(ok: boolean, err: string|nil, out: string|nil)
+---@param err string
+---@return { stop: fun() }
+local function refused_write(on_done, err)
+  vim.schedule(function()
+    on_done(false, err, nil)
+  end)
+  return { stop = function() end }
+end
+
+---@internal
+--- Run one writing git command: `on_done(true, nil, stdout)` or
+--- `on_done(false, reason, stdout)`. The reason is `failure_message`'s, except
+--- that a git which explains itself on stdout only (`git commit` with nothing
+--- staged prints "nothing to commit" there and leaves stderr empty) is quoted
+--- instead of "failed (exit code 1)".
+---@param what string e.g. "add", for the message
+---@param args string[] after `git [-C dir]`
+---@param opts Lib.Git.RunOpts|nil
+---@param input string|nil stdin
+---@param on_done fun(ok: boolean, err: string|nil, out: string|nil)
+---@param git_cmd string|nil
+---@return { stop: fun() }
+local function write_async(what, args, opts, input, on_done, git_cmd)
+  local argv = git_argv(git_cmd or "git", opts, args)
+  local ropts = with_pathspec_env(runner_opts(opts))
+  return exec_async(argv, input, ropts, function(res)
+    local out = vim.trim(res.stdout or "")
+    if res.ok then
+      on_done(true, nil, out)
+      return
+    end
+    local quiet = vim.trim(res.stderr or "") == ""
+      and not res.timed_out
+      and (res.signal or 0) == 0
+      and res.code ~= -1
+    if quiet and out ~= "" then
+      on_done(false, out, out)
+      return
+    end
+    on_done(false, failure_message(res, "git " .. what, opts), out)
+  end)
+end
+
+---@internal
+---@param head string[]
+---@param paths string[]
+---@return string[]
+local function with_paths(head, paths)
+  local args = { "--literal-pathspecs" }
+  vim.list_extend(args, head)
+  args[#args + 1] = "--"
+  return vim.list_extend(args, paths)
+end
+
+--- Stage files (`git add -A -- <paths>`): new, modified and deleted files
+--- alike, so a path removed from the work tree stages its deletion. A
+--- directory stages everything below it. An ignored path is git's error.
+---@param paths string[] File names relative to `opts.dir`/the cwd, or absolute.
+---@param opts Lib.Git.RunOpts|nil
+---@param on_done fun(ok: boolean, err: string|nil) Always `vim.schedule`d.
+---@param git_cmd? string
+---@return { stop: fun() } handle Kills git; `on_done` then reports the failure.
+function M.stage_async(paths, opts, on_done, git_cmd)
+  local bad = bad_paths(paths, "add")
+  if bad then
+    return refused_write(on_done, bad)
+  end
+  return write_async("add", with_paths({ "add", "-A" }, paths), opts, nil, on_done, git_cmd)
+end
+
+--- Unstage files: the index entry goes back to `HEAD`'s, the work tree is
+--- untouched (`git reset -q -- <paths>`). Works on a branch without a first
+--- commit too, where it empties the index entry (`git restore --staged`
+--- cannot: it has no `HEAD` to restore from).
+---@param paths string[]
+---@param opts Lib.Git.RunOpts|nil
+---@param on_done fun(ok: boolean, err: string|nil) Always `vim.schedule`d.
+---@param git_cmd? string
+---@return { stop: fun() } handle
+function M.unstage_async(paths, opts, on_done, git_cmd)
+  local bad = bad_paths(paths, "reset")
+  if bad then
+    return refused_write(on_done, bad)
+  end
+  return write_async("reset", with_paths({ "reset", "-q" }, paths), opts, nil, on_done, git_cmd)
+end
+
+--- Options of `discard_async`.
+---@class Lib.Git.DiscardOpts : Lib.Git.RunOpts
+---@field untracked? boolean The paths are untracked: delete them (`git clean -f -d -q -- <paths>`; a directory goes with everything untracked below it, a nested repository stays). Without it an untracked path is git's "did not match" error.
+---@field staged? boolean Also drop the staged change: index and work tree both go back to `HEAD` (`git restore --source=HEAD --staged --worktree`). A file that only exists in the index (newly added) is then removed from the index **and deleted** from the work tree. Fails on a branch without a first commit.
+
+--- Throw away changes to files. By default the unstaged ones: the work tree
+--- goes back to the index (`git restore --worktree -- <paths>`), a staged
+--- change stays. `opts.staged` also drops that, `opts.untracked` deletes
+--- untracked files instead. Irreversible -- the caller asks first.
+---@param paths string[]
+---@param opts Lib.Git.DiscardOpts|nil
+---@param on_done fun(ok: boolean, err: string|nil) Always `vim.schedule`d.
+---@param git_cmd? string
+---@return { stop: fun() } handle
+function M.discard_async(paths, opts, on_done, git_cmd)
+  opts = opts or {}
+  if opts.untracked and opts.staged then
+    return refused_write(
+      on_done,
+      "git discard: `untracked` and `staged` exclude each other (an untracked file has no staged change)"
+    )
+  end
+  local what = opts.untracked and "clean" or "restore"
+  local bad = bad_paths(paths, what)
+  if bad then
+    return refused_write(on_done, bad)
+  end
+  local head
+  if opts.untracked then
+    head = { "clean", "-f", "-d", "-q" }
+  elseif opts.staged then
+    head = { "restore", "--source=HEAD", "--staged", "--worktree" }
+  else
+    head = { "restore", "--worktree" }
+  end
+  return write_async(what, with_paths(head, paths), opts, nil, on_done, git_cmd)
+end
+
+--- Options of `commit_async`.
+---@class Lib.Git.CommitOpts : Lib.Git.RunOpts
+---@field amend? boolean Replace the last commit (`--amend`).
+---@field no_edit? boolean With `amend`: keep the last commit's message (`--no-edit`); `message` is then ignored.
+---@field cleanup? "strip"|"whitespace"|"verbatim"|"scissors" `--cleanup=<mode>`; git's default for a message given on stdin is `whitespace` (comment lines stay). `strip` removes them, honouring `core.commentChar`.
+
+--- Commit what is staged. The message goes to git on stdin (`git commit -F -`),
+--- so no editor opens and any text is safe. Hooks run as usual; a refusing
+--- hook is the failure and its output the `err`. Signing follows the
+--- repository's config.
+---
+--- `out` is git's summary line on success (`[main 1a2b3c4] subject`). With
+--- nothing staged, `err` is git's own "nothing to commit ...".
+---@param message string|nil The commit message; required unless `opts.amend` and `opts.no_edit`. Blank after trimming is refused.
+---@param opts Lib.Git.CommitOpts|nil
+---@param on_done fun(ok: boolean, err: string|nil, out: string|nil) Always `vim.schedule`d.
+---@param git_cmd? string
+---@return { stop: fun() } handle
+function M.commit_async(message, opts, on_done, git_cmd)
+  opts = opts or {}
+  local args = { "commit" }
+  local input = nil
+  if opts.no_edit then
+    if not opts.amend then
+      return refused_write(on_done, "git commit: `no_edit` needs `amend`")
+    end
+    vim.list_extend(args, { "--amend", "--no-edit" })
+  else
+    if type(message) ~= "string" or vim.trim(message) == "" then
+      return refused_write(on_done, "git commit: empty commit message")
+    end
+    if opts.amend then
+      args[#args + 1] = "--amend"
+    end
+    vim.list_extend(args, { "-F", "-" })
+    input = message:sub(-1) == "\n" and message or (message .. "\n")
+  end
+  if opts.cleanup ~= nil then
+    local valid = { strip = true, whitespace = true, verbatim = true, scissors = true }
+    if not valid[opts.cleanup] then
+      return refused_write(
+        on_done,
+        ("git commit: invalid cleanup mode %s"):format(vim.inspect(opts.cleanup))
+      )
+    end
+    args[#args + 1] = "--cleanup=" .. opts.cleanup
+  end
+  return write_async("commit", args, opts, input, on_done, git_cmd)
+end
+
 --- Create a buffer-scoped function that clears all virtual text
 --- in the given namespace.
 ---

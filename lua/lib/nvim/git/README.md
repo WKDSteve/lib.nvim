@@ -11,6 +11,8 @@ Every function here is side-effect free except `checkout` (see
 [below](#checking-out-a-branch)), which is a real filesystem/index mutation
 by design, the sync verbs `fetch_async`/`pull_async`/`push_async`/`update_async`
 (see [Syncing with the remote](#syncing-with-the-remote-fetch_async-pull_async-push_async-update_async)),
+the staging verbs `stage_async`/`unstage_async`/`discard_async`/`commit_async`
+(see [Staging and committing](#staging-and-committing-stage_async-unstage_async-discard_async-commit_async)),
 and `run`/`run_async` (see [Running git](#running-git-and-reading-someone-elses-history)),
 the generic escape hatch that runs whatever subcommand it is handed.
 
@@ -419,6 +421,44 @@ remote.
   fires once after `stop()`, with the kill reported as the failure above. (On Windows that call can
   come late: libuv reports the exit only after helper processes such as `git-remote-http` have
   ended too, so do not wait for it to confirm a cancel.)
+
+## Staging and committing: `stage_async`, `unstage_async`, `discard_async`, `commit_async`
+
+```lua
+git.stage_async({ "a.lua", "gone.lua" }, { dir = repo }, function(ok, err) end)  -- git add -A -- ...
+git.unstage_async({ "a.lua" }, { dir = repo }, function(ok, err) end)            -- git reset -q -- ...
+git.discard_async({ "a.lua" }, { dir = repo }, function(ok, err) end)            -- git restore --worktree -- ...
+git.discard_async({ "a.lua" }, { dir = repo, staged = true }, cb)                -- ... --source=HEAD --staged --worktree
+git.discard_async({ "tmp/" }, { dir = repo, untracked = true }, cb)              -- git clean -f -d -q -- ...
+git.commit_async("subject\n\nbody", { dir = repo }, function(ok, err, out) end)  -- git commit -F -
+git.commit_async("new subject", { dir = repo, amend = true }, cb)
+git.commit_async(nil, { dir = repo, amend = true, no_edit = true }, cb)
+```
+
+The index and work-tree verbs of a staging UI (gitsuite.nvim's status panel). `opts` is a
+`Lib.Git.RunOpts` (`dir`, `env`, `timeout_ms`; `discard_async` and `commit_async` add their own
+fields); `on_done` runs on the main loop and the `{ stop }` handle kills git.
+
+- **Paths are file names, never pathspecs.** Relative to `opts.dir` (or the cwd), or absolute
+  inside the repository; always after `--` and with `--literal-pathspecs`, so `[x].txt`, `*.lua`
+  or `-v.txt` is that one file (an inherited `GIT_GLOB_PATHSPECS` and friends are neutralised).
+  The list must not be empty: a staging verb never runs on "everything" by accident.
+- **Refused before git starts, answered the same way.** An empty list, a string instead of a
+  list, a path with a line break or `NUL`, a blank commit message: `on_done(false, reason)`,
+  scheduled like a git failure, never synchronous.
+- **`unstage_async`** uses `git reset -q -- <paths>`, which also works on a branch without a first
+  commit (`git restore --staged` has no `HEAD` to restore from there).
+- **`discard_async` is irreversible.** By default it throws away the unstaged change only (the work
+  tree goes back to the index). `staged = true` takes index and work tree back to `HEAD`: a file
+  that only exists in the index (newly added) is then **deleted**. `untracked = true` deletes
+  untracked files, and a named directory with everything untracked below it; a nested repository
+  stays. Both flags together are refused. The caller asks the user first.
+- **`commit_async`** hands the message to git on stdin (`-F -`): no editor, no shell, any text.
+  Hooks run as usual, and signing follows the repository's config. `out` is git's summary line
+  (`[main 1a2b3c4] subject`). `err` is git's reason: a refusing hook's output, or, with nothing
+  staged, git's own "nothing to commit ..." (which git prints on stdout; it is quoted rather than
+  "exit code 1"). `amend`, `no_edit` (needs `amend`) and `cleanup` (`strip` drops comment lines,
+  honouring `core.commentChar`; git's default for stdin is `whitespace`).
 
 ## Branch and remote without a process: `current_ref_fast`, `remote_url_fast`
 

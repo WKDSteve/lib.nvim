@@ -136,7 +136,10 @@ first.
   signal-killed or unspawnable git as a failure and, where they are a chain
   (`pull_async`, `update_async`), stay silent after `stop()`; they run with
   `GIT_TERMINAL_PROMPT=0` and a 120 s deadline per process (`opts.env`,
-  `opts.timeout_ms`, `false` = none), and a timeout kills the whole process group)
+  `opts.timeout_ms`, `false` = none), and a timeout kills the whole process group;
+  the staging verbs `stage_async`, `unstage_async`, `discard_async` and
+  `commit_async` take literal file names, never pathspecs, refuse an empty
+  list, and hand a commit message to git on stdin)
 
 ## Async/blocking HTTP via curl
 

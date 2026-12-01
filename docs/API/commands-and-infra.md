@@ -646,8 +646,9 @@ M.select(items: T[], opts?, on_choose: fun(item, idx))   -- kit.select if availa
 
 Composable Git query helpers; every function shells out via
 `lib.nvim.cross.run_argv` (argv, no shell). Every function except
-`checkout` and the sync verbs (`fetch_async`, `pull_async`, `push_async`,
-`update_async`, below) is side-effect free and returns `nil`/`false` (not throw) on
+`checkout`, the sync verbs (`fetch_async`, `pull_async`, `push_async`,
+`update_async`) and the staging verbs (`stage_async`, `unstage_async`,
+`discard_async`, `commit_async`, both below) is side-effect free and returns `nil`/`false` (not throw) on
 failure/no-repo; `checkout` mutates HEAD/the working tree and returns
 `ok, err` instead (git's own stderr on failure). `opts.dir` runs a call as
 `git -C <dir>` instead of against the cwd.
@@ -700,6 +701,13 @@ M.fetch_async(opts: Lib.Git.NetOpts|nil, on_done: fun(ok, err|nil, changed|nil),
 M.pull_async(opts: Lib.Git.NetOpts|nil, on_done: fun(ok, err|nil, changed|nil), git_cmd?: string): { stop }    -- git pull --ff-only; changed = HEAD moved; silent once stop() was called
 M.push_async(opts: Lib.Git.NetOpts|nil, on_done: fun(ok, err|nil), git_cmd?: string): { stop }                 -- git push
 M.update_async(opts: Lib.Git.NetOpts|nil, on_done: fun(ok, err|nil, changed|nil), git_cmd?: string): { stop }  -- fetch, then pull (the pull's changed); silent once stop() was called
+
+-- Staging and committing (all async, vim.schedule-dispatched -- also when the arguments are refused --, return { stop })
+-- paths: non-empty list of file names (relative to opts.dir/cwd, or absolute), always after `--` with --literal-pathspecs
+M.stage_async(paths: string[], opts: Lib.Git.RunOpts|nil, on_done: fun(ok, err|nil), git_cmd?: string): { stop }        -- git add -A -- <paths>
+M.unstage_async(paths: string[], opts: Lib.Git.RunOpts|nil, on_done: fun(ok, err|nil), git_cmd?: string): { stop }      -- git reset -q -- <paths>; also before the first commit
+M.discard_async(paths: string[], opts: Lib.Git.DiscardOpts|nil, on_done: fun(ok, err|nil), git_cmd?: string): { stop }  -- restore --worktree; staged: back to HEAD (a newly added file is deleted); untracked: clean -f -d
+M.commit_async(message: string|nil, opts: Lib.Git.CommitOpts|nil, on_done: fun(ok, err|nil, out|nil), git_cmd?: string): { stop }  -- git commit -F - (stdin); amend, no_edit, cleanup; hooks run
 ```
 
 A killed git (OOM, `stop()`, crash) is a **failure** everywhere here (`code = 128 + signal`, `signal` set), never an
