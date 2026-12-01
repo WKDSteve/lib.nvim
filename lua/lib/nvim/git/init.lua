@@ -2678,7 +2678,7 @@ end
 --- hook is the failure and its output the `err`. Signing follows the
 --- repository's config.
 ---
---- `out` is git's summary line on success (`[main 1a2b3c4] subject`). With
+--- `out` is git's summary on success (`[main 1a2b3c4] subject` and the stat lines). With
 --- nothing staged, `err` is git's own "nothing to commit ...".
 ---@param message string|nil The commit message; required unless `opts.amend` and `opts.no_edit`. Blank after trimming is refused.
 ---@param opts Lib.Git.CommitOpts|nil

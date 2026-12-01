@@ -454,8 +454,8 @@ fields); `on_done` runs on the main loop and the `{ stop }` handle kills git.
   untracked files, and a named directory with everything untracked below it; a nested repository
   stays. Both flags together are refused. The caller asks the user first.
 - **`commit_async`** hands the message to git on stdin (`-F -`): no editor, no shell, any text.
-  Hooks run as usual, and signing follows the repository's config. `out` is git's summary line
-  (`[main 1a2b3c4] subject`). `err` is git's reason: a refusing hook's output, or, with nothing
+  Hooks run as usual, and signing follows the repository's config. `out` is git's summary
+  (`[main 1a2b3c4] subject` and the stat lines). `err` is git's reason: a refusing hook's output, or, with nothing
   staged, git's own "nothing to commit ..." (which git prints on stdout; it is quoted rather than
   "exit code 1"). `amend`, `no_edit` (needs `amend`) and `cleanup` (`strip` drops comment lines,
   honouring `core.commentChar`; git's default for stdin is `whitespace`).
