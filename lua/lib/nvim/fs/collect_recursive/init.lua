@@ -4,7 +4,8 @@
 --- Returns a flat array of absolute paths under `root`. An optional
 --- `ignore(abs_path, is_dir)` predicate can prune whole subtrees (returning
 --- `true` for a directory skips both the directory entry itself and
---- everything under it).
+--- everything under it). A linked folder (a symlink, a Windows junction) is listed but not walked,
+--- unless `follow = true`: then it is walked like a plain one, each real folder once (ERR-34).
 ---
 ---```lua
 --- local collect_recursive = require("lib.nvim.fs.collect_recursive")
@@ -61,6 +62,40 @@ local function classify(abs_path, kind_hint)
 end
 
 ---@internal
+---With `opts.follow`: whether a linked folder is to be entered -- once per real folder. Its real path
+---(`fs_realpath`, the link resolved) is compared with the folders already entered, the root's included,
+---so a link to an ancestor, to itself or to a folder walked already is listed but not walked again
+---(ERR-34). A link whose target cannot be resolved is not entered.
+---@param abs_path string
+---@param seen table<string, true>
+---@return boolean
+local function enter(abs_path, seen)
+  local real = uv.fs_realpath(abs_path)
+  if not real then
+    return false
+  end
+  real = real:gsub("\\", "/")
+  if seen[real] then
+    return false
+  end
+  seen[real] = true
+  return true
+end
+
+---With `opts.follow`: record the real path of a folder being walked, so that a link back to it (or to
+---an ancestor) is recognised and not walked a second time.
+---@param dir string
+---@param seen table<string, true>|nil
+local function mark(dir, seen)
+  if seen then
+    local real = uv.fs_realpath(dir)
+    if real then
+      seen[(real:gsub("\\", "/"))] = true
+    end
+  end
+end
+
+---@internal
 ---Recursively walk `dir`, appending matching absolute paths into `out`.
 ---
 ---ERR-34: a symlinked directory is listed like any other directory (so
@@ -77,12 +112,14 @@ end
 ---@param opts Lib.Fs.CollectRecursive.Opts
 ---@param out string[]
 ---@param errors string[]
-local function walk(dir, opts, out, errors)
+---@param seen table<string, true>|nil  with `opts.follow`: the real paths of the folders entered
+local function walk(dir, opts, out, errors, seen)
   local handle, scandir_err = uv.fs_scandir(dir)
   if not handle then
     errors[#errors + 1] = dir .. ": " .. tostring(scandir_err or "scandir failed")
     return
   end
+  mark(dir, seen)
 
   while true do
     local name, kind_hint = uv.fs_scandir_next(handle)
@@ -100,7 +137,9 @@ local function walk(dir, opts, out, errors)
           out[#out + 1] = abs_path
         end
         if not is_symlink then
-          walk(abs_path, opts, out, errors)
+          walk(abs_path, opts, out, errors, seen)
+        elseif seen and enter(abs_path, seen) then
+          walk(abs_path, opts, out, errors, seen)
         end
       end
     else
@@ -126,7 +165,7 @@ function M.collect(root, opts)
   opts.kind = opts.kind or "all"
 
   local out, errors = {}, {}
-  walk(root, opts, out, errors)
+  walk(root, opts, out, errors, opts.follow and {} or nil)
   return out, (#errors > 0) and errors or nil
 end
 
@@ -251,7 +290,8 @@ end
 ---@param out string[]
 ---@param errors string[]
 ---@param is_cancelled fun(): boolean
-local function walk_async(dir, opts, out, errors, is_cancelled)
+---@param seen table<string, true>|nil  with `opts.follow`: the real paths of the folders entered
+local function walk_async(dir, opts, out, errors, is_cancelled, seen)
   if is_cancelled() then
     return
   end
@@ -263,6 +303,7 @@ local function walk_async(dir, opts, out, errors, is_cancelled)
     errors[#errors + 1] = dir .. ": " .. tostring(scandir_err or "scandir failed")
     return
   end
+  mark(dir, seen)
 
   while true do
     if is_cancelled() then
@@ -284,7 +325,9 @@ local function walk_async(dir, opts, out, errors, is_cancelled)
           out[#out + 1] = abs_path
         end
         if not is_symlink then
-          walk_async(abs_path, opts, out, errors, is_cancelled)
+          walk_async(abs_path, opts, out, errors, is_cancelled, seen)
+        elseif seen and enter(abs_path, seen) then
+          walk_async(abs_path, opts, out, errors, is_cancelled, seen)
         end
       end
     else
@@ -372,7 +415,7 @@ function M.collect_async(root, opts, on_done)
 
   async.run(function()
     local out, errors = {}, {}
-    walk_async(root, opts, out, errors, is_cancelled)
+    walk_async(root, opts, out, errors, is_cancelled, opts.follow and {} or nil)
     return out, (#errors > 0) and errors or nil
   end, function(out, errors)
     if not cancelled then

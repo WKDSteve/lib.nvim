@@ -6,6 +6,7 @@
 ---@class Lib.Fs.CollectRecursive.Opts
 ---@field ignore (fun(abs_path: string, is_dir: boolean): boolean)|nil Return true to skip an entry; for directories this also prunes the whole subtree.
 ---@field kind Lib.Fs.CollectRecursive.Kind|nil Defaults to "all".
+---@field follow boolean|nil Walk into linked folders (symlinks, Windows junctions) too, each real folder once, so a link to an ancestor or to a folder walked already is not walked again. Default: a linked folder is listed, not walked.
 ---@field gitignore boolean|nil `files_async` only: list through `lib.nvim.fs.fast` (helper, fd, rg), leaving out what `.gitignore` names and `.git`; `ignore` is applied afterwards. Opt-in: other hits than the plain walk.
 ---@field tier Lib.Fs.Fast.Tier|nil With `gitignore`: force a tier of `lib.nvim.fs.fast` (specs).
 

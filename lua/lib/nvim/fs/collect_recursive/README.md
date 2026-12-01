@@ -67,6 +67,17 @@ itself), and following it would recurse forever, bounded in practice only
 by an OS path-length error or a Lua stack overflow, neither of which is a
 real base case.
 
+With `opts.follow = true` a linked directory (a symlink; on Windows a
+junction too) is walked like a plain one, its files listed under the link's
+path. Each real directory is walked once: the walk records the real path
+(`fs_realpath`) of every directory it enters, the root's included, so a link
+to an ancestor, to itself or to a directory walked already is listed but not
+walked again. A link whose target cannot be resolved is not walked.
+
+```lua
+local files = collect_recursive.files(case_dir, { follow = true })
+```
+
 ## `collect_async(root, opts, on_done)`
 
 Non-blocking counterpart to `collect`, same result and same `opts` (`kind`,
