@@ -89,15 +89,20 @@ local function run(H)
 
   -- the child really runs without it
   restore = setenv({ GIT_AUTHOR_NAME = "inherited author" })
-  local res = ra.run_blocking_result(
-    { "git", "var", "GIT_AUTHOR_IDENT" },
-    nil,
-    { env = { GIT_AUTHOR_NAME = false, GIT_AUTHOR_EMAIL = "x@example.invalid" } }
-  )
+  -- The identity from `-c`: a runner without a global user.name must not fail the call.
+  local res = ra.run_blocking_result({
+    "git",
+    "-c",
+    "user.name=config author",
+    "-c",
+    "user.email=x@example.invalid",
+    "var",
+    "GIT_AUTHOR_IDENT",
+  }, nil, { env = { GIT_AUTHOR_NAME = false } })
   restore()
   H.ok(
-    res.ok and not res.stdout:find("inherited author", 1, true),
-    ("run_argv: the removed variable does not reach git, got %s"):format(vim.inspect(res.stdout))
+    res.ok and res.stdout:find("^config author ") ~= nil,
+    ("run_argv: the removed variable does not reach git, got %s"):format(vim.inspect(res))
   )
 
   -- ── lib.nvim.git.session_env ───────────────────────────────────────────
@@ -185,9 +190,12 @@ local function run(H)
     norm(F.git(b, { "rev-parse", "--absolute-git-dir" })),
     "run: b's own git dir"
   )
-  H.ok(
-    vim.trim(forced.stdout):lower():find(vim.fs.normalize(a .. "/.git"):lower(), 1, true) ~= nil,
-    ("run: an explicit GIT_DIR wins, got %s"):format(vim.inspect(forced.stdout))
+  -- Compared with git's own spelling of a's git dir: on a Windows runner the temp path holds an
+  -- 8.3 short name (RUNNER~1) that git reports long (runneradmin).
+  H.eq(
+    norm(forced.stdout),
+    norm(F.git(a, { "rev-parse", "--absolute-git-dir" })),
+    "run: an explicit GIT_DIR wins"
   )
 end
 
