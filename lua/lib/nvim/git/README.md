@@ -234,10 +234,27 @@ what the helpers above do not expose: a **timeout**, an **environment**, the
 | --- | --- |
 | `timeout_ms` | Kill git after this long; the result is `timed_out` (exit code `124`). On POSIX the whole process group is killed, on Windows the whole process tree, so a transport helper such as `git-remote-https` does not outlive the deadline. The async runner answers at the deadline plus a short grace even when a descendant keeps the pipes open. The network verbs below take `false` here too (no deadline) and apply a default. |
 | `max_output_bytes` | Stop git once its stdout exceeds this many bytes: the result is `ok = false`, `code = 125`, `stderr` says why. One commit with a huge message makes `log` print gigabytes from a tiny object; without a cap all of it is held in memory. |
-| `env` | Extra environment variables, merged over the inherited ones. |
+| `env` | Extra environment variables, merged over the inherited ones; `false` removes an inherited one. |
 | `no_lazy_fetch` | Never fetch missing objects of a partial (**blobless**) clone: git then *fails* on a missing object instead of quietly fetching it from the remote — no network, no write into the clone. Sets `GIT_NO_LAZY_FETCH=1` (git 2.44+, the primary lock) and `GIT_ALLOW_PROTOCOL=none` (every git since 2.10; an explicit `env` entry of the same name wins) **and** passes `-c protocol.allow=never`. `GIT_ALLOW_PROTOCOL` is what holds on older git and against a `protocol.<name>.allow` in the repository's or the user's config, which beats `-c protocol.allow=never`. The same switch blocks every transport, so a command that really needs the network (`fetch`) fails under it. |
 | `read_only` | `--no-optional-locks`. `run`/`run_async` only; the read functions below always set it. |
 | `input`, `binary` | stdin / byte-exact stdout. `run`/`run_async` only. |
+
+### A Neovim that git started: `session_env`
+
+When git starts Neovim as its editor (`git commit`, a `reword` in
+`git rebase -i`, `git --git-dir=... commit`) or from a hook, it hands it the
+variables of that one command: `GIT_INDEX_FILE` (for `commit -a` and
+`commit <path>` an absolute path to a `.lock` file), `GIT_AUTHOR_NAME`,
+`GIT_AUTHOR_EMAIL`, `GIT_AUTHOR_DATE`, `GIT_PREFIX`, `GIT_REFLOG_ACTION`, and
+with `--git-dir` also `GIT_DIR` and a relative `GIT_WORK_TREE=.`. Inherited,
+they would send every git of this Neovim to that command's index and author:
+`stage_async` in another repository would write into the commit's lock file.
+So every git call of this module runs without them when `GIT_PREFIX` is set
+(git sets it for every process it starts; nobody sets it by hand).
+`session_env()` names the ones that were removed (sorted; empty otherwise). An
+`opts.env` entry of the same name wins, and a `GIT_DIR`/`GIT_WORK_TREE`
+exported on purpose (a dotfiles repository) in a Neovim git did not start
+stays in force.
 
 ### `run` / `run_async` — the generic runner
 
