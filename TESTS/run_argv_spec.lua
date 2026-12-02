@@ -1,5 +1,13 @@
 -- TESTS/run_argv_spec.lua — lib.nvim.cross.run_argv
 
+--- How long a spec waits for a run to settle (on_done, a process to die). The runner itself
+--- answers at the deadline plus 1500 ms; the wait only has to outlast a starved event loop.
+--- Measured on Windows with the suite at BelowNormal priority and 24 busy processes: the
+--- "stalled loop" timeout answered after 0.8-12 s (median 5.3 s, 90 % under 8.5 s), always with
+--- code 124 -- late, never missing, so the 8 s this spec waited were too short. A wait returns
+--- as soon as its condition holds: an unloaded run takes no longer.
+local SETTLE_MS = 60000
+
 return function(H)
   local eq, ok = H.eq, H.ok
 
@@ -104,7 +112,7 @@ return function(H)
   run_argv.run_async_captured(argv, function(ok_, out_)
     async_done, async_ok, async_out = true, ok_, out_
   end, nil, { binary = true })
-  vim.wait(10000, function()
+  vim.wait(SETTLE_MS, function()
     return async_done
   end, 20)
   ok(async_done, "run_async_captured{binary}: on_done fires")
@@ -115,7 +123,7 @@ return function(H)
   run_argv.run_async_captured(argv, function(_, out_)
     async_text_done, async_text_out = true, out_
   end)
-  vim.wait(10000, function()
+  vim.wait(SETTLE_MS, function()
     return async_text_done
   end, 20)
   eq(async_text_out, "a\nb\0c\n\r\255", "run_async_captured: default mode is text, as before")
@@ -233,7 +241,7 @@ return function(H)
     run_argv.run_async_captured(term_argv, function(_, _, code_, _, sig_)
       s_done, s_res = true, { code = code_, signal = sig_ }
     end, nil, { timeout_ms = 300 })
-    vim.wait(8000, function()
+    vim.wait(SETTLE_MS, function()
       return s_done
     end, 20)
     ok(s_done, "run_async_captured: a stalled loop before the call: on_done fires")
@@ -252,7 +260,7 @@ return function(H)
       run_argv.run_async_captured(stubborn_argv, function(_, _, code_, _, sig_)
         b_done, b_res = true, { code = code_, signal = sig_ }
       end, nil, { timeout_ms = 2000 })
-      vim.wait(12000, function()
+      vim.wait(SETTLE_MS, function()
         return b_done
       end, 20)
       ok(b_done, "run_async_captured: a child ignoring SIGTERM: on_done fires")
@@ -274,7 +282,7 @@ return function(H)
   run_argv.run_async_captured(probe_argv, function(ok_, out_, code_, err_)
     a_done, a_ok, a_out, a_code, a_err = true, ok_, out_, code_, err_
   end, nil, { env = { LIB_SPEC_VAR = "async" }, cwd = work })
-  vim.wait(10000, function()
+  vim.wait(SETTLE_MS, function()
     return a_done
   end, 20)
   ok(a_done, "run_async_captured: on_done fires")
@@ -288,7 +296,7 @@ return function(H)
   run_argv.run_async_captured(sleeper_argv, function(_, _, code_)
     t_done, t_code = true, code_
   end, nil, { timeout_ms = 300 })
-  vim.wait(10000, function()
+  vim.wait(SETTLE_MS, function()
     return t_done
   end, 20)
   ok(t_done, "run_async_captured: a timed-out process still reports")
@@ -410,7 +418,7 @@ return function(H)
   run_argv.run_async_captured(big_argv, function(ok_, out_, code_, err_)
     o_done, o_ok, o_out, o_code, o_err = true, ok_, out_, code_, err_
   end, nil, { max_output_bytes = 100000 })
-  vim.wait(20000, function()
+  vim.wait(SETTLE_MS, function()
     return o_done
   end, 20)
   ok(o_done, "run_async_captured: a runaway process still reports")
@@ -451,7 +459,7 @@ return function(H)
     run_argv.run_async_captured({ "sh", "-c", "sleep 30 & wait" }, function(_, _, code_)
       g_done, g_code = true, code_
     end, nil, { timeout_ms = 300 })
-    vim.wait(8000, function()
+    vim.wait(SETTLE_MS, function()
       return g_done
     end, 20)
     ok(g_done, "run_async_captured: a timeout is answered although a descendant holds the pipes")
@@ -475,7 +483,7 @@ return function(H)
     run_argv.run_async_captured({ "sh", "-c", "kill -9 $$" }, function(ok_, _, code_, _, signal_)
       k_done, k_ok, k_code, k_signal = true, ok_, code_, signal_
     end)
-    vim.wait(10000, function()
+    vim.wait(SETTLE_MS, function()
       return k_done
     end, 20)
     ok(k_done, "run_async_captured: a killed process reports")
@@ -551,7 +559,7 @@ return function(H)
     ---@param file string
     ---@return integer
     local function grandchild_pid(file)
-      vim.wait(10000, function()
+      vim.wait(SETTLE_MS, function()
         return read_pid(file) ~= nil
       end, 20)
       local pid = read_pid(file)
@@ -564,7 +572,7 @@ return function(H)
     ---@param pid integer
     ---@param msg string
     local function expect_dead(pid, msg)
-      local dead = vim.wait(8000, function()
+      local dead = vim.wait(SETTLE_MS, function()
         return not is_alive(pid)
       end, 20)
       if not dead then
@@ -588,7 +596,7 @@ return function(H)
       if during then
         during(handle)
       end
-      vim.wait(20000, function()
+      vim.wait(SETTLE_MS, function()
         return r.done
       end, 20)
       ok(r.done, "run_async_captured: on_done fires")
