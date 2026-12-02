@@ -107,7 +107,7 @@ M._taskkill = taskkill
 ---@field binary? boolean Deliver stdout byte for byte (`vim.system` `text = false`): no `\r\n` -> `\n` rewriting, `NUL` and non-UTF-8 bytes intact. Needs Neovim 0.10+ (`vim.system`); the legacy fallback ignores it.
 ---@field timeout_ms? integer Kill the process (SIGTERM) after this many milliseconds; the run then ends with exit code `124`, the `timeout(1)` convention, whatever the child made of the signal (a child that handles SIGTERM and exits 0, as Neovim does, is a timeout all the same). The deadline is a timer of our own, started once the process is spawned; whatever is still running `1500` ms after the SIGTERM (a child that ignores it) is killed with SIGKILL. The process tree is killed: on POSIX the child runs in a process group of its own (`detach`, see `DETACH`) and both signals go to that group, so grandchildren die with it, the output pipes close at once and the async runner answers at the deadline; on Windows `taskkill /T` kills the tree. On POSIX that holds while the child itself is still running at the deadline: the descendants of a child that has exited already (or that left its group with `setsid()`) are not signalled, because the group id of an empty group may have been reused (see `signal_group`); the async runner then answers at the deadline plus the grace period (code `124`, signal `9`). A run with a timeout is detached on POSIX, i.e. the child has no controlling terminal (`/dev/tty` prompts fail fast) and gets no terminal-generated SIGINT/SIGHUP. The async runner settles at the deadline plus the `1500` ms grace period at the latest, the blocking runner returns once `wait()` gives up. Needs `vim.system`; the legacy fallback ignores it.
 ---@field max_output_bytes? integer Stop the process once its stdout exceeds this many bytes: the run then ends with exit code `125` (`M.OUTPUT_LIMIT_CODE`), `stdout` holds what fitted and `stderr` says why. A process whose output is the data (`git log` of a repository somebody else wrote) can print gigabytes from a tiny input; without a cap all of it is collected in memory. The kill (SIGKILL) goes to the whole process group on POSIX while the child is still running, like the timeout's (and the run is detached then). Needs `vim.system`; the legacy fallback ignores it.
----@field env? table<string, string> Extra environment variables, merged over the inherited environment (an unset name stays inherited). Needs `vim.system`; the legacy fallback ignores it.
+---@field env? table<string, string|false> Extra environment variables, merged over the inherited environment (an unset name stays inherited). A name mapped to `false` is removed from what the child inherits (on Windows whatever its case). Needs `vim.system`; the legacy fallback ignores it.
 ---@field cwd? string Working directory of the child. Needs `vim.system`; the legacy fallback ignores it.
 ---@field on_stdout? fun(err: string|nil, data: string|nil) Tap: every stdout chunk as libuv read it (`nil` at EOF), in the libuv callback (not scheduled; `vim.fn` is not allowed there -- `lib.nvim.system.lines.buffered` turns it into scheduled lines). The output is collected for the result all the same; with `max_output_bytes` the tap sees what fitted. Needs `vim.system`; the legacy fallback ignores it.
 ---@field on_stderr? fun(err: string|nil, data: string|nil) Tap: every stderr chunk, like `on_stdout` (the whole stream, also beyond the 64 KiB kept for the result).
@@ -480,6 +480,75 @@ local function stop_deadline(d)
 end
 
 ---@internal
+--- Specs: compare names as on Windows (`true`) or POSIX (`false`); nil = this system.
+---@type boolean|nil
+M._windows_names = nil
+
+---@internal
+--- `opts.env` as `vim.system` takes it: the table as it is, unless a name is
+--- mapped to `false` -- then the whole environment, built here from the
+--- inherited one without those names, with `clear_env`. `vim.system` alone can
+--- only add or replace a variable, never take one away. Uses
+--- `uv.os_environ()`, so it also works in a fast event. Windows names are
+--- case-insensitive (`Path` and `PATH` are one variable), so a removal there
+--- matches any spelling.
+---@param env table<string, string|false>|nil
+---@return table<string, string>|nil env
+---@return boolean|nil clear_env
+function M._resolve_env(env)
+  if env == nil then
+    return nil, nil
+  end
+  local drop = {}
+  for name, value in pairs(env) do
+    if value == false then
+      drop[#drop + 1] = name
+    end
+  end
+  if #drop == 0 then
+    return env, nil
+  end
+  local windows = M._windows_names == nil and IS_WIN or M._windows_names
+  local function same(a, b)
+    if windows then
+      return a:upper() == b:upper()
+    end
+    return a == b
+  end
+  local full = {}
+  for name, value in pairs(uv.os_environ()) do
+    local keep = true
+    for _, d in ipairs(drop) do
+      if same(name, d) then
+        keep = false
+        break
+      end
+    end
+    if keep then
+      full[name] = value
+    end
+  end
+  for name, value in pairs(env) do
+    if value ~= false then
+      for existing in pairs(full) do
+        if existing ~= name and same(existing, name) then
+          full[existing] = nil
+        end
+      end
+      full[name] = value
+    end
+  end
+  -- What vim.system adds to an inherited environment, so a child of Neovim can reach it.
+  local ok, server = pcall(function()
+    return vim.v.servername
+  end)
+  if ok and type(server) == "string" and server ~= "" and full.NVIM == nil then
+    full.NVIM = server
+  end
+  return full, true
+end
+
+---@internal
 --- Translate our options into `vim.system` options. One place, so the
 --- blocking and the async runner cannot drift apart.
 ---@param input string|nil
@@ -490,12 +559,14 @@ end
 ---@return table
 local function system_opts(input, opts, sink, errs, managed)
   opts = opts or {}
+  local env, clear_env = M._resolve_env(opts.env)
   return {
     -- see `DETACH`; a run nothing can kill keeps the terminal and its signals
     detach = managed and DETACH or nil,
     text = not opts.binary,
     stdin = input,
-    env = opts.env,
+    env = env,
+    clear_env = clear_env,
     cwd = opts.cwd,
     stdout = sink and sink.handler or nil,
     stderr = errs and errs.handler or nil,

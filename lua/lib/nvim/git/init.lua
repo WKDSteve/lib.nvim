@@ -20,13 +20,107 @@ local M = {}
 -- Internal helpers
 -- =========================================================
 
+--- The variables git sets for a process it starts -- the editor of `git commit`
+--- (also `commit -a`, `commit <path>`, a `reword` in `rebase -i`), a hook, an
+--- alias -- measured with git 2.53 on Windows: `GIT_INDEX_FILE` (for `commit -a`
+--- and `commit <path>` an absolute path to a `.lock` file), `GIT_AUTHOR_NAME`,
+--- `GIT_AUTHOR_EMAIL`, `GIT_AUTHOR_DATE` (frozen at the start of that commit),
+--- `GIT_PREFIX`, `GIT_REFLOG_ACTION`, and with `--git-dir` also `GIT_DIR` and a
+--- relative `GIT_WORK_TREE=.`. They hold for that one git command. A Neovim
+--- started as such an editor inherits them, and every git it runs would act on
+--- the other command's index and author: `git -C <other repo> add` writes into
+--- the commit's lock file.
+local SESSION_ENV = {
+  "GIT_INDEX_FILE",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_PREFIX",
+  "GIT_AUTHOR_NAME",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_AUTHOR_DATE",
+  "GIT_REFLOG_ACTION",
+}
+
+--- The variables of `SESSION_ENV` this Neovim inherited from the git command
+--- that started it, sorted; empty when git did not start it. `GIT_PREFIX` is the
+--- mark: git sets it for every process it starts and a person never sets it by
+--- hand, so a `GIT_DIR`/`GIT_WORK_TREE` exported on purpose (a dotfiles
+--- repository) in a Neovim git did not start is not counted and stays in force.
+--- Every git call of this module runs without the variables listed here (an
+--- `opts.env` entry of the same name wins).
+---@return string[]
+function M.session_env()
+  local uv = vim.uv or vim.loop
+  if uv.os_getenv("GIT_PREFIX") == nil then
+    return {}
+  end
+  local out = {}
+  for _, name in ipairs(SESSION_ENV) do
+    if uv.os_getenv(name) ~= nil then
+      out[#out + 1] = name
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+---@internal
+--- The runner options every git process of this module starts with: `ropts`
+--- (not changed) plus the removal of `session_env()`, unless `ropts.env` names
+--- the variable itself.
+---@param ropts Lib.RunArgv.Opts|nil
+---@return Lib.RunArgv.Opts|nil
+local function spawn_opts(ropts)
+  local names = M.session_env()
+  if #names == 0 then
+    return ropts
+  end
+  local out = vim.tbl_extend("force", {}, ropts or {})
+  local env = vim.tbl_extend("force", {}, out.env or {})
+  for _, name in ipairs(names) do
+    if env[name] == nil then
+      env[name] = false
+    end
+  end
+  out.env = env
+  return out
+end
+
+--- `lib.nvim.cross.run_argv`, every runner with `spawn_opts` applied.
+local runner = {
+  ---@param argv string[]
+  ---@param input string|nil
+  ---@param ropts Lib.RunArgv.Opts|nil
+  blocking_captured = function(argv, input, ropts)
+    return require("lib.nvim.cross.run_argv").run_blocking_captured(argv, input, spawn_opts(ropts))
+  end,
+  ---@param argv string[]
+  ---@param input string|nil
+  ---@param ropts Lib.RunArgv.Opts|nil
+  blocking_result = function(argv, input, ropts)
+    return require("lib.nvim.cross.run_argv").run_blocking_result(argv, input, spawn_opts(ropts))
+  end,
+  ---@param argv string[]
+  ---@param on_done function
+  ---@param input string|nil
+  ---@param ropts Lib.RunArgv.Opts|nil
+  async_captured = function(argv, on_done, input, ropts)
+    return require("lib.nvim.cross.run_argv").run_async_captured(
+      argv,
+      on_done,
+      input,
+      spawn_opts(ropts)
+    )
+  end,
+}
+
 ---@internal
 --- Execute a git command (argv, no shell) and return trimmed stdout.
 --- Stderr is suppressed to avoid user-facing noise.
 ---@param argv string[]
 ---@return string|nil
 local function git_system(argv)
-  local ok, out = require("lib.nvim.cross.run_argv").run_blocking_captured(argv)
+  local ok, out = runner.blocking_captured(argv)
   if not ok or type(out) ~= "string" then
     return nil
   end
@@ -148,7 +242,12 @@ function M.checkout(name, opts, git_cmd)
     return false, ("git checkout: invalid revision %s"):format(vim.inspect(name))
   end
   local argv = git_argv(git_cmd or "git", opts, { "checkout", name })
-  return require("lib.nvim.cross.run_argv").run_blocking(argv)
+  local res = runner.blocking_result(argv)
+  if res.ok then
+    return true, nil
+  end
+  local detail = vim.trim(res.stderr or "")
+  return false, detail ~= "" and detail or ("exit code " .. tostring(res.code))
 end
 
 --- Check whether the repository is in a detached HEAD state.
@@ -498,9 +597,7 @@ end
 ---@param ropts Lib.RunArgv.Opts
 ---@return Lib.RunArgv.Result
 local function exec(argv, input, ropts)
-  return normalize_result(
-    require("lib.nvim.cross.run_argv").run_blocking_result(argv, input, ropts)
-  )
+  return normalize_result(runner.blocking_result(argv, input, ropts))
 end
 
 ---@internal
@@ -551,15 +648,10 @@ end
 ---@param ropts Lib.RunArgv.Opts|nil e.g. `{ binary = true }`
 ---@return { stop: fun() } handle
 local function run_sync_async(argv, on_done, input, ropts)
-  return require("lib.nvim.cross.run_argv").run_async_captured(
-    argv,
-    function(ok, stdout, code, stderr, signal)
-      local res = async_result(ok, stdout, code, stderr, signal, ropts)
-      on_done(res.ok, res.stdout, res.code, res.stderr, res.timed_out)
-    end,
-    input,
-    ropts
-  )
+  return runner.async_captured(argv, function(ok, stdout, code, stderr, signal)
+    local res = async_result(ok, stdout, code, stderr, signal, ropts)
+    on_done(res.ok, res.stdout, res.code, res.stderr, res.timed_out)
+  end, input, ropts)
 end
 
 --- Deadline of one network git process (`fetch`, `pull`, `push`) when the caller
@@ -695,7 +787,7 @@ function M.status_porcelain(opts, git_cmd)
   local argv = status_argv(opts, git_cmd or "git")
   -- `run_blocking_result`: only it hands back git's stderr (bounded), the
   -- reason a failed status reports.
-  local res = require("lib.nvim.cross.run_argv").run_blocking_result(argv)
+  local res = runner.blocking_result(argv)
   return status_result(res.ok, res.stdout, res.stderr)
 end
 
@@ -956,8 +1048,7 @@ function M.show(rev, path, opts, git_cmd)
   if not argv then
     return nil, what
   end
-  local ok, out =
-    require("lib.nvim.cross.run_argv").run_blocking_captured(argv, nil, { binary = true })
+  local ok, out = runner.blocking_captured(argv, nil, { binary = true })
   return show_result(ok, out, what)
 end
 
@@ -1083,14 +1174,9 @@ end
 ---@param on_done fun(res: Lib.RunArgv.Result)
 ---@return { stop: fun() }
 local function exec_async(argv, input, ropts, on_done)
-  return require("lib.nvim.cross.run_argv").run_async_captured(
-    argv,
-    function(ok, stdout, code, stderr, signal)
-      on_done(async_result(ok, stdout, code, stderr, signal, ropts))
-    end,
-    input,
-    ropts
-  )
+  return runner.async_captured(argv, function(ok, stdout, code, stderr, signal)
+    on_done(async_result(ok, stdout, code, stderr, signal, ropts))
+  end, input, ropts)
 end
 
 ---@internal
@@ -2201,7 +2287,7 @@ function M.blame_porcelain(path, opts, git_cmd)
   local argv = blame_argv(path, opts, git_cmd or "git")
   -- `run_blocking_result`, not `run_blocking_captured`: only it hands back git's
   -- stderr (bounded), the reason a failed blame reports.
-  local res = require("lib.nvim.cross.run_argv").run_blocking_result(argv)
+  local res = runner.blocking_result(argv)
   return blame_result(res.ok, res.stdout, res.stderr)
 end
 

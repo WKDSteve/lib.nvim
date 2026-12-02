@@ -269,6 +269,7 @@ local specs = {
   "git_checkout_spec.lua",
   "git_skip_worktree_spec.lua",
   "git_write_spec.lua",
+  "git_session_env_spec.lua",
   "git_sync_spec.lua",
   "git_sync_cancel_spec.lua",
   "git_remote_spec.lua",
