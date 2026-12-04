@@ -475,6 +475,27 @@ return function(H)
   eq(#ws_tree.children, 2, "xml.decode: whitespace-only text nodes between children are dropped")
   eq(ws_tree.children[2].children[1], "&<>", "xml.decode: predefined entities are resolved")
 
+  -- whitespace that is the content of a leaf element stays (a Word run `<w:t xml:space="preserve"> </w:t>`)
+  for _, blank in ipairs({ " ", "  ", "\t" }) do
+    local leaf = xml.decode("<r><t>" .. blank .. "</t></r>")
+    eq(
+      leaf.children[1].children[1],
+      blank,
+      ("xml.decode: a leaf keeps its whitespace-only text %q"):format(blank)
+    )
+  end
+  local preserved = xml.decode('<p xml:space="preserve"><b>a</b> <b>b</b></p>')
+  eq(#preserved.children, 3, "xml.decode: xml:space=preserve keeps whitespace between elements")
+  eq(preserved.children[2], " ", "xml.decode: the preserved blank is a text node")
+  local pretty_empty = xml.decode("<a>\n  <b>\n  </b>\n</a>")
+  eq(
+    #pretty_empty.children[1].children,
+    0,
+    "xml.decode: a line break in an empty element is still indentation"
+  )
+  local mixed = xml.decode("<a> <b>1</b> </a>")
+  eq(#mixed.children, 1, "xml.decode: whitespace beside an element child is still dropped")
+
   local numeric_entity = xml.decode("<a>&#65;&#x42;</a>")
   eq(numeric_entity.children[1], "AB", "xml.decode: numeric and hex character references")
 

@@ -25,7 +25,10 @@
 ---
 --- A text node that is pure whitespace between element children is dropped
 --- (insignificant whitespace from pretty-printed input); text inside a
---- leaf element's only child is kept verbatim, whitespace included.
+--- leaf element is kept verbatim, whitespace included, and so is a
+--- whitespace-only text of a leaf unless it holds a line break (`<t> </t>`
+--- keeps its blank, a pretty-printed `<t>\n</t>` stays empty). An element with
+--- `xml:space="preserve"` keeps every whitespace-only text node.
 
 local M = {}
 
@@ -220,6 +223,8 @@ parse_element = function(st)
   st.pos = st.pos + 1
 
   local children = {}
+  ---@type table<integer, true>  indexes of whitespace-only text nodes in `children`
+  local blanks = {}
   while true do
     if st.pos > st.len then
       return nil, ("unterminated element <%s> (missing </%s>)"):format(name, name)
@@ -252,6 +257,27 @@ parse_element = function(st)
       if close_name ~= name then
         return nil, ("mismatched closing tag: expected </%s>, got </%s>"):format(name, close_name)
       end
+      if next(blanks) then
+        -- Whitespace-only text stays where it is content: in an element that asks for it
+        -- (`xml:space="preserve"`), or in a leaf element as long as it is no line break (`<w:t> </w:t>`,
+        -- a tab). Indentation between elements, and the line break of a pretty-printed empty element,
+        -- go as before.
+        local preserve = attrs["xml:space"] == "preserve"
+        local leaf = true
+        for _, c in ipairs(children) do
+          if type(c) == "table" then
+            leaf = false
+            break
+          end
+        end
+        local kept = {}
+        for i, c in ipairs(children) do
+          if not blanks[i] or preserve or (leaf and not c:find("[\r\n]")) then
+            kept[#kept + 1] = c
+          end
+        end
+        children = kept
+      end
       return { tag = name, attrs = attrs, children = children }, nil
     elseif st.text:sub(st.pos, st.pos) == "<" then
       st.depth = st.depth + 1
@@ -269,8 +295,10 @@ parse_element = function(st)
       local raw = next_lt and st.text:sub(st.pos, next_lt - 1) or st.text:sub(st.pos)
       st.pos = next_lt or (st.len + 1)
       local decoded = decode_entities(raw)
-      if decoded:find("%S") then
-        children[#children + 1] = decoded
+      children[#children + 1] = decoded
+      -- decided at the closing tag, when it is known whether the element has element children
+      if not decoded:find("%S") then
+        blanks[#children] = true
       end
     end
   end
