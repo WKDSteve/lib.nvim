@@ -1,0 +1,14 @@
+2026-03-02 09:20:00.000 +05:30 [INF] Request starting HTTP/1.1 GET http://localhost/api - -
+2026-03-02 09:20:00.120 +05:30 [INF] Request finished HTTP/1.1 GET http://localhost/api - 200
+2026-03-02 09:20:01.000 +05:30 [WRN] RequestId: 0HDEMO:00000001, PreviousRequestId: -
+ResponderMiddleware found 1 error -> 
+2026-03-02 17:04:33.299 +00:00 [ERR] #e2a4b6c8d0::Unhandled! System.ServiceModel.CommunicationException: No connection
+ ---> System.Net.Http.HttpRequestException: Connection refused (host-a:443)
+   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async)
+   at Demo.Gateway.Forwarder.SendAsync(HttpRequestMessage request) in C:\src\Demo\Forwarder.cs:line 42
+   --- End of inner exception stack trace ---
+   at Demo.Gateway.Forwarder.Run(Context ctx)
+2026-03-02 17:04:34.000 +00:00 [INF] Retry 1 of 3 in 500 ms
+2026-03-02 17:04:35.000 +00:00 [INF] Retry 2 of 3 in 500 ms
+2026-03-02 17:04:36.000 +00:00 [INF] Retry 3 of 3 in 500 ms
+2026-03-02 17:04:37.000 +00:00 [FTL] DEMO_GATEWAY_CALL_FAILED after 3 retries (0x80070524)

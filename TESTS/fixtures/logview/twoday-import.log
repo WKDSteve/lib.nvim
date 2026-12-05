@@ -1,0 +1,10 @@
+2026-03-02 22:30:00.000 +02:00 [INF] Nightly import started
+2026-03-02 23:10:00.000 +02:00 [INF] Import batch 1 of 3 done
+2026-03-02 23:55:00.000 +02:00 [WRN] Import batch 2 slow
+2026-03-03 00:05:00.000 +02:00 [INF] Import batch 2 of 3 done
+2026-03-03 00:40:00.000 +02:00 [ERR] Import batch 3 failed: timeout
+System.TimeoutException: The operation timed out
+   at Demo.Import.Run()
+2026-03-03 00:59:59.999 +02:00 [INF] Retry scheduled
+2026-03-03 01:00:00.000 +02:00 [INF] Retry started
+2026-03-03 02:10:00.000 +02:00 [INF] Nightly import finished

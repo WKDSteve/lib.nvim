@@ -1,0 +1,4 @@
+tool started
+reading settings from settings.ini
+	value = 3
+done in 1.5 s

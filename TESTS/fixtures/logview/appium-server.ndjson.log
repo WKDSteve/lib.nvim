@@ -1,0 +1,45 @@
+{"level":"info","message":"[Appium] Welcome to Appium v1.22.2","timestamp":"2026-03-04 09:00:00.000"}
+{"level":"info","message":"[HTTP] --> POST /wd/hub/session","timestamp":"2026-03-04 09:00:01.100"}
+{"level":"info","message":"[HTTP] {\"capabilities\":{\"alwaysMatch\":{\"platformName\":\"Android\"}}}","timestamp":"2026-03-04 09:00:01.101"}
+{"level":"debug","message":"[debug] [BaseDriver] Creating session with W3C capabilities: {","timestamp":"2026-03-04 09:00:01.102"}
+{"level":"debug","message":"[debug] [BaseDriver]   \"alwaysMatch\": {","timestamp":"2026-03-04 09:00:01.102"}
+{"level":"debug","message":"[debug] [BaseDriver]     \"platformName\": \"Android\"","timestamp":"2026-03-04 09:00:01.102"}
+{"level":"debug","message":"[debug] [BaseDriver]   }","timestamp":"2026-03-04 09:00:01.102"}
+{"level":"debug","message":"[debug] [BaseDriver] }","timestamp":"2026-03-04 09:00:01.102"}
+{"level":"info","message":"[BaseDriver] The following capabilities were provided, but are not recognized by Appium:","timestamp":"2026-03-04 09:00:01.103"}
+{"level":"info","message":"[BaseDriver]   exampleCap","timestamp":"2026-03-04 09:00:01.103"}
+{"level":"info","message":"[BaseDriver]   otherCap","timestamp":"2026-03-04 09:00:01.103"}
+{"level":"debug","message":"[debug] [W3C (5e55f00d)] Responding to client with driver.createSession() result: {\"platformName\":\"Android\"}","timestamp":"2026-03-04 09:00:04.000"}
+{"level":"info","message":"[HTTP] <-- POST /wd/hub/session 200 2900 ms - 120","timestamp":"2026-03-04 09:00:04.001"}
+{"level":"info","message":"[HTTP] ","timestamp":"2026-03-04 09:00:04.001"}
+{"level":"info","message":"[HTTP] --> GET /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/source","timestamp":"2026-03-04 09:00:05.000"}
+{"level":"info","message":"[HTTP] {}","timestamp":"2026-03-04 09:00:05.001"}
+{"level":"debug","message":"[debug] [WD Proxy] Matched '/wd/hub/session/5e55f00d-0000-4000-8000-000000000001/source' to command name 'getPageSource'","timestamp":"2026-03-04 09:00:05.002"}
+{"level":"debug","message":"[debug] [WD Proxy] Got response with status 200: {\"value\":\"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\\r\\n<hierarchy rotation=\\\"0\\\"><android.widget.FrameLayout package=\\\"com.example.demo\\\" bounds=\\\"[0,0][1080,2400]\\\"><android.widget.Button text=\\\"Sign in\\\" resource-id=\\\"com.example.demo:id/sign_in\\\" clickable=\\\"true\\\" package=\\\"com.example.demo\\\" bounds=\\\"[100,200][500,300]\\\" /></android.widget.FrameLayout></hierarchy>\",\"sessionId\":\"7a7a7a7a-0000-4000-8000-000000000002\"}","timestamp":"2026-03-04 09:00:05.120"}
+{"level":"info","message":"[WD Proxy] Replacing sessionId 7a7a7a7a-0000-4000-8000-000000000002 with 5e55f00d-0000-4000-8000-000000000001","timestamp":"2026-03-04 09:00:05.121"}
+{"level":"info","message":"[HTTP] <-- GET /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/source 200 121 ms - 600","timestamp":"2026-03-04 09:00:05.121"}
+{"level":"info","message":"[HTTP] ","timestamp":"2026-03-04 09:00:05.121"}
+{"level":"info","message":"[HTTP] --> POST /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/element","timestamp":"2026-03-04 09:00:06.000"}
+{"level":"info","message":"[HTTP] {\"value\":\"com.example.demo:id/missing\",\"using\":\"id\"}","timestamp":"2026-03-04 09:00:06.001"}
+{"level":"debug","message":"[debug] [W3C (5e55f00d)] Calling AppiumDriver.findElement() with args: [\"id\",\"com.example.demo:id/missing\",\"5e55f00d-0000-4000-8000-000000000001\"]","timestamp":"2026-03-04 09:00:06.002"}
+{"level":"info","message":"[WD Proxy] Got response with status 404: {\"value\":{\"error\":\"no such element\",\"message\":\"An element could not be located\"},\"sessionId\":\"7a7a7a7a-0000-4000-8000-000000000002\"}","timestamp":"2026-03-04 09:00:06.090"}
+{"level":"debug","message":"[debug] [W3C (5e55f00d)] Encountered internal error running command: NoSuchElementError: An element could not be located on the page using the given search parameters.","timestamp":"2026-03-04 09:00:06.091"}
+{"level":"debug","message":"[debug] [W3C (5e55f00d)]     at AndroidDriver.findElOrEls (/opt/appium/lib/find.js:75:11)","timestamp":"2026-03-04 09:00:06.091"}
+{"level":"debug","message":"[debug] [W3C (5e55f00d)]     at processTicksAndRejections (node:internal/process/task_queues:96:5)","timestamp":"2026-03-04 09:00:06.091"}
+{"level":"info","message":"[HTTP] <-- POST /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/element 404 101 ms - 944","timestamp":"2026-03-04 09:00:06.101"}
+{"level":"info","message":"[HTTP] ","timestamp":"2026-03-04 09:00:06.101"}
+{"level":"info","message":"[HTTP] --> GET /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/source","timestamp":"2026-03-04 09:00:07.000"}
+{"level":"info","message":"[HTTP] {}","timestamp":"2026-03-04 09:00:07.001"}
+{"level":"debug","message":"[debug] [WD Proxy] Got response with status 200: {\"value\":\"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\\r\\n<hierarchy rotation=\\\"0\\\">\\r\\n  <android.widget.FrameLayout package=\\\"com.example.demo\\\">\\r\\n    <android.widget.TextView text=\\\"Welcome\\\" package=\\\"com.example.demo\\\" /><android.widget.Li...","timestamp":"2026-03-04 09:00:07.080"}
+{"level":"info","message":"[HTTP] <-- GET /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/source 200 90 ms - 30000","timestamp":"2026-03-04 09:00:07.090"}
+{"level":"info","message":"[HTTP] ","timestamp":"2026-03-04 09:00:07.090"}
+{"level":"info","message":"[HTTP] --> GET /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/screenshot","timestamp":"2026-03-04 09:00:08.000"}
+{"level":"info","message":"[HTTP] {}","timestamp":"2026-03-04 09:00:08.001"}
+{"level":"debug","message":"[debug] [W3C (5e55f00d)] Responding to client with driver.getScreenshot() result: \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJiVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJiVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ\\nAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4...","timestamp":"2026-03-04 09:00:08.290"}
+{"level":"info","message":"[HTTP] <-- GET /wd/hub/session/5e55f00d-0000-4000-8000-000000000001/screenshot 200 300 ms - 1950464","timestamp":"2026-03-04 09:00:08.300"}
+{"level":"info","message":"[HTTP] ","timestamp":"2026-03-04 09:00:08.300"}
+{"level":"info","message":"[HTTP] --> DELETE /wd/hub/session/5e55f00d-0000-4000-8000-000000000001","timestamp":"2026-03-04 09:00:09.000"}
+{"level":"error","message":"[Appium] Could not delete the session: socket hang up","timestamp":"2026-03-04 09:00:09.040"}
+{"level":"info","message":"[HTTP] <-- DELETE /wd/hub/session/5e55f00d-0000-4000-8000-000000000001 500 50 ms - 10","timestamp":"2026-03-04 09:00:09.050"}
+{"level":"info","message":"[Appium] Closing the server","timestamp":"2026-03-04 09:00:10.000"}
+Error: the server process ended (not JSON: a crash outside the stream)

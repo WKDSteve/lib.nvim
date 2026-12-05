@@ -1,0 +1,3 @@
+2026-03-02 08:00:00.500 +00:00 [INF] FileService started
+2026-03-02 08:00:01.500 +00:00 [WRN] Discovery answered slowly
+2026-03-02 08:19:59.900 +00:00 [ERR] No connection to the database

@@ -59,11 +59,26 @@ return function(H)
     is_truthy = function(v, msg)
       H.ok(v, msg)
     end,
+    truthy = function(v, msg)
+      H.ok(v, msg)
+    end,
+    falsy = function(v, msg)
+      H.ok(not v, (msg or "expected a falsy value") .. ": " .. tostring(v))
+    end,
     is_string = function(v, msg)
       H.eq(type(v), "string", msg)
     end,
-    matches = function(pattern, s, msg)
-      H.ok(type(s) == "string" and s:match(pattern), (msg or "matches") .. ": " .. tostring(s))
+    -- luassert's form: `matches(pattern, s[, init[, plain]][, msg])`; a number as the third
+    -- argument is `init` (with `plain` after it), anything else the message.
+    matches = function(pattern, s, a, b, c)
+      local init, plain, msg = 1, false, a
+      if type(a) == "number" then
+        init, plain, msg = a, b == true, c
+      end
+      H.ok(
+        type(s) == "string" and s:find(pattern, init, plain) ~= nil,
+        (msg or "matches") .. ": " .. tostring(s)
+      )
     end,
   }, {
     __call = function(_, ...)

@@ -1,0 +1,5 @@
+{"@t":"2026-03-02T14:03:00.000Z","@mt":"Cache {Name} warmed in {Elapsed} ms","Name":"tokens","Elapsed":42}
+{"@t":"2026-03-02T14:03:01.500Z","@mt":"Payload {@Body}","Body":{"user":"demo","roles":[],"meta":{},"flags":null,"ratio":0.25,"big":12345678901,"text":"Grüße \u00e9 \ud83d\ude00"}}
+{"@t":"2026-03-02T14:03:02.000Z","@l":"Error","@mt":"Sync of {Project} failed","Project":"Demo","@x":"System.InvalidOperationException: Sync broke\r\n   at Demo.Sync.Run() in C:\\src\\Sync.cs:line 7"}
+{"@t":"2026-03-02T14:03:03.000Z","@l":"Warning","@mt":"Slow page {Page}","Page":"<hierarchy><node class=\"Button\" text=\"Scan\" bounds=\"[0,0][10,10]\"/></hierarchy>"}
+{"@t":"2026-03-02T14:03:04.000Z","@mt":"Numbers {@N}","N":{"huge":123456789012345678,"exp":1e300,"third":0.3333333333333333,"int":7,"intf":7.0,"list":[1,2,null,{"k":"v"}]}}

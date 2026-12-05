@@ -130,6 +130,9 @@ Editor-independent Lua helpers. No `vim` API; usable/testable outside Neovim.
                         rfc2822 timestamps); parse (log timestamps of many
                         notations onto UTC milliseconds, no os.date)
     lib.lua.json        encode (pure-Lua JSON encoder) + decode helpers
+    lib.lua.logview     pure core of a log reading copy: doc.build, a format
+                        registry (register / resolve), merge, collapse,
+                        range, timeline, export, normalize
     lib.lua.yaml        minimal, deliberately non-spec-complete YAML decoder
     lib.lua.uuid        UUIDv4 generate/format
     lib.lua.numeral     roman <-> int, bijective base-26 alpha <-> int
