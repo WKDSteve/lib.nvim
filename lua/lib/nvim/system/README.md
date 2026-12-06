@@ -117,7 +117,7 @@ Vimscript consumer needs that global.
 
 Starts a **predictable** RPC server on a Windows named pipe, so external tools
 can always reach Neovim at `\\.\pipe\nvim-<USERNAME>` instead of a random
-address. It is a no-op off Windows and stays out of the way inside test runners
+address. It is a no-op off Windows and does nothing inside test runners
 (`NEOTEST_RUNNING`, Plenary, `nvim-test`).
 
 ### `rpc_pipe.setup(opts?)`
@@ -255,7 +255,7 @@ Log format — one line per call, with a traceback appended for slow ones:
     	...
 ```
 
-### Honest limits (read before relying on this alone)
+### Limits (read before relying on this alone)
 
 * **Only calls through these exact API tables are seen.** A caller that
   cached a local reference before `start()` ran (`local system =

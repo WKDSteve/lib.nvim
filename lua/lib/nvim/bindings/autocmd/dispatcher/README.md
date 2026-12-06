@@ -6,7 +6,7 @@ plus a `FileType` convenience wrapper on top.
 This README covers the full reasoning, including why this is **not** a
 performance win over plain autocmds for the common case — by default it
 genuinely does more work per event than native dispatch (passing a shared
-[`pattern`](#keeping-the-miss-in-c-pattern) removes that), and the honest
+[`pattern`](#keeping-the-miss-in-c-pattern) removes that), and the real
 reasons to reach for it anyway (uniform lazy-loading, deterministic `priority`
 ordering, per-buffer `once`).
 
@@ -50,7 +50,7 @@ Entering Lua costs ~29 µs. That is the entire difference. The dispatcher's own
 work — one `key(ev)` call, one cached table lookup, an early return — is the
 0.9 µs between 29.0 and 30.9.
 
-So the honest statement is not "the dispatcher is slow". It is: **a native
+So the accurate statement is not "the dispatcher is slow". It is: **a native
 autocmd that does not match never enters Lua, and this one always does.**
 
 ### Reading the table

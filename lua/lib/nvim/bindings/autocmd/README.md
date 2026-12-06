@@ -201,7 +201,7 @@ the file it was created from — not from scanning a directory. A directory
 scan would find repositories that are installed but never loaded, and
 writing their docs would produce an empty or truncated file where a correct
 one already sits; a plugin that did not load simply does not appear, which
-is the honest outcome. For the same reason this is not a substitute for
+is the correct outcome. For the same reason this is not a substitute for
 running it per repo: a lazy-loaded plugin whose trigger has not fired yet
 has registered nothing — load what you want documented first.
 

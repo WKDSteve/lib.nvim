@@ -84,7 +84,7 @@ userland needs the Linux session variables, not the Windows ones.
 ### `missing() -> string[]`
 
 Which of those are absent from Neovim's *own* environment. This is the
-honest limit of `build()`: it cannot invent a value Neovim never received.
+limit of `build()`: it cannot invent a value Neovim never received.
 A non-empty result is the explanation for a keyring-backed CLI failing —
 and the cue to pass `login_shell = true` or an explicit `vars` entry.
 

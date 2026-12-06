@@ -198,7 +198,7 @@ gs found (as gswin64c)
 It is **not** a list of substitutes. A different program that would also do
 the job is a different tool with its own `why` and its own `pkg` — `qpdf` and
 `pdftk` both merge PDFs and are two entries, not alternatives of each other.
-The test is whether one `pkg` map is honest for all of them.
+The test is whether one `pkg` map is correct for all of them.
 
 A bare string (`"bin_alternatives": "gswin64c"`) is **rejected** at
 validation rather than accepted. It is the obvious way to write it wrong, and
