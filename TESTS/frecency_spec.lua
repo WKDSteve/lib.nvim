@@ -6,7 +6,7 @@
 --      own copy and overwrite the other on flush. That surfaces months later
 --      as "my counts sometimes reset", on a machine that is not the one this
 --      was written on.
---   2. **Recency beats raw frequency.** The whole point of frecency over a
+--   2. **Recency beats raw frequency.** The point of frecency over a
 --      visit counter is that something picked twice this hour outranks
 --      something picked five times last year. A regression here still passes
 --      any "does it count" test.

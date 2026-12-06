@@ -2,7 +2,7 @@
 --
 -- Copy the `add_lib_nvim()` function below into a dependent plugin's headless
 -- test runner (typically `TESTS/run.lua`). Do NOT `require()` this file:
--- it cannot live in `lua/lib/...` and be `require`d, because the whole point
+-- it cannot live in `lua/lib/...` and be `require`d, because the point
 -- of the function is to make `lib.nvim` requireable in the first place — a
 -- plugin's test process starts with lib.nvim absent from `runtimepath` and
 -- `package.path`, so anything that finds it for you must itself be reachable

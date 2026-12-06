@@ -33,7 +33,7 @@
 --- caller that has just been told "yes, it's here" still has to know which
 --- spelling to spawn. Returning the found name answers both questions at
 --- once, and stays truthy for the `if not ... then return end` guard that
---- is the whole point.
+--- is the point.
 ---
 --- **Nothing here installs anything**, in keeping with the rest of the
 --- module: the message names the command and points at `:Lib deps install`,

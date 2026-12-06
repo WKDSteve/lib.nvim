@@ -229,7 +229,7 @@ return function(H)
 
     --- Wait for the row swap a pick sets off. The menu acknowledges a pick by
     --- lighting the row first (`flash_on_select`), so the new level is not on
-    --- screen the instant `submit()` returns -- which is the whole point of
+    --- screen the instant `submit()` returns -- which is the point of
     --- it. Waits for the effect rather than sleeping a fixed span.
     ---@param pattern string  # Lua pattern the new level's first row matches
     local function wait_for_level(pattern)

@@ -483,7 +483,7 @@ return function(H)
     local path = dir .. "/telemetry_hook.lua"
     local f = assert(io.open(path, "w"))
     -- Not `return orig(...)`: a tail call drops the wrapper's frame from the stack, and the frame is
-    -- the whole point of this case.
+    -- the point of this case.
     f:write(
       "local orig = vim.keymap.set\nreturn function(...)\n  local res = orig(...)\n  return res\nend\n"
     )

@@ -45,7 +45,7 @@ return function(H)
 
   -- ------------------------------------------------------ actual vim regex
 
-  -- The whole point: text containing regex metacharacters must match itself
+  -- The point: text containing regex metacharacters must match itself
   -- literally, nowhere else, when fed to a real Vim search.
   do
     local buf = vim.api.nvim_create_buf(false, true)

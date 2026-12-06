@@ -19,7 +19,7 @@
 --- every `refresh`. An empty resolved text hides the chip even when
 --- `visible` (or its default) says otherwise -- mirrors the "return '' when
 --- there's nothing to show" convention `sessions.statusline.component()`
---- already uses, so wiring one straight into `text` just works.
+--- already uses, so a chip can go straight into `text` with no wrapper.
 ---
 --- `text` may embed `\n` to stack several lines in one box (casedesk.nvim's
 --- case pin does this for "case number, title on the line below") -- the
@@ -58,7 +58,7 @@
 --- capsule), `"chip"` (borderless, a flat coloured block), or `"classic"`
 --- (borderless AND background-less -- just the coloured text floating over
 --- whatever is behind it, no box at all; any `color.bg` is ignored for this
---- one since the whole point is having no visible background). The old
+--- one since the point is having no visible background). The old
 --- names (`"rounded"`/`"rect"`/`"text"`) still work, normalized on the way
 --- in -- see
 --- `lib.nvim.ui.kit.presets.normalize()`.

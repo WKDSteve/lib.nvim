@@ -218,7 +218,7 @@ local function replay(entry)
   if entry.mode == "x" and entry.visual then
     restore_visual(entry.visual)
   end
-  -- "m" so the fed keys go through mappings -- the whole point is to trigger
+  -- "m" so the fed keys go through mappings -- the point is to trigger
   -- the mapping again -- and "t" so they count as *typed*.
   --
   -- "t" is load-bearing, not cosmetic. `on_key`'s second argument is empty

@@ -38,7 +38,7 @@ return function(H)
   -- ------------------------------------------------------- mixed separators
 
   -- A path spelled with backslashes must resolve to the same absolute path
-  -- as its forward-slash spelling, regardless of host OS -- the whole point
+  -- as its forward-slash spelling, regardless of host OS -- the point
   -- of unifying separators before, not after, fnamemodify ever sees them.
   local tmp = vim.fn.fnamemodify(vim.fn.tempname(), ":h")
   local fwd = to_absolute(tmp .. "/some/nested/dir")

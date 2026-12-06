@@ -243,7 +243,7 @@ end
 
 ---@internal
 --- Every registered action with *all* of its `lhs` values, unlike
---- `keymap_actions`, which keeps one. The distinction is the whole point
+--- `keymap_actions`, which keeps one. The distinction is the point
 --- here: an action bound to a fragile key and a portable alias is fine, and
 --- collapsing the two would hide exactly the thing being checked.
 ---@param root string|nil

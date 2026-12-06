@@ -32,7 +32,7 @@
 --- <
 ---
 --- The leading glyph is an `icon` **field**, not part of `label`. That
---- distinction is the whole point: a glyph baked into the label string is
+--- distinction is the point: a glyph baked into the label string is
 --- just text, so an item that has one is indented past every item that does
 --- not, and one contributor's `"  Open"` (two spaces where a glyph was meant
 --- to be — a real bug, found twice in this codebase) silently shifts a whole
