@@ -645,7 +645,7 @@ local function run(H)
       H.eq(
         changed,
         nil,
-        "pull_async(after-hash fails, not cancelled): changed stays honestly unknown, not a guessed true/false"
+        "pull_async(after-hash fails, not cancelled): changed stays unknown, not a guessed true/false"
       )
     end)
   end

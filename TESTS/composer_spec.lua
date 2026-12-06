@@ -1463,7 +1463,7 @@ return function(H)
     eq(by_path.throws.ok, false, "route.check: a throwing check fails instead of propagating")
     ok(
       by_path.throws.err:match("^check%(%) errored: "),
-      "route.check: a thrown error is labeled distinctly from an honest false return"
+      "route.check: a thrown error is labeled distinctly from a plain false return"
     )
     eq(by_path["bare-false"].ok, false, "route.check: bare false (no message) still fails")
     ok(
