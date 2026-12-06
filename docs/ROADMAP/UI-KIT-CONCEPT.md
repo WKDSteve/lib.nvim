@@ -6,7 +6,7 @@
 > done). Docs: `lua/lib/nvim/ui/kit/README.md`, `:h lib.nvim-kit`. Tests:
 > `docs/TESTS/ui_kit_spec.lua`. The line below ("no code yet") was accurate
 > when this was written and is now stale — kept here, not corrected, because
-> it's an honest record of where the module started.
+> it records where the module started.
 >
 > **2026-09-14: moved to `ui.nvim`.** All ~31 consumer plugins in this
 > ecosystem were migrated from `lib.nvim.ui.kit` to `ui.nvim`'s own copy
@@ -705,7 +705,7 @@ kit.input({
 
 - `opts.secret = true` sets `conceallevel = 2` / `concealcursor = "nvic"`
   on the window (masking stays active in every mode, including with the
-  cursor sitting on the character — the whole point) and buffer-local
+  cursor sitting on the character — the purpose) and buffer-local
   `undolevels = -1` (defense in depth: the plaintext can't be recovered via
   `u`/the undo tree while the float is open).
 - On open, and again on every `TextChangedI`/`TextChanged`, the mask is
@@ -760,7 +760,7 @@ kit.input({
   Neovim's **native** completion popup via `vim.fn.complete(startcol,
   matches)` — not a custom picker float. This means `<C-n>`/`<C-p>`,
   fuzzy-narrowing-as-you-type, and every other pum behavior a user already
-  knows just works, for free.
+  knows works unchanged.
 - Once the popup is open, `<Tab>`/`<S-Tab>` feed `<C-n>`/`<C-p>` to
   advance/retreat the selection instead of re-triggering completion, and
   `<CR>` feeds `<C-y>` to accept the highlighted candidate instead of
@@ -794,7 +794,7 @@ Implemented in `lua/lib/nvim/ui/kit/input.lua`; example at
 
 ## 14. Open decisions
 
-1. **Namespace / name.** Recommendation: `lib.nvim.ui.kit` — short, honest
+1. **Namespace / name.** Recommendation: `lib.nvim.ui.kit` — short, accurate
    ("a kit of coordinated UI pieces"), sits cleanly beside `ui.hl` /
    `ui.hover_select`. Alternatives, by flavor:
    - *toolkit-ish:* `ui.kit`, `ui.studio`, `ui.forge`

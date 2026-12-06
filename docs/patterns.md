@@ -6,7 +6,7 @@ It serves three purposes:
 
 1. **Building blocks.** The same mechanism (event bus, circuit breaker, state machine, …) is written once, tested once, and typed once.
 2. **Visibility.** A `require` of a module named after the pattern tells the reader which pattern is in use.
-3. **Idea pool.** Patterns are collected even when they look impractical right now. Every module says honestly when it is not worth using in Lua.
+3. **Idea pool.** Patterns are collected even when they look impractical right now. Every module says when it is not worth using in Lua.
 
 > Status: **implemented** except where a row says *planned*. Reference modules exist for the mechanism patterns and for all GoF patterns that are not already covered by a feature module (those are `reuse` rows). Existing modules are **not** renamed — the catalogue points at them.
 

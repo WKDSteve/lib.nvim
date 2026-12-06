@@ -84,7 +84,7 @@ Dual-representation / FIFO-history patterns are consumer concerns, not
 something a generic helper library should impose. N/A.
 
 ## MISC
-Cross-platform is a first-class concern here, not an afterthought:
+Cross-platform is a core concern here, not an afterthought:
 `lib.nvim.cross.platform.is_{windows,linux,macos,wsl}`, `lib.nvim.cross.fs`,
 `lib.nvim.cross.uv.*`, plus `lib.vim.*` as an explicit classic-Vim parity
 layer (`doc/vim-parity.md`). This is the strongest section of the audit.
