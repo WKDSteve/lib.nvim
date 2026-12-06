@@ -67,7 +67,7 @@
 --- `a` return to the field. A left click on a button focuses *and* presses it
 --- in one action, exactly as in `kit.confirm`. The row's layout, focus
 --- highlight and hit-test are `lib.nvim.ui.kit.buttons`, shared with `kit.confirm`.
---- The row is line 2 of the buffer, so it is kept honest: it is laid out again,
+--- The row is line 2 of the buffer, so it is kept accurate: it is laid out again,
 --- shifted, when a long answer scrolls the window sideways (every line goes
 --- with it), and a paste or `<C-j>` that splits the field into several lines
 --- is joined back into one with a space, the row put back under it.

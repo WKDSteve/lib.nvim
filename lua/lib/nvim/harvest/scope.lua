@@ -78,7 +78,7 @@ local function read_source(path, max_filesize)
 
   local lines = vim.split(data:gsub("\r\n", "\n"), "\n", { plain = true })
   -- A trailing newline yields a final empty element; drop it so line numbers
-  -- stay honest and callers don't scan a phantom line.
+  -- stay accurate and callers don't scan a phantom line.
   if lines[#lines] == "" then
     lines[#lines] = nil
   end

@@ -86,7 +86,7 @@ public static class LibNvimReveal {
   const int SW_RESTORE = 9;
 
   // Returns true when the window really ended up in the foreground, so the
-  // caller can report an honest exit code instead of assuming success.
+  // caller can report an explicit exit code instead of assuming success.
   public static bool Raise(IntPtr hwnd) {
     if (hwnd == IntPtr.Zero) return false;
 

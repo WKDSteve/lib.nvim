@@ -127,7 +127,7 @@ return function(modes, lhs, rhs, opts, desc)
 
   -- After the real call, so a keymap that nvim refused is not recorded as
   -- bound. `vim.keymap.set` raises rather than returning a verdict, so an
-  -- error here means no record either -- which is the honest outcome.
+  -- error here means no record either -- which is the correct outcome.
   if record then
     require("lib.nvim.bindings.keymap.records").add(modes, lhs, rhs, opts)
   end

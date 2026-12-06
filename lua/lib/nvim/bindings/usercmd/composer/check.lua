@@ -48,7 +48,7 @@ function M.results(root)
     elseif route.check then
       -- pcall, not a bare call: a route.check that throws is a bug in the
       -- check itself, and must not take down the whole health report with it.
-      -- The prefix keeps that case distinguishable from an honest `false, err`.
+      -- The prefix keeps that case distinguishable from an explicit `false, err`.
       local pok, cok, cerr = pcall(route.check)
       if not pok then
         entry.ok, entry.err = false, "check() errored: " .. tostring(cok)

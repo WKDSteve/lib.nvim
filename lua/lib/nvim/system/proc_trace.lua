@@ -18,7 +18,7 @@
 ---   trace.stop()
 ---   -- inspect trace.log_path() for entries + tracebacks
 ---
---- HONEST LIMITS (read before relying on this alone)
+--- LIMITS (read before relying on this alone)
 --- - Only calls made through THESE api tables are seen. A caller that cached
 ---   a local reference before `start()` ran (`local system = vim.fn.system`)
 ---   bypasses the wrapper entirely — start as early as possible (first line

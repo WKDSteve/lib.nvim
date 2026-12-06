@@ -346,7 +346,7 @@ end
 
 --- The nearest reachable tag (`git describe --tags`), or the short hash if
 --- there is none yet (`--always`) -- "there is a version tag" and "there is
---- no tag" are both answered honestly, neither masquerading as the other.
+--- no tag" are both answered, neither masquerading as the other.
 --- Same command `M.info`'s `version` field runs, split out on its own for a
 --- caller that wants only this and not `info`'s other two processes.
 ---@param opts? Lib.Git.Opts
@@ -380,7 +380,7 @@ function M.info(dir, git_cmd)
     branch = run({ "symbolic-ref", "--short", "HEAD" }),
     -- The nearest reachable tag, or the short hash if none exists yet
     -- (`--always`) — "version tag" and "there is no tag" both answered
-    -- honestly rather than one masquerading as the other.
+    -- rather than one masquerading as the other.
     version = run({ "describe", "--tags", "--always" }),
     commit = run({ "rev-parse", "--short", "HEAD" }),
   }
@@ -2468,7 +2468,7 @@ end
 --- an upstream with no commits at all makes the pull itself fail instead
 --- of trivially no-opping (verified directly) -- so a failed read at this
 --- specific point can only be a genuine error, never the legitimate
---- emptiness the *before* read can hit. Reports `changed = nil` (honestly
+--- emptiness the *before* read can hit. Reports `changed = nil` (known to be
 --- unknown) rather than comparing a real `before` hash against a `nil`
 --- that would otherwise silently guess `true`.
 ---@param opts? Lib.Git.NetOpts

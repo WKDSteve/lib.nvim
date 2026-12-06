@@ -79,7 +79,7 @@ end
 --- Both take `any`, and that is the point rather than looseness: the body
 --- checks the type before it checks the handle, so `nil` -- a handle that was
 --- never opened, or one already cleared -- is a legitimate argument answering
---- false. Declaring `integer` contradicted that and made every honest caller
+--- false. Declaring `integer` contradicted that and made every accurate caller
 --- (`is_valid_window(maybe_nil_win)`) a type error at the call site, which is
 --- exactly the guard this function exists to replace.
 ---@param bufnr any

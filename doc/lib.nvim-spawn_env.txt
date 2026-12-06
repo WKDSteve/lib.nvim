@@ -211,7 +211,7 @@ All three of `build()`, `path()` and `apply()` take the same option table:
 ================================================================================
 DIAGNOSIS                                                  *spawn_env-diagnosis*
 
-`build()` cannot invent a value Neovim never received — that is its honest
+`build()` cannot invent a value Neovim never received — that is its accurate
 limit. `missing()` reports which known session variables are in that state,
 which is the explanation whenever a keyring-backed CLI fails from Neovim but
 works in the shell next to it:

@@ -76,7 +76,7 @@ end
 ---Drop the strategy's resolved-key cache, so the next access re-resolves.
 ---
 ---A no-op for strategies that do not memoize. Returns whether anything was
----actually cleared, which is the honest answer for a caller deciding whether
+---actually cleared, which is the correct answer for a caller deciding whether
 ---it still has to invalidate something itself.
 ---@return boolean cleared
 function M.reset_cache()

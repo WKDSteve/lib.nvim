@@ -45,7 +45,7 @@
 ---   silent no-op if that option cannot be set, older than this plugin's own
 ---   0.10 floor). A terminal grid has no per-pixel blending for text
 ---   highlights, so this is an instant, unambiguous "this row is hot", not a
----   simulated fade -- the honest equivalent of a button's hover state.
+---   simulated fade -- the correct equivalent of a button's hover state.
 
 local surface = require("lib.nvim.ui.kit.surface")
 local map = require("lib.nvim.bindings.keymap")
@@ -298,7 +298,7 @@ end
 --- with `paint_hover` -- the terminal equivalent of a button's hover state.
 --- A terminal cell grid has no size to animate and no per-pixel blending for
 --- text highlights, so an instant, unambiguous "this row is hot" is the
---- honest version of that effect, not a simulated fade. Bound to
+--- accurate version of that effect, not a simulated fade. Bound to
 --- `<MouseMove>` (see `M.open`), which only ever fires while
 --- `'mousemoveevent'` is on -- `enable_hover`/`disable_hover` below.
 local function on_hover_move()

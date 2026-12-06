@@ -1,5 +1,5 @@
 ---@module 'lib.nvim.ui.nerd_font'
---- Nerd Font glyphs, and the one honest thing that can be said about them.
+--- Nerd Font glyphs, and the one accurate thing that can be said about them.
 ---@description
 --- **Neovim cannot see the terminal's font.** That is the whole reason this
 --- module exists, and it is measured rather than assumed: `strdisplaywidth()`

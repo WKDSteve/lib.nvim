@@ -15,7 +15,7 @@
 return function(H)
   local copy = require("lib.nvim.cross.copy_to_clipboard")
 
-  -- --------------------------------------------------- honest by construction
+  -- --------------------------------------------------- accurate by construction
   --
   -- Whatever this returns `true`, the `+` register must actually hold the
   -- text afterward -- that is the property the fix adds, and it holds
@@ -28,7 +28,7 @@ return function(H)
     if ok then
       H.eq(vim.fn.getreg("+"), marker, "a reported success actually put the text on the register")
     else
-      -- No provider AND no external tool on this machine -- the honest
+      -- No provider AND no external tool on this machine -- the correct
       -- outcome the old code could not report. Not a skip: it is the
       -- behaviour under test on a runner shaped exactly like this.
       H.ok(true, "no clipboard mechanism available -- copy() correctly reported failure")

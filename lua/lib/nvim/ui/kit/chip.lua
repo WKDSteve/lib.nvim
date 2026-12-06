@@ -850,7 +850,7 @@ function M.mount(opts)
   -- check is still needed here to tell "not passed this call, keep the
   -- current value" apart from "passed, but malformed" (sanitized to 0,
   -- which must still overwrite a previous nonzero value, the same as an
-  -- honest `0` would).
+  -- accurate `0` would).
   if opts.row_offset ~= nil then
     entry.row_offset = sanitize_offset(opts.row_offset)
   else

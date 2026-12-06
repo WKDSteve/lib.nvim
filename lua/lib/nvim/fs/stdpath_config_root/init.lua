@@ -118,7 +118,7 @@ local function spellings()
     local real = vim.fs.normalize(normkey(raw))
     cached_raw, cached_norm, cached_real = raw, norm, real
   end
-  -- The casts are honest, not silencing: `cached_raw` starting `nil` is what
+  -- The casts are accurate, not silencing: `cached_raw` starting `nil` is what
   -- makes the `~=` above true and the branch run on the very first call, so
   -- by the time any `return` executes here, all three have been assigned --
   -- luals just cannot see across the branch to know that.

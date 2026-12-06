@@ -539,7 +539,7 @@ end
 ---distinction is the point: a directory scan would find repositories that are
 ---installed but never loaded, and writing their docs would produce an empty
 ---or truncated file where a correct one already sits. A plugin that did not
----load simply does not appear, which is the honest outcome.
+---load simply does not appear, which is the correct outcome.
 ---
 ---For the same reason this is not a substitute for running it per repo: a
 ---lazy-loaded plugin whose trigger has not fired yet has registered nothing.

@@ -457,7 +457,7 @@ function M.new(opts)
   --- It still runs `opts.key(ev)` and matches in Lua -- the key is arbitrary
   --- Lua and generally cannot be expressed as an autocmd `pattern`. That means
   --- N handlers do the key work N times, which is exactly the shape this
-  --- module replaced, and therefore the honest thing to measure against.
+  --- module replaced, and therefore the correct thing to measure against.
   ---
   --- `src` is the registration's own call site, so these show up in a
   --- generated bindings table attributed to the feature that owns them rather

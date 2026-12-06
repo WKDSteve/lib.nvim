@@ -42,7 +42,7 @@ local ALL = "all plugins"
 ---per-field rather than last-one-wins:
 ---
 --- * `required` is true if *any* declarer needs it: the strictest claim is
----   the honest one, since installing it satisfies everyone and skipping it
+---   the correct one, since installing it satisfies everyone and skipping it
 ---   breaks at least that plugin outright.
 --- * `pkg` maps are unioned, first declaration winning a key. Two plugins
 ---   naming different packages for one binary is a bug in one of them, and

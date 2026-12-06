@@ -2,7 +2,7 @@
 -- implementation (plain arrays, `table.remove`, sort on every registration). The same pseudo-random
 -- sequence of on / unregister / off / clear / count / run is driven through both and every observable
 -- result must match: which hooks ran in which order, proceed, error count, the reported errors, counts
--- and the return value of `off`. Keeps the listener-core rewrite of `hooks` honest across veto,
+-- and the return value of `off`. Keeps the listener-core rewrite of `hooks` accurate across veto,
 -- `short_circuit`, priorities, duplicates and changes made by a hook while a run is in progress.
 
 return function(H)
