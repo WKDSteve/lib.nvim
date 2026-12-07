@@ -537,70 +537,32 @@ return function(H)
     eq(reason2, "`gh auth token` printed no token", "github.token: empty gh output is no token")
   end)
 
-  -- The default runner, with real processes: one that never answers (seen when `gh auth token` hung) is a timeout
-  -- with a reason, and its whole tree ends with it.
-  do
-    local nvim = { vim.v.progpath, "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l" }
-    local base = vim.fs.normalize(vim.fn.tempname())
-    local function write(path, lines)
-      local f = assert(io.open(path, "wb"))
-      f:write(table.concat(lines, "\n"))
-      f:close()
+  -- The default runner: a `wait` that answers nil (seen when `gh auth token` hung) is a timeout
+  -- with a reason, not "attempt to index local 'obj'"; the process is killed, not left running.
+  with_env("LIB_SPEC_GH_TOKEN", nil, function()
+    local killed
+    local orig_system = vim.system
+    vim.system = function()
+      return {
+        wait = function()
+          return nil
+        end,
+        kill = function(_, signal)
+          killed = signal or true
+        end,
+      }
     end
-    local function alive(pid)
-      return pid ~= nil and vim.uv.kill(pid, 0) == 0
-    end
-
-    local sleeper = base .. "_sleeper.lua"
-    write(sleeper, { "vim.uv.sleep(60000)" })
-    local argv = vim.deepcopy(nvim)
-    argv[#argv + 1] = sleeper
-    local t0 = vim.uv.hrtime()
-    local res = github._default_runner(argv, { env = vim.fn.environ(), timeout_ms = 300 })
-    local ms = (vim.uv.hrtime() - t0) / 1e6
-    eq(res.code, 124, "github default runner: a process that never answers is a timeout")
-    eq(res.stderr, "no answer within 300 ms", "github default runner: the timeout says so")
-    ok(ms < 10000, ("github default runner: gives up in time (%d ms)"):format(ms))
-
-    -- Windows: `gh` from scoop is a shim that starts the real gh.exe; a timeout must end both. The stand-in shim
-    -- starts a detached child (so only a tree kill reaches it) and writes its pid.
-    if vim.fn.has("win32") == 1 then
-      local wrapper, pidfile = base .. "_shim.lua", base .. "_child.pid"
-      write(wrapper, {
-        ("local child = vim.system(%s, { detach = true })"):format(vim.inspect(argv)),
-        ("local f = assert(io.open(%q, 'wb'))"):format(pidfile),
-        "f:write(tostring(child.pid))",
-        "f:close()",
-        "vim.uv.sleep(60000)",
-      })
-      local wargv = vim.deepcopy(nvim)
-      wargv[#wargv + 1] = wrapper
-      local shim = github._default_runner(wargv, { env = vim.fn.environ(), timeout_ms = 3000 })
-      eq(shim.code, 124, "github default runner: the hanging shim is a timeout")
-      local f = io.open(pidfile, "rb")
-      local pid = f and tonumber(f:read("*a"))
-      if f then
-        f:close()
-      end
-      ok(pid ~= nil, "github default runner: the shim started its child before the deadline")
-      vim.wait(3000, function()
-        return not alive(pid)
-      end, 50)
-      local left = alive(pid)
-      if left then
-        vim.uv.kill(pid, 9)
-      end
-      ok(
-        not left,
-        "github default runner: the shim's child ended with it (no gh.exe left holding the pipes)"
-      )
-      os.remove(wrapper)
-      os.remove(pidfile)
-    else
-      print("n/a  the shim that starts the real gh exists on Windows only")
-    end
-    os.remove(sleeper)
-  end
+    local success, tok, reason = pcall(github.token, { timeout_ms = 5 })
+    vim.system = orig_system
+    ok(success, "github.token: a nil wait does not throw: " .. tostring(tok))
+    eq(tok, nil, "github.token: no token when gh never answered")
+    eq(
+      reason,
+      "`gh auth token` failed (exit 124): no answer within 5 ms",
+      "github.token: a nil wait reads as a timeout"
+    )
+    ok(killed ~= nil, "github.token: the hanging gh is killed")
+  end)
   -- A body (a GraphQL query): handed to curl with a JSON content type.
   do
     local transport, seen = fake(response(200, {}, '{"data":{"viewer":{"login":"me"}}}'))

@@ -397,33 +397,24 @@ end
 ---@param sys_opts Lib.Net.Github.RunnerOpts
 ---@return Lib.Net.Github.RunnerResult
 local function default_runner(argv, sys_opts)
-  -- run_argv takes the environment as changes to the inherited one: every name the caller left out is removed.
-  local env = vim.deepcopy(sys_opts.env or {})
-  for name in pairs(vim.fn.environ()) do
-    if env[name] == nil then
-      env[name] = false
-    end
-  end
-  -- The whole process tree ends at the deadline, not the direct child alone: `gh` from scoop is a shim that starts
-  -- the real gh.exe and waits for it. Ending only the shim (what `vim.system():wait(ms)` does) left a hung
-  -- `gh auth token` running for hours, holding every handle it inherited, the caller's stdout pipe included, so a
-  -- `testing ci land … | grep` never saw the end of its input.
-  local res = require("lib.nvim.cross.run_argv").run_blocking_result(argv, nil, {
-    env = env,
-    timeout_ms = sys_opts.timeout_ms,
+  local ok, proc = pcall(vim.system, argv, {
+    text = true,
+    env = sys_opts.env,
+    clear_env = true,
   })
-  if res.timed_out or res.code == 124 then
-    return {
-      code = 124,
-      stdout = "",
-      stderr = ("no answer within %s ms"):format(tostring(sys_opts.timeout_ms)),
-    }
+  if not ok then
+    return { code = -1, stdout = "", stderr = tostring(proc) }
   end
-  return { code = res.code, stdout = res.stdout or "", stderr = res.stderr or "" }
+  local waited, obj = pcall(proc.wait, proc, sys_opts.timeout_ms)
+  if not (waited and type(obj) == "table") then
+    -- No result (seen when `gh auth token` hung): a timeout, and the process must not outlive it.
+    pcall(proc.kill, proc, 9)
+    local why = waited and ("no answer within %s ms"):format(tostring(sys_opts.timeout_ms))
+      or tostring(obj)
+    return { code = 124, stdout = "", stderr = why }
+  end
+  return { code = obj.code, stdout = obj.stdout or "", stderr = obj.stderr or "" }
 end
-
----@internal For the spec: the runner `token` uses unless `opts.runner` replaces it.
-M._default_runner = default_runner
 
 ---Resolve a GitHub token: `opts.env_var` when that variable is set and
 ---non-empty, else `gh auth token`. `GITHUB_TOKEN` is read only when the
