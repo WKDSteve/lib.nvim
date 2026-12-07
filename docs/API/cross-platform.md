@@ -88,6 +88,21 @@ M.plan(abs: string, platform): Plan|nil, err   -- pure: argv + env for a platfor
 M.detect(): Platform
 ```
 
+### `lib.nvim.cross.copy_html_to_clipboard` (see README)
+HTML onto the clipboard as **rich text**, next to its plain text, asynchronously:
+PowerShell `-STA` with a `DataObject` ("HTML Format" + text) on Windows and WSL,
+`wl-copy --type text/html` / `xclip -t text/html` on Linux (HTML only); macOS is
+refused with a reason. The HTML and the text travel as base64 in JSON on stdin,
+never in a script string. `lib.lua.markdown_html` turns Markdown into that HTML.
+
+```
+copy_html_to_clipboard(html: string, text?: string, on_done?: fun(ok: boolean, err: string|nil))   -- callable module
+M.copy(html, text?, on_done?)
+M.plan(platform): Plan|nil, err   -- pure: argv + what goes on stdin
+M.detect(): Platform
+M.cf_html(fragment: string): string   -- pure: Windows "HTML Format"
+```
+
 ---
 
 ## Open with default app / reveal in file manager

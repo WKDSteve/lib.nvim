@@ -47,6 +47,7 @@ local tables = require("lib.lua.tables")
 | `lib.lua.uuid` | see [`uuid/README.md`](uuid/README.md) |
 | `lib.lua.yaml` | see [`yaml/README.md`](yaml/README.md) |
 | `lib.lua.logview` | see [`logview/README.md`](logview/README.md) |
+| `lib.lua.markdown_html` | see [`markdown_html/README.md`](markdown_html/README.md): Markdown to the HTML a rich-text field takes |
 | `lib.lua.time` | [`diff`](time/diff/README.md), [`format`](time/format/README.md), [`presets`](time/presets/README.md) (date ranges, range words EN/DE, `--since=`), [`parse`](time/parse/README.md) (log timestamps onto UTC ms) |
 
 `functions`, `json`, `strings` and `tables` are documented in their own

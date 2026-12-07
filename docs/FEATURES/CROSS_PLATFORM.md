@@ -57,6 +57,13 @@ never spliced into a script.
 
 - **Module:** `lib.nvim.cross.copy_image_to_clipboard`
 
+Rich text is a third: HTML goes onto the clipboard next to its plain text, so
+a paste into a ticket or a mail keeps its links, through PowerShell (Windows,
+WSL) or `wl-copy`/`xclip` (Linux, HTML only); macOS says it cannot. Markdown
+becomes that HTML with the pure `lib.lua.markdown_html`.
+
+- **Module:** `lib.nvim.cross.copy_html_to_clipboard`, `lib.lua.markdown_html`
+
 ## Open with default app / reveal in file manager
 
 Two related but distinct actions: launch a path/URL with its registered

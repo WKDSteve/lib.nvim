@@ -192,6 +192,8 @@ local specs = {
   "copy_to_clipboard_spec.lua",
   "copy_to_clipboard_async_spec.lua",
   "copy_image_to_clipboard_spec.lua",
+  "copy_html_to_clipboard_spec.lua",
+  "markdown_html_spec.lua",
   "ui_list_spec.lua",
   "statusline_spec.lua",
   "lua_helpers_spec.lua",
