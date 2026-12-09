@@ -18,8 +18,7 @@ return {
       label = "Rename (LSP refs)",
       group = "files",
       rtxt = "r",
-      cross = { "markdown" },
-      note = "also rewrites the Markdown links that point at the file (markdown.nvim, when installed)",
+      note = "also rewrites the Markdown links that point at the file (the reference engine of filetree.nvim itself)",
     },
     { id = "batch_rename", label = "Batch rename", group = "files", rtxt = "<leader>rb" },
     {

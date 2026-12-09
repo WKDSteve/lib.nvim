@@ -10,9 +10,9 @@ Columns: **from** uses **to**; **kind** how (`requires`, `optional`: a guarded r
 entries that bring it in (`lib.nvim.contextmenu.catalog`, field `cross`); **ideas** the numbers
 of the cross-feature analysis of 2026-11-17 (`1`..`10`, `K-n`).
 
-23 connections with a private repo are not listed here.
+25 connections with a private repo are not listed here.
 
-## Present (209)
+## Present (216)
 
 Connections that exist.
 
@@ -172,7 +172,6 @@ Connections that exist.
 | `lib>ui` | lib | ui | optional | The popup notifications of lib.nvim use `ui.kit.toast` of ui.nvim when it is installed. | `lib.nvim/lua/lib/nvim/notify/popup.lua` | - | - |
 | `lib>runtime-analysis` | lib | runtime-analysis | optional | The telemetry wrapper of lib.nvim (`strategies.telemetry_wrap`) reports to runtime-analysis.nvim (`runtime-analysis.telemetry`). | `lib.nvim/lua/lib/strategies/telemetry_wrap.lua` | - | - |
 | `gopath>open` | gopath | open | optional | gopath.nvim hands a file it opens outside Neovim to the `default` handler of open.nvim (WSL-aware, shared handlers), when it is installed. | `gopath.nvim/lua/gopath/external/helpers/opener.lua` | - | - |
-| `filetree>markdown` | filetree | markdown | unknown | When filetree.nvim renames, moves or deletes a file, it asks markdown.nvim for the markdown links that point at it and rewrites them, when it is installed. | - | `filetree.rename` | - |
 | `streamtap>appkit` | streamtap | appkit | built-on | The sink of streamtap pairs phones over the tailnet with the one-time code of `appkit-core` and keeps them in the device list of `appkit-hub`. | `streamtap/desktop/crates/streamtap-app/Cargo.toml` | - | - |
 | `docmap-desktop>appkit` | docmap-desktop | appkit | built-on | The web form of docmap-desktop is assembled and checked with the page kit `appkit-web` (`pack`, `e2e`). | `docmap-desktop/web/package.json` | - | - |
 | `docmap>color_my_ascii` | docmap | color_my_ascii | optional | In the detail pane of `:DocBrowse`, docmap.nvim hands fenced code blocks to color_my_ascii.nvim for highlighting. | `docmap.nvim/lua/docmap/editor/browse/highlight.lua` | - | - |
@@ -198,6 +197,14 @@ Connections that exist.
 | `pickers>mdview` | pickers | mdview | optional | The right-click menu of a pickers.nvim result or preview opens a Markdown file in the browser preview of mdview.nvim ("Preview in mdview") when mdview.nvim is installed. | `pickers.nvim/lua/pickers/preview_mouse.lua` | `pickers.mdview` | - |
 | `pickers>gitsuite` | pickers | gitsuite | optional | The right-click menu of a pickers.nvim result or preview blames the row's line through gitsuite.nvim (`gitsuite.features.blame.for_location`) when gitsuite.nvim is installed. | `pickers.nvim/lua/pickers/preview_mouse.lua` | `pickers.blame_line` | - |
 | `gitsuite>github_stats` | gitsuite | github_stats | optional | The dashboard of gitsuite.nvim shows the GitHub views and clones of the last 14 days per repository (VIEWS/CLONES), read from what github_stats.nvim has stored, when it is loaded (`github_stats.analytics`). | `gitsuite.nvim/lua/gitsuite/features/dashboard/precheck.lua` | - | K-3 |
+| `filetree>terminal` | filetree | terminal | optional | The run key of filetree.nvim (`term_run`) sends a script or a quoted path to the run terminal of terminal.nvim (`terminal.run`, `terminal.send`) when it is installed, else it puts the line on the command line. | `filetree.nvim/lua/filetree/features/system/term_run/init.lua` | - | - |
+| `tasks>images` | tasks | images | optional | When a task names an image, tasks.nvim shows it through images.nvim (`images.show`) when it is installed, else in the preview. | `tasks.nvim/lua/tasks_nvim/health.lua` | - | - |
+| `tasks>emojis` | tasks | emojis | optional | The icon field of the task form inserts an emoji with the picker of emojis.nvim (`emojis.insert`) when it is installed, else it says so. | `tasks.nvim/lua/tasks_nvim/health.lua` | - | - |
+| `ui>fileops` | ui | fileops | optional | When the last unnamed buffer of the tabufline is closed, ui.nvim asks for a name and a folder through fileops.nvim (`save_as_prompt`) when it is installed. | `ui.nvim/lua/ui/bindings/keymaps/tabufline/state.lua` | `ui.integration_fileops` | - |
+| `mdview>ui` | mdview | ui | optional | mdview.nvim shows the keys you press in a recorded preview through the key capture of ui.nvim (`ui.screenkey.subscribe`), and says what is missing without it. | `mdview.nvim/lua/mdview/core/keycast.lua` | - | - |
+| `mdview>tasks` | mdview | tasks | requires | `:MDView view tasks` renders the open tasks of tasks.nvim by area (`tasks_nvim.scan`); the view is offered only when tasks.nvim can be loaded. | `mdview.nvim/lua/mdview/core/views.lua` | - | - |
+| `mdview>testing` | mdview | testing | requires | `:MDView view testing` renders the last recorded test run of the working directory from the state of testing.nvim (`testing.state`); the view is offered only when testing.nvim can be loaded. | `mdview.nvim/lua/mdview/core/views.lua` | - | - |
+| `pdfport>images` | pdfport | images | optional | The OCR mode of pdfport.nvim uses the OCR of images.nvim (`images.ocr`), which also finds a tesseract that is not on PATH, when it is installed. | `pdfport.nvim/lua/pdfport/backends/tesseract.lua` | - | - |
 | `ai>ai-desktop` | ai | ai-desktop | talks-to | The `ai_desktop` provider of ai.nvim sends its ask and stream requests (`/ask`, `/ask/stream`) to a local ai-desktop server. | `ai.nvim/lua/ai/providers/ai_desktop.lua` | - | - |
 | `hub-desktop>testing` | hub-desktop | testing | reads | The monitor of hub-desktop shows a light per repository, read from an export folder of testing.nvim (`testing-export/1`). | `hub-desktop/crates/hub-desktop/src/monitor.rs` | - | - |
 | `tasks>rules` | tasks | rules | reads | `import --from-rules` of tasks.nvim turns a work list of rules.nvim (`rules-work-list/1`) into tasks of an area. | `tasks.nvim/lua/tasks_nvim/rules_import.lua` | - | - |
@@ -219,7 +226,7 @@ Connections that exist.
 | `ui>open` | ui | open | optional | The right-click menu of ui.nvim shows an Open fly-out with the entries of open.nvim (`open.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_open` | - |
 | `ui>dap` | ui | dap | optional | The right-click menu of ui.nvim shows a Debug row that loads dap.nvim and opens its menu only when picked with the entries of dap.nvim (`wkddap.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_dap` | - |
 | `ui>cascade` | ui | cascade | optional | The right-click menu of ui.nvim shows a Cascade fly-out with the entries of cascade.nvim (`cascade.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_cascade` | - |
-| `ui>fileops` | ui | fileops | optional | The right-click menu of ui.nvim shows a File fly-out with the entries of fileops.nvim (`fileops.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_fileops` | - |
+| `ui>fileops#optional` | ui | fileops | optional | The right-click menu of ui.nvim shows a File fly-out with the entries of fileops.nvim (`fileops.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_fileops` | - |
 | `ui>images` | ui | images | optional | The right-click menu of ui.nvim shows an Images fly-out with the entries of images.nvim (`images.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_images` | - |
 | `ui>spotlight` | ui | spotlight | optional | The right-click menu of ui.nvim shows a Spotlight fly-out with the entries of spotlight.nvim (`spotlight.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_spotlight` | - |
 | `ui>color_my_ascii` | ui | color_my_ascii | optional | The right-click menu of ui.nvim shows a Color My ASCII fly-out (only in a Markdown buffer) with the entries of color_my_ascii.nvim (`color_my_ascii.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_color_my_ascii` | - |
