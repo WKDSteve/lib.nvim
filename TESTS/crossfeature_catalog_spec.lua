@@ -226,5 +226,58 @@ return function(H)
     end
   end
 
+  -- ---------- the proof file really makes the claimed call ----------
+
+  do
+    ---The checkout of a sibling repo: next to this one, or under $REPOS_DIR (also its `repos` folder).
+    ---@param name string
+    ---@return string|nil
+    local function checkout(name)
+      local this = debug.getinfo(1, "S").source:sub(2)
+      local root = vim.fn.fnamemodify(this, ":p:h:h")
+      local dirs = { vim.fn.fnamemodify(root, ":h") }
+      local base = vim.env.REPOS_DIR
+      if base and base ~= "" then
+        dirs[#dirs + 1] = base
+        dirs[#dirs + 1] = base .. "/repos"
+      end
+      for _, dir in ipairs(dirs) do
+        if
+          vim.fn.isdirectory(dir .. "/" .. name .. "/.git") == 1
+          or vim.fn.filereadable(dir .. "/" .. name .. "/.git") == 1
+        then
+          return dir .. "/" .. name
+        end
+      end
+    end
+
+    -- entry id -> the call its text names, which the evidence file must contain
+    local claims = { ["tasks>images"] = "images.show", ["tasks>emojis"] = "emojis.insert" }
+    local ran = false
+    for id, call in pairs(claims) do
+      local e = cf.get(id)
+      ok(e ~= nil and e.evidence ~= nil, "evidence: " .. id .. " has a proof file")
+      ok(
+        e.text:find("`" .. call .. "`", 1, true) ~= nil,
+        "evidence: the text of " .. id .. " names `" .. call .. "`"
+      )
+      local repo = e.evidence and checkout(e.evidence.repo)
+      if repo then
+        ran = true
+        local lines = vim.fn.readfile(repo .. "/" .. e.evidence.file)
+        local body = table.concat(lines, "\n")
+        ok(
+          body:find(call, 1, true) ~= nil,
+          "evidence: " .. e.evidence.file .. " contains the call " .. call
+        )
+      end
+    end
+    if not ran then
+      print(
+        "n/a  no checkout of tasks.nvim next to lib.nvim or under $REPOS_DIR: the proof files are not read"
+      )
+    end
+  end
+
   cf.reset()
 end

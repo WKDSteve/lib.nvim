@@ -1855,8 +1855,8 @@ local data = {
       to = "images",
       kind = "optional",
       status = "present",
-      text = "When a task names an image, tasks.nvim shows it through images.nvim (`images.show`) when it is installed, else in the preview.",
-      evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/health.lua" },
+      text = "The image of a learning point (`image` in the learning tree) is shown through images.nvim (`images.show`) when it is installed, else in mdview.nvim's browser preview or as text.",
+      evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/ui/learn.lua" },
     },
     {
       id = "tasks>emojis",
@@ -1865,7 +1865,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "The icon field of the task form inserts an emoji with the picker of emojis.nvim (`emojis.insert`) when it is installed, else it says so.",
-      evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/health.lua" },
+      evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/ui/form.lua" },
     },
     {
       id = "ui>fileops",
