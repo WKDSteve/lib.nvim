@@ -1,5 +1,6 @@
 {
   "$schema": "https://wkdsteve.github.io/wkd/schema/wkd-profile.v1.json",
   "version": 1,
-  "tiles": ["usedBy", "features", "help", "tests", "updated"]
+  "tiles": ["usedBy", "features", "help", "tests", "updated"],
+  "core": { "command": ":Lib" }
 }

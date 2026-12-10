@@ -105,6 +105,11 @@ Or via the aggregator (`require("lib")`), which resolves keys on first access: >
     lib.map             -- -> lib.nvim.bindings.keymap
     lib.is_windows()    -- -> lib.nvim.cross.platform.is_windows
 <
+                                                                        *:Lib*
+:Lib {subcommand} [args]
+    The one user command of lib.nvim (`helptags`, `notify …`, `cache stats`,
+    `deps …` and more), with <Tab> completion. See |:Lib-deps| and
+    `docs/BINDINGS.md` for the full list.
 ==============================================================================
 4. NAMESPACES                                             *lib.nvim-namespaces*
 
