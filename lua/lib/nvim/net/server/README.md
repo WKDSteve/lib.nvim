@@ -59,6 +59,9 @@ the handler gets `respond` as its second argument and answers whenever it is rea
 - **A throw before the answer is a 500**; a throw after it changes nothing.
 - **No answer within `timeout_ms`** (default `opts.async_timeout_ms`, else 30 s) **is a 504**, so no connection
   hangs on a handler that forgot to answer.
+- **A client that hangs up while the route waits is dropped at once**: its connection is closed and no longer
+  counts against `max_clients`; the late `respond` is a no-op. (A client that half-closes its side after the
+  request counts as gone, too.)
 - `respond` may be called from a raw libuv callback (answering uses only libuv and `vim.json`).
 - Synchronous routes (no `async`) are unchanged.
 
