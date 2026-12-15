@@ -24,6 +24,10 @@ return function(H)
   local eq, ok = H.eq, H.ok
   local kit = require("lib.nvim.ui.kit")
   local input = require("lib.nvim.ui.kit.input")
+  -- Neovim 0.13 orders with path_cmp() instead of pathcmp(): the fixed orders below that spell out
+  -- how pathcmp() treats combining marks hold up to 0.12; `check_like_getcompletion` (the code
+  -- against the real getcompletion()) holds on every version.
+  local PATHCMP = vim.fn.has("nvim-0.13") == 0
   local api = vim.api
   local uv = vim.uv or vim.loop
   local MAX = 300
@@ -621,7 +625,11 @@ return function(H)
       check_like_getcompletion(single .. "/item_", "item_")
       press_tab(single .. "/item_")
       eq(getcompletion_calls, 0, "one marked name: the big list answers")
-      eq(shown[7], single .. "/" .. single_mark, "after item_005")
+      if input.orders_by_base_characters(vim.o.fileignorecase) then
+        eq(shown[7], single .. "/" .. single_mark, "after item_005")
+      else
+        eq(shown[11], single .. "/" .. single_mark, "byte order on 0.13: after item_009")
+      end
     end
 
     -- What the question for combining marks costs is two `vim.fn` calls: strchars() asks, and
@@ -746,7 +754,7 @@ return function(H)
     for _, name in ipairs(lead_names) do
       touch(lead .. "/" .. name)
     end
-    if listed_verbatim(lead, lead_names) then
+    if PATHCMP and listed_verbatim(lead, lead_names) then
       with_case_options(true, false, function()
         local expected = real_list(lead .. "/")
         eq(#expected, MAX, "a mark behind the separator: more than a menu holds")
@@ -761,6 +769,8 @@ return function(H)
       press_tab(lead .. "/")
       eq(getcompletion_calls, 0, "a mark behind the separator: the big list answers")
       eq(shown[1], lead .. "/" .. lead_mark .. "a_first")
+    elseif listed_verbatim(lead, lead_names) then
+      check_like_getcompletion(lead .. "/", "a mark behind the separator (0.13)")
     end
 
     -- Without a directory part nothing stands before the name: the mark is the first code point
@@ -784,7 +794,12 @@ return function(H)
         with_case_options(true, false, function()
           local expected = real_list("")
           eq(#expected, MAX, "working directory: more than a menu holds")
-          ok(not vim.tbl_contains(expected, lead_mark .. "a_first"), "getcompletion() puts it last")
+          if PATHCMP then
+            ok(
+              not vim.tbl_contains(expected, lead_mark .. "a_first"),
+              "getcompletion() puts it last"
+            )
+          end
         end)
         for _, case in ipairs({ { true, false }, { false, false }, { false, true }, { true, true } }) do
           with_case_options(case[1], case[2], function()
