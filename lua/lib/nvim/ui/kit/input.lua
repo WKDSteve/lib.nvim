@@ -307,12 +307,10 @@ local PATH_CMP_FOLDS = fn.has("nvim-0.13") == 1
 ---upper-cased, because its `pathcmp()` -- what `getcompletion()` orders by -- compares through
 ---`mb_toupper()`, and the characters `[ ] ^ _` and the backtick sort between the capitals
 ---and the small letters. Lower-cased, `item_1` would come before `itemA` where
----that `getcompletion()` has it behind. A name with a non-ASCII byte goes through `toupper()`:
+---`getcompletion()` has it behind. A name with a non-ASCII byte goes through `toupper()`:
 ---`string.upper` folds ASCII only and would leave an a-umlaut behind a capital U-umlaut.
 ---That orders names; whether one STARTS with a fragment is not settled by it where a
 ---non-ASCII byte is involved (see `prefix_regex`).
----@param s string
----@return string
 ---
 ---Neovim 0.13 replaced `pathcmp()` with `path_cmp()`, which folds with `utf_fold()`: to lower
 ---case, so there the small letters sort before `[ ] ^ _` and the backtick (`PATH_CMP_FOLDS`).
@@ -406,6 +404,8 @@ end
 ---separator is the first), so it does not count. Without a directory part the same mark is
 ---a character of its own, and it does. The separator is put in front of every name for the
 ---questions and the split, and the character it makes is left out of the key.
+---That is `pathcmp()` up to Neovim 0.12; 0.13's `path_cmp()` takes the separator as one byte,
+---and the mark counts there either way.
 ---@param found {key: string, name: string, kind: string?}[]
 ---@param wides integer[]
 ---@param after_sep boolean
@@ -459,7 +459,7 @@ end
 ---ASCII, for a name whose next character is a combining mark. A name
 ---with a combining mark is ordered by its base characters, as `pathcmp()` does
 ---(`order_by_base_characters`); a mark right after the separator in front of the name belongs to
----that separator there, and is no part of the key.
+---that separator there up to Neovim 0.12, and is no part of the key.
 ---
 ---nil for anything else -- a pattern, a fragment with a NUL byte, a directory that cannot
 ---be listed, a fragment with few candidates -- which is `getcompletion()`'s as before.
@@ -552,7 +552,9 @@ local function many_path_matches(frag, dirs_only)
     return nil
   end
   if orders_by_base_characters(fic) then
-    order_by_base_characters(found, wides, head ~= "")
+    -- 0.13's `path_cmp()` takes a separator as one byte (`path_fold_char`), so a mark behind it is a
+    -- character of its own there, as it is without a directory part.
+    order_by_base_characters(found, wides, head ~= "" and not PATH_CMP_FOLDS)
   end
   table.sort(found, function(a, b)
     if a.key ~= b.key then
