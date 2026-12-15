@@ -104,6 +104,54 @@ function H.with_stdpath_config(link, fn)
   end, fn)
 end
 
+--- Start a `lib.nvim.fs.watch` watcher on `dir` and return it only once it has reported a probe write, i.e. once
+--- the OS backend provably delivers events. `start()` returns as soon as libuv accepted the handle: on macOS the
+--- FSEvents stream is registered from its own thread, and a change made before it exists is never reported. This is
+--- a readiness poll, not a sleep: probe writes repeat until the watcher reports one, and a backend that never
+--- delivers fails loudly after `opts.arm_timeout_ms` (default 10000). Probe events never reach `on_change`.
+---@param dir string
+---@param debounce_ms integer
+---@param on_change fun(path: string, filename: string|nil, events: table)
+---@param opts? { arm_timeout_ms?: integer, probe?: string }
+---@return Lib.Fs.Watch.Handle
+function H.armed_watch(dir, debounce_ms, on_change, opts)
+  opts = opts or {}
+  local probe = opts.probe or "arm-probe.txt"
+  local uv = vim.uv or vim.loop
+  local armed = false
+  local handle, err = require("lib.nvim.fs.watch").start(dir, function(path, filename, events)
+    if filename == probe then
+      armed = true
+    else
+      on_change(path, filename, events)
+    end
+  end, { debounce_ms = debounce_ms })
+  H.ok(handle ~= nil, "watch.start: returns a handle")
+  H.eq(err, nil, "watch.start: no error on a real, existing directory")
+
+  -- vim.wait evaluates the condition every few ms; a write per evaluation would keep resetting the debounce and
+  -- starve the very callback awaited. One probe per three debounce periods leaves room for it to fire.
+  local retry_ms = math.max(debounce_ms * 3, 100)
+  local last_probe = -math.huge
+  local n = 0
+  H.ok(
+    vim.wait(opts.arm_timeout_ms or 10000, function()
+      if armed then
+        return true
+      end
+      local now = uv.hrtime() / 1e6
+      if now - last_probe >= retry_ms then
+        last_probe = now
+        n = n + 1
+        vim.fn.writefile({ "probe " .. n }, dir .. "/" .. probe)
+      end
+      return false
+    end, 10),
+    "watch: watcher reports a probe write (backend armed)"
+  )
+  return handle --[[@as Lib.Fs.Watch.Handle]]
+end
+
 local after_spec = {}
 
 --- Put `fn` on the list the runner calls after the current spec, whatever its outcome.

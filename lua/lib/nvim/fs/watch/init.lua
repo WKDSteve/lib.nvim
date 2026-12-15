@@ -41,6 +41,20 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
+---The name `on_change` gets: for a plain watch the last path component of what libuv reported. On Windows a
+---directory watched through a short 8.3 path (`C:/Users/RUNNER~1/...`, what `tempname()` returns on GitHub's
+---runners) reports `\0\file.txt`, directory prefix included; the last component is the file on every platform.
+---A recursive watch keeps the reported name, which is relative to the watched path and may name a subdirectory.
+---@param filename string|nil
+---@param recursive boolean
+---@return string|nil
+function M._normalize(filename, recursive)
+  if type(filename) ~= "string" or recursive then
+    return filename
+  end
+  return filename:match("[^/\\]+$") or filename
+end
+
 ---Watch `path` (a file or directory) for filesystem changes, debounced.
 ---@param path string
 ---@param on_change fun(path: string, filename: string|nil, events: table)
@@ -59,6 +73,7 @@ function M.start(path, on_change, opts)
     on_change(path, filename, events)
   end, opts.debounce_ms or 200)
 
+  local recursive = opts.recursive or false
   local stopped = false
   local last_error ---@type string|nil
 
@@ -69,7 +84,7 @@ function M.start(path, on_change, opts)
     ev.start,
     ev,
     path,
-    { recursive = opts.recursive or false },
+    { recursive = recursive },
     function(cb_err, filename, events)
       if cb_err then
         -- A failing backend (watched directory removed, EPERM, inotify limit
@@ -86,7 +101,7 @@ function M.start(path, on_change, opts)
         end
         return
       end
-      d.call(filename, events)
+      d.call(M._normalize(filename, recursive), events)
     end
   )
   if not start_ok or start_res == nil then

@@ -43,10 +43,12 @@ reported (`nil` when none), for callers that poll instead of passing `on_error`.
 
 `on_change(path, filename, events)` receives the `path` passed to `start`
 (not necessarily the exact changed file — `filename` is that, when the
-platform's backend reports one; it can be `nil`, and on Windows it can carry
-a directory prefix such as `\0\file.txt` when the watched path is a short
-8.3 path — match on the last path component), and the raw libuv
-`events` table (`{change=bool, rename=bool}`).
+platform's backend reports one; it can be `nil`), and the raw libuv
+`events` table (`{change=bool, rename=bool}`). For a plain watch `filename`
+is the bare name: what libuv reports is cut to its last path component, so
+the Windows short-path case (a directory watched through an 8.3 path such as
+`C:/Users/RUNNER~1/...` reports `\0\file.txt`) arrives as `file.txt`. A
+`recursive` watch keeps the name libuv reports, relative to `path`.
 
 ## Start-up latency (macOS)
 

@@ -15,9 +15,10 @@
 -- CFRunLoop thread, so a write made right after `start()` can happen before
 -- the stream exists and is then never reported. Racing that window is what
 -- made "on_change fires after a real file write" flake on macos-latest. The
--- handshake below is a readiness poll, not a sleep: probe writes repeat until
--- the watcher reports one, so a healthy backend costs one debounce period and
--- a backend that never delivers fails loudly after `ARM_TIMEOUT_MS`.
+-- handshake (`H.armed_watch` in TESTS/harness.lua) is a readiness poll, not a
+-- sleep: probe writes repeat until the watcher reports one, so a healthy
+-- backend costs one debounce period and a backend that never delivers fails
+-- loudly after its arm timeout.
 
 return function(H)
   local eq, ok = H.eq, H.ok
@@ -25,28 +26,10 @@ return function(H)
   local watch = require("lib.nvim.fs.watch")
   local uv = vim.uv or vim.loop
 
-  local PROBE = "arm-probe.txt"
-  local ARM_TIMEOUT_MS = 10000
   local EVENT_TIMEOUT_MS = 5000
 
   local tmp = vim.fn.tempname()
   vim.fn.mkdir(tmp, "p")
-
-  ---@return number
-  local function now_ms()
-    return uv.hrtime() / 1e6
-  end
-
-  ---Last path component of a reported filename. Not every backend reports a
-  ---bare name: on Windows a watched directory reached through a short (8.3)
-  ---path such as `C:\Users\RUNNER~1\...` -- what `tempname()` returns on
-  ---GitHub's runners -- comes back as `\0\arm-probe.txt`, directory prefix
-  ---included. The last component is the file on every platform.
-  ---@param filename string|nil
-  ---@return string|nil
-  local function basename(filename)
-    return filename and filename:match("[^/\\]+$")
-  end
 
   ---How many recorded callbacks carried `name`.
   ---@param seen string[]
@@ -62,47 +45,17 @@ return function(H)
     return n
   end
 
-  ---Start a watcher on `dir` and return it only after it has reported a probe
-  ---write, i.e. once the backend is provably delivering events. Probe events
-  ---never reach `seen`; everything else does, by filename.
+  ---Start an armed watcher on `dir` (the handshake lives in `H.armed_watch`); every non-probe callback lands in
+  ---`seen` by the filename `on_change` got. No basename is taken here: `watch.start` reports the bare name itself,
+  ---also for the Windows short-path case (`\0\name`) the runners produce.
   ---@param dir string
   ---@param debounce_ms integer
-  ---@param seen string[] # receives the filename of every non-probe callback
+  ---@param seen string[]
   ---@return Lib.Fs.Watch.Handle
   local function armed_watch(dir, debounce_ms, seen)
-    local armed = false
-    local handle, err = watch.start(dir, function(_, filename, _)
-      local name = basename(filename)
-      if name == PROBE then
-        armed = true
-      else
-        seen[#seen + 1] = name
-      end
-    end, { debounce_ms = debounce_ms })
-    ok(handle ~= nil, "watch.start: returns a handle")
-    eq(err, nil, "watch.start: no error on a real, existing directory")
-
-    -- vim.wait evaluates the condition every few ms; a write per evaluation
-    -- would keep resetting the debounce and starve the very callback awaited.
-    -- One probe per three debounce periods leaves room for it to fire.
-    local retry_ms = math.max(debounce_ms * 3, 100)
-    local last_probe = -math.huge
-    local n = 0
-    ok(
-      vim.wait(ARM_TIMEOUT_MS, function()
-        if armed then
-          return true
-        end
-        if now_ms() - last_probe >= retry_ms then
-          last_probe = now_ms()
-          n = n + 1
-          vim.fn.writefile({ "probe " .. n }, dir .. "/" .. PROBE)
-        end
-        return false
-      end, 10),
-      "watch: watcher reports a probe write (backend armed)"
-    )
-    return handle
+    return H.armed_watch(dir, debounce_ms, function(_, filename)
+      seen[#seen + 1] = filename
+    end)
   end
 
   -- -------------------------------------------------- nonexistent path
@@ -284,4 +237,50 @@ return function(H)
       ok(err and err:find("ENOENT", 1, true), "watch: the refusal reason is kept")
     end)
   end
+
+  -- ------------------------------------------- the reported filename is bare
+
+  -- What libuv reports on Windows for a directory watched through a short 8.3
+  -- path (GitHub's runners): the name with a directory prefix. A plain watch
+  -- hands on the last component; a recursive one keeps the relative name.
+  ---@param recursive boolean
+  ---@param reported string|nil
+  ---@return string|nil|false # the filename on_change got; false when it was not called
+  local function reported_as(recursive, reported)
+    local got = false ---@type string|nil|false
+    local fake = fake_event(function()
+      return 0
+    end)
+    H.with_patched(uv, "new_fs_event", function()
+      return fake
+    end, function()
+      local wh = watch.start(tmp, function(_, filename)
+        got = filename
+      end, { debounce_ms = 10, recursive = recursive })
+      fake.cb(nil, reported, { change = true })
+      vim.wait(1000, function()
+        return got ~= false
+      end, 5)
+      wh.stop()
+    end)
+    return got
+  end
+
+  eq(
+    reported_as(false, "\\0\\short.txt"),
+    "short.txt",
+    "watch: a Windows short-path prefix is stripped"
+  )
+  eq(
+    reported_as(false, "sub/name.txt"),
+    "name.txt",
+    "watch: a plain watch reports the last component"
+  )
+  eq(reported_as(false, "bare.txt"), "bare.txt", "watch: a bare name is unchanged")
+  eq(reported_as(false, nil), nil, "watch: no name stays nil")
+  eq(
+    reported_as(true, "sub/name.txt"),
+    "sub/name.txt",
+    "watch: a recursive watch keeps the relative name"
+  )
 end
