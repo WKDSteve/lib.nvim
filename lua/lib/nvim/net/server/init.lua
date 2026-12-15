@@ -263,6 +263,16 @@ local function dispatch_async(opts, route, client, request)
       end)
     end)
   end
+  -- Keep reading while the route waits: the request was read in full (and reading stopped), so only a hang-up
+  -- or an error can arrive now. A client that leaves frees its `max_clients` slot at once instead of holding it
+  -- until the answer or the deadline; the late answer is then a no-op. Anything else it sends is discarded.
+  if not client:is_closing() then
+    client:read_start(function(rerr, chunk)
+      if (rerr or not chunk) and settle() then
+        close_client(client)
+      end
+    end)
+  end
   local ok, err = pcall(route.handler, request, answer)
   if not ok and settle() then
     fail(client, 500, tostring(err))

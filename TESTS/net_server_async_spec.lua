@@ -193,7 +193,11 @@ return function(H)
     end, 5)
     ok(later.hangup ~= nil, "async: the handler got respond")
     ctx.client:close()
-    vim.wait(50)
+    -- the slot is freed as soon as the client leaves, not only when the late answer comes
+    local gone = vim.wait(1000, function()
+      return next(s._clients) == nil
+    end, 5)
+    ok(gone, "async: a client that hangs up while the route waits is dropped at once")
     late("hangup", 200, "text/plain", "nobody listens")
     vim.wait(50)
     eq(#late_errors, 0, "async: respond after the client left does not throw")
