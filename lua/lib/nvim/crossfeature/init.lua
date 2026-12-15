@@ -82,6 +82,9 @@ function M.validate(e)
   if ev ~= nil and (type(ev) ~= "table" or type(ev.file) ~= "string" or ev.file == "") then
     return "evidence must be { repo, file }"
   end
+  if ev ~= nil and ev.also ~= nil and not is_name_list(ev.also) then
+    return "evidence.also must be a list of files"
+  end
   return nil
 end
 
@@ -425,7 +428,14 @@ function M.markdown()
           for _, m in ipairs(M.menu_entries(e)) do
             menu[#menu + 1] = m.id
           end
-          local proof = e.evidence and ("`%s/%s`"):format(e.evidence.repo, e.evidence.file) or "-"
+          local proof = "-"
+          if e.evidence then
+            local files = { ("`%s/%s`"):format(e.evidence.repo, e.evidence.file) }
+            for _, f in ipairs(e.evidence.also or {}) do
+              files[#files + 1] = ("`%s`"):format(f)
+            end
+            proof = table.concat(files, ", ")
+          end
           lines[#lines + 1] = ("%s %s | %s | %s |"):format(
             head,
             cell(proof),

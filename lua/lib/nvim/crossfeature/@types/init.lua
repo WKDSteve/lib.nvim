@@ -37,6 +37,7 @@
 ---@class Lib.CrossFeature.Evidence
 ---@field repo string  the repository that holds the file
 ---@field file string  path inside that repository
+---@field also? string[]  more files of that repository: they make the other calls the text names
 
 ---One connection between two repos of the workshop.
 ---@class Lib.CrossFeature.Entry

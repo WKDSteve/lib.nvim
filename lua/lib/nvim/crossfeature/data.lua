@@ -159,7 +159,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "The media preview of hover.nvim reads sizes and settings from images.nvim (`images.info`, `images.config`) to draw a picture in the float.",
-      evidence = { repo = "hover.nvim", file = "lua/hover/init.lua" },
+      evidence = { repo = "hover.nvim", file = "lua/hover/preview/media.lua" },
       ideas = { "K-6" },
       tasks = { "images.nvim/ocr-aktion-in-pickers-und-hover" },
     },
@@ -296,7 +296,7 @@ local data = {
       kind = "requires",
       status = "present",
       text = "github_stats.nvim shows its notes and the menu of its dashboard with ui.nvim (`ui.kit.note`, `ui.contextmenu`).",
-      evidence = { repo = "github_stats.nvim", file = "lua/github_stats/bindings/usrcmds/utils.lua" },
+      evidence = { repo = "github_stats.nvim", file = "lua/github_stats/bindings/usrcmds/utils.lua", also = { "lua/github_stats/dashboard/init.lua" } },
     },
     {
       id = "docmap>ui",
@@ -377,7 +377,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "`:Tasks sheet-ai ask` sends the hand-over to ai.nvim (`ai.ask`) and puts the answer back into the buffer.",
-      evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/ai.lua" },
+      evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/ui/cmd.lua" },
     },
     {
       id = "ui>filetree",
@@ -739,7 +739,7 @@ local data = {
       kind = "requires",
       status = "present",
       text = "The hover of markdown.nvim classifies a link target and builds its preview with hover.nvim (`hover.classify`, `hover.preview.text`).",
-      evidence = { repo = "markdown.nvim", file = "lua/markdown/hover/init.lua" },
+      evidence = { repo = "markdown.nvim", file = "lua/markdown/hover/init.lua", also = { "lua/markdown/hover/section.lua" } },
     },
     {
       id = "markdown>pdfport",
@@ -1002,7 +1002,7 @@ local data = {
       kind = "requires",
       status = "present",
       text = "fileops.nvim confirms a delete and asks for a filter with the kit of ui.nvim (`ui.kit.confirm`, `ui.kit.input`).",
-      evidence = { repo = "fileops.nvim", file = "lua/fileops/bindings/delete_confirm.lua" },
+      evidence = { repo = "fileops.nvim", file = "lua/fileops/bindings/delete_confirm.lua", also = { "lua/fileops/bindings/keymaps.lua" } },
     },
     {
       id = "fileops>gitsuite",
@@ -1029,7 +1029,7 @@ local data = {
       kind = "requires",
       status = "present",
       text = "dap.nvim asks for the values of a breakpoint with `ui.kit.input` and builds its menu with `ui.contextmenu` of ui.nvim.",
-      evidence = { repo = "dap.nvim", file = "lua/wkddap/core/breakpoints.lua" },
+      evidence = { repo = "dap.nvim", file = "lua/wkddap/core/breakpoints.lua", also = { "lua/wkddap/integrations/menu.lua" } },
     },
     {
       id = "dap>terminal",
@@ -1317,7 +1317,7 @@ local data = {
       kind = "requires",
       status = "present",
       text = "The dashboard and the plugin report window of gitsuite.nvim are built on the kit of ui.nvim (`ui.kit`).",
-      evidence = { repo = "gitsuite.nvim", file = "lua/gitsuite/features/dashboard/view.lua" },
+      evidence = { repo = "gitsuite.nvim", file = "lua/gitsuite/features/dashboard/empty.lua" },
     },
     {
       id = "gitsuite>filetree",
@@ -1326,7 +1326,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "The status relink of gitsuite.nvim uses `filetree.refs` of filetree.nvim when it is installed, and the dashboard shows a repository in the tree (`T`, \"Show in Filetree\" in its row menu).",
-      evidence = { repo = "gitsuite.nvim", file = "lua/gitsuite/features/dashboard/view.lua" },
+      evidence = { repo = "gitsuite.nvim", file = "lua/gitsuite/features/status/relink.lua" },
     },
     {
       id = "gitsuite>terminal",
@@ -1825,7 +1825,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "The dashboard of gitsuite.nvim shows the GitHub views and clones of the last 14 days per repository (VIEWS/CLONES), read from what github_stats.nvim has stored, when it is loaded (`github_stats.analytics`).",
-      evidence = { repo = "gitsuite.nvim", file = "lua/gitsuite/features/dashboard/precheck.lua" },
+      evidence = { repo = "gitsuite.nvim", file = "lua/gitsuite/integrations/github_stats.lua" },
       ideas = { "K-3" },
       tasks = { "gitsuite.nvim/dashboard-zeigt-das-traffic-badge-von-github-stats-je-repo-k" },
     },
@@ -1928,7 +1928,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "casedesk.nvim shows a stored MCP result and the JSON bodies of log entries through the JSON renderer and filter of data.nvim (`data.format.json`, `data.filter`); without it the JSON is plain and indented.",
-      evidence = { repo = "casedesk.nvim", file = "lua/casedesk/logview/view/filter.lua" },
+      evidence = { repo = "casedesk.nvim", file = "lua/casedesk/logview/view/filter.lua", also = { "lua/casedesk/ui/mcp.lua" } },
     },
     {
       id = "ai>ai-desktop",
@@ -2098,7 +2098,7 @@ local data = {
       to = "appkit",
       kind = "reads",
       status = "present",
-      text = "`tasks intent` takes a `wkd-intent/1` (its schema lives in appkit) and checks it as untrusted input before it creates or shows a task.",
+      text = "`tasks intent` takes a `wkd-intent/1` (its schema lives in appkit) and checks it as untrusted input before it creates or shows a task. The schema `code-ref/1` (`schemas/code-ref/1`) is the shared pointer to a range of code, which a task holds in a fenced `code-ref` block.",
       evidence = { repo = "tasks.nvim", file = "lua/tasks_nvim/contract.lua" },
     },
     {

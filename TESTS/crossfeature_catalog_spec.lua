@@ -251,30 +251,78 @@ return function(H)
       end
     end
 
-    -- entry id -> the call its text names, which the evidence file must contain
-    local claims = { ["tasks>images"] = "images.show", ["tasks>emojis"] = "emojis.insert" }
-    local ran = false
-    for id, call in pairs(claims) do
-      local e = cf.get(id)
-      ok(e ~= nil and e.evidence ~= nil, "evidence: " .. id .. " has a proof file")
-      ok(
-        e.text:find("`" .. call .. "`", 1, true) ~= nil,
-        "evidence: the text of " .. id .. " names `" .. call .. "`"
-      )
+    ---Does `body` (a Lua file) make `call` (`ui.kit.input`)? Literally, or through the module it
+    ---requires: `require("ui.kit").input`, or a local name the `require` line of `ui.kit` binds
+    ---(`local kit = require("ui.kit")`, `local ok, kit = pcall(require, "ui.kit")`) and `kit.input`.
+    ---@param body string
+    ---@param call string
+    ---@return boolean
+    local function makes(body, call)
+      if body:find(call, 1, true) then
+        return true
+      end
+      local parts = vim.split(call, ".", { plain = true })
+      for i = #parts - 1, 1, -1 do
+        local module = table.concat(parts, ".", 1, i)
+        local rest = table.concat(parts, ".", i + 1)
+        for _, q in ipairs({ '"', "'" }) do
+          local quoted = q .. module .. q
+          if body:find(quoted .. ")." .. rest, 1, true) then
+            return true
+          end
+          for line in body:gmatch("[^\n]+") do
+            if line:find(quoted, 1, true) then
+              local names = line:match("^%s*local%s+([%w_,%s]-)%s*=")
+              local alias = names and names:match("([%w_]+)%s*$")
+              if alias and body:find(alias .. "." .. rest, 1, true) then
+                return true
+              end
+            end
+          end
+        end
+      end
+      return false
+    end
+
+    -- Every present entry: each call its text names in backticks (`<to>.<name>`) is made in its
+    -- proof file or one of the files `evidence.also` adds.
+    local ran, missing = 0, {}
+    for _, e in ipairs(cf.list({ status = "present" })) do
       local repo = e.evidence and checkout(e.evidence.repo)
       if repo then
-        ran = true
-        local lines = vim.fn.readfile(repo .. "/" .. e.evidence.file)
-        local body = table.concat(lines, "\n")
-        ok(
-          body:find(call, 1, true) ~= nil,
-          "evidence: " .. e.evidence.file .. " contains the call " .. call
-        )
+        local bodies = {}
+        for _, file in ipairs(vim.list_extend({ e.evidence.file }, e.evidence.also or {})) do
+          local fine, lines = pcall(vim.fn.readfile, repo .. "/" .. file)
+          bodies[#bodies + 1] = fine and table.concat(lines, "\n") or ""
+        end
+        for call in e.text:gmatch("`([%w_]+%.[%w_.]+)`") do
+          if call:match("^[^.]+") == e.to then
+            ran = ran + 1
+            local made = false
+            for _, body in ipairs(bodies) do
+              made = made or makes(body, call)
+            end
+            if not made then
+              missing[#missing + 1] = ("%s: %s not in %s"):format(e.id, call, e.evidence.file)
+            end
+          end
+        end
       end
     end
-    if not ran then
+    eq(table.concat(missing, "; "), "", "evidence: every named call is made in the proof files")
+    -- positive control: the detector sees a call that is not there
+    ok(
+      not makes('local kit = require("ui.kit")\nkit.confirm({})', "ui.kit.input"),
+      "evidence: a missing call is found"
+    )
+    ok(
+      makes('local ok, kit = pcall(require, "ui.kit")\nkit.input({})', "ui.kit.input"),
+      "evidence: an alias counts"
+    )
+    ok(makes('require("ui.kit").input({})', "ui.kit.input"), "evidence: require(...).name counts")
+    if ran == 0 then
       print(
-        "n/a  no checkout of tasks.nvim next to lib.nvim or under $REPOS_DIR: the proof files are not read"
+        "n/a  no checkout of the plugins next to lib.nvim or under $REPOS_DIR: the proof files are not read"
       )
     end
   end
