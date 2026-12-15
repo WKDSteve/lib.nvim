@@ -1204,9 +1204,13 @@ pkg:
       bin = "definitely-not-a-real-binary-xyz",
       paths = { [this_platform] = { nonexistent, real_exe } },
     }
+    -- `/` and `\` alike: on Windows Neovim 0.13 has `v:progpath` with `/`, `expand()` gives `\`
+    local function slashed(p)
+      return type(p) == "string" and (p:gsub("\\", "/")) or p
+    end
     eq(
-      detect.found_as(tool),
-      real_exe,
+      slashed(detect.found_as(tool)),
+      slashed(real_exe),
       "detect.found_as: PATH misses, falls through a non-existent path, lands on the real one"
     )
     ok(detect.found(tool), "detect.found: true via the paths fallback")

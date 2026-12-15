@@ -183,7 +183,10 @@ return function(H)
     end
     eq(#entries, #made, "the files are all there")
     local found, wides = listing(made)
-    input.order_by_base_characters(found, wides, true)
+    -- Neovim 0.13 orders without 'fileignorecase' byte by byte, marks included
+    if input.orders_by_base_characters(vim.o.fileignorecase) then
+      input.order_by_base_characters(found, wides, true)
+    end
     table.sort(found, function(a, b)
       if a.key ~= b.key then
         return a.key < b.key

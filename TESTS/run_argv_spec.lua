@@ -864,11 +864,18 @@ return function(H)
       })
       eq(result.timed_out, true, "blocking_result, descendant left the group: timed out")
       eq(result.code, 124, "blocking_result, descendant left the group: code 124")
-      eq(result.signal, 9, "blocking_result, descendant left the group: signal 9")
-      ok(
-        (result.stderr or ""):find("still holds", 1, true) ~= nil,
-        "blocking_result, descendant left the group: wait() gave up"
-      )
+      if vim.fn.has("nvim-0.13") == 1 then
+        -- Neovim 0.13: once the leader exits its output ends, even though the escaped
+        -- descendant keeps the pipes, so `wait()` returns the leader's real end (the
+        -- deadline's SIGTERM) instead of giving up.
+        eq(result.signal, 15, "blocking_result, descendant left the group: signal 15 (0.13+)")
+      else
+        eq(result.signal, 9, "blocking_result, descendant left the group: signal 9")
+        ok(
+          (result.stderr or ""):find("still holds", 1, true) ~= nil,
+          "blocking_result, descendant left the group: wait() gave up"
+        )
+      end
       expect_left_alone(
         grandchild_pid(file),
         "blocking_result, descendant left the group: the escaped process is not reached"

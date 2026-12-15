@@ -298,19 +298,42 @@ end
 --- those too before it drops them.
 local MAX_PATH_MATCHES = 300
 
+--- Neovim 0.13 orders file names with `path_cmp()` (`utf_fold()`, bytes without
+--- 'fileignorecase'); up to 0.12 it was `pathcmp()` (`mb_toupper()`, whole characters).
+local PATH_CMP_FOLDS = fn.has("nvim-0.13") == 1
+
 ---@internal
----A file name folded for matching and ordering where Neovim ignores case: upper-cased,
----because Neovim's `pathcmp()` -- what `getcompletion()` orders by -- compares through
+---A file name folded for matching and ordering where Neovim ignores case: up to Neovim 0.12
+---upper-cased, because its `pathcmp()` -- what `getcompletion()` orders by -- compares through
 ---`mb_toupper()`, and the characters `[ ] ^ _` and the backtick sort between the capitals
 ---and the small letters. Lower-cased, `item_1` would come before `itemA` where
----`getcompletion()` has it behind. A name with a non-ASCII byte goes through `toupper()`:
+---that `getcompletion()` has it behind. A name with a non-ASCII byte goes through `toupper()`:
 ---`string.upper` folds ASCII only and would leave an a-umlaut behind a capital U-umlaut.
 ---That orders names; whether one STARTS with a fragment is not settled by it where a
 ---non-ASCII byte is involved (see `prefix_regex`).
 ---@param s string
 ---@return string
+---
+---Neovim 0.13 replaced `pathcmp()` with `path_cmp()`, which folds with `utf_fold()`: to lower
+---case, so there the small letters sort before `[ ] ^ _` and the backtick (`PATH_CMP_FOLDS`).
+---@param s string
+---@return string
 local function fold_key(s)
+  if PATH_CMP_FOLDS then
+    return s:find("[\128-\255]") and fn.tolower(s) or s:lower()
+  end
   return s:find("[\128-\255]") and fn.toupper(s) or s:upper()
+end
+
+---@internal
+---Whether `getcompletion()` orders names by their base characters (a combining mark does not
+---count): always up to Neovim 0.12, whose `pathcmp()` stepped over whole characters in both
+---modes; from 0.13 only under 'fileignorecase' -- `path_cmp()` compares byte by byte without it,
+---the marks included.
+---@param fic boolean 'fileignorecase'
+---@return boolean
+local function orders_by_base_characters(fic)
+  return fic or not PATH_CMP_FOLDS
 end
 
 ---@internal
@@ -528,7 +551,9 @@ local function many_path_matches(frag, dirs_only)
   if seen <= MAX_PATH_MATCHES then
     return nil
   end
-  order_by_base_characters(found, wides, head ~= "")
+  if orders_by_base_characters(fic) then
+    order_by_base_characters(found, wides, head ~= "")
+  end
   table.sort(found, function(a, b)
     if a.key ~= b.key then
       return a.key < b.key
@@ -1216,5 +1241,6 @@ M.conceal_line = conceal_line
 M.protect_secret_buffer = protect_secret_buffer
 M.complete = trigger_completion
 M.order_by_base_characters = order_by_base_characters
+M.orders_by_base_characters = orders_by_base_characters
 
 return M

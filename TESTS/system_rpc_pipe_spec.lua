@@ -25,9 +25,11 @@ return function(H)
     return ([[\\.\pipe\libnvim-rpc-spec-%d-%d]]):format(vim.fn.getpid(), counter)
   end
 
+  ---`/` and `\` alike: Neovim 0.13 may list a Windows pipe with either.
   local function listed(address)
+    local want = address:gsub("\\", "/")
     for _, a in ipairs(vim.fn.serverlist()) do
-      if a == address then
+      if a:gsub("\\", "/") == want then
         return true
       end
     end

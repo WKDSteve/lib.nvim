@@ -216,13 +216,34 @@ return function(H)
   -- out of `conceal_line` in the `TextChanged` handler after `apply_mask` had cleared the
   -- namespace: the typed password stood in the buffer, with an error for every key.
   -- (`kit.sheet` masks its rows with the same function.)
-  local unprintable = { "\n", "\0", "\1", "\t", "\27", "\127", "\128", "\226\128\139", "\1a" }
-  for _, bad in ipairs(unprintable) do
+  -- Which of them nvim refuses depends on its version: up to 0.12 every one of them, 0.13 checks
+  -- `char >= 0x20` and at most two cells instead, and takes DEL and U+200B (they still hide the
+  -- secret). The spec asks nvim itself; the control characters are refused by every version.
+  ---@param mask string
+  ---@return boolean
+  local function nvim_takes(mask)
+    local probe_buf = api.nvim_create_buf(false, true)
+    api.nvim_buf_set_lines(probe_buf, 0, -1, false, { "x" })
+    local probe_ns = api.nvim_create_namespace("lib_kit_conceal_spec_probe")
+    local took =
+      pcall(api.nvim_buf_set_extmark, probe_buf, probe_ns, 0, 0, { end_col = 1, conceal = mask })
+    api.nvim_buf_delete(probe_buf, { force = true })
+    return took
+  end
+  local candidates = { "\n", "\0", "\1", "\t", "\27", "\127", "\128", "\226\128\139", "\1a" }
+  local unprintable = {} ---@type string[]
+  for _, bad in ipairs(candidates) do
     local raised, got, covered = pcall(masked, "abc", bad)
     ok(raised, ("%q: conceal_line raised: %s"):format(bad, tostring(got)))
     eq(got, "0-1,1-2,2-3", ("%q"):format(bad))
-    ok(not covered, "not with the mask given")
+    if nvim_takes(bad) then
+      ok(covered, ("%q: a mask nvim takes is used as it is"):format(bad))
+    else
+      ok(not covered, ("%q: not with the mask given"):format(bad))
+      unprintable[#unprintable + 1] = bad
+    end
   end
+  ok(#unprintable >= 5, "nvim refuses the control characters as a mask")
   local unprintable_surfaces = {}
   local unprintable_done, unprintable_err = pcall(function()
     for _, bad in ipairs(unprintable) do

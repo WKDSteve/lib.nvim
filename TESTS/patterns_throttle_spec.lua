@@ -10,12 +10,17 @@ return function(H)
 
   -- Records every pause timer the throttle opens (it calls `uv.new_timer()` at call time), so a
   -- spec can wait until the pause is really over: the throttle closes its timer when the pause ends.
+  -- Only the throttle's own timers count: the patch is process-wide, and anything else that makes a
+  -- timer meanwhile (Neovim's runtime, another plugin) may well keep it open.
   local function track_timers(body)
     local made = {}
     local real = uv.new_timer
     uv.new_timer = function(...)
       local h = real(...)
-      made[#made + 1] = h
+      local caller = debug.getinfo(2, "S")
+      if caller and caller.source:find("patterns[/\\]throttle") then
+        made[#made + 1] = h
+      end
       return h
     end
     local okb, err = pcall(body, made)

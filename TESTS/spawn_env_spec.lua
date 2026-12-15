@@ -135,7 +135,13 @@ return function(H)
     end
   end
   eq(#path_keys, 1, "build: exactly one PATH key, whatever its casing")
-  eq(built[path_keys[1]], env.path(), "build: PATH is the completed one")
+  -- Windows takes `/` and `\` alike, and Neovim 0.13 reports the inherited PATH with `/` in one
+  -- place and `\` in the other (`vim.env` against `environ()`): compared entry by entry, by key.
+  eq(
+    table.concat(vim.tbl_map(key, split(built[path_keys[1]])), "\1"),
+    table.concat(vim.tbl_map(key, split(env.path())), "\1"),
+    "build: PATH is the completed one"
+  )
 
   -- The base is carried over, and `vars` wins over everything.
   local overridden = env.build({
