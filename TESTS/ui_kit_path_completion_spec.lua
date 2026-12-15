@@ -23,6 +23,7 @@
 return function(H)
   local eq, ok = H.eq, H.ok
   local kit = require("lib.nvim.ui.kit")
+  local input = require("lib.nvim.ui.kit.input")
   local api = vim.api
   local uv = vim.uv or vim.loop
   local MAX = 300
@@ -586,11 +587,20 @@ return function(H)
       check_like_getcompletion(ordered .. "/Ab", "Ab")
       check_like_getcompletion(ordered .. "/Abz", "Abz")
       press_tab(ordered .. "/Ab")
-      same(
-        vim.list_slice(shown, 1, 3),
-        { ordered .. "/Abex", ordered .. "/Abe\204\136y", ordered .. "/Abez" },
-        "between Abex and Abez, not behind Abez"
-      )
+      if input.orders_by_base_characters(vim.o.fileignorecase) then
+        same(
+          vim.list_slice(shown, 1, 3),
+          { ordered .. "/Abex", ordered .. "/Abe\204\136y", ordered .. "/Abez" },
+          "between Abex and Abez, not behind Abez"
+        )
+      else
+        -- Neovim 0.13 without 'fileignorecase': path_cmp() compares bytes, CC 88 behind "z"
+        same(
+          vim.list_slice(shown, 1, 3),
+          { ordered .. "/Abex", ordered .. "/Abez", ordered .. "/Abe\204\136y" },
+          "byte order on 0.13: behind Abez"
+        )
+      end
     end
 
     -- One name written the macOS way (a letter and its accent as two characters) used to
@@ -672,9 +682,14 @@ return function(H)
           with_case_options(case[1], case[2], function()
             local splits, asked = press_tab_counting(crowded .. "/" .. cyrillic, "[\208\209]")
             eq(getcompletion_calls, 0, where .. ": the big list answers")
-            if with_mark then
+            if with_mark and input.orders_by_base_characters(case[1]) then
               eq(splits, 1, where .. ": the marked name alone was taken apart")
               eq(shown[7], crowded .. "/" .. cyrillic_marked, where .. ": after kir_005")
+            elseif with_mark then
+              -- Neovim 0.13 without 'fileignorecase': byte order, nothing taken apart, and the
+              -- mark (CC 81) sorts behind every digit: after kir_009
+              eq(splits, 0, where .. ": byte order takes no name apart")
+              eq(shown[11], crowded .. "/" .. cyrillic_marked, where .. ": after kir_009 (0.13)")
             else
               eq(#shown, MAX, where)
               eq(splits, 0, where .. ": no name was taken apart")
