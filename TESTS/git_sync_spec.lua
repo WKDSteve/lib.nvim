@@ -452,7 +452,7 @@ local function run(H)
 
     H.with_patched(run_argv, "run_async_captured", fake_run_async_captured, function()
       local done, ok
-      git.pull_async({ dir = repo }, function(ok_)
+      git.pull_async({ dir = repo, env = { LIB_FORCE_GIT = "1" } }, function(ok_)
         done, ok = true, ok_
       end)
       H.ok(
@@ -501,7 +501,7 @@ local function run(H)
 
     H.with_patched(run_argv, "run_async_captured", fake_run_async_captured, function()
       local done
-      local handle = git.pull_async({ dir = repo }, function()
+      local handle = git.pull_async({ dir = repo, env = { LIB_FORCE_GIT = "1" } }, function()
         done = true
       end)
 
@@ -563,7 +563,7 @@ local function run(H)
 
     H.with_patched(run_argv, "run_async_captured", fake_run_async_captured, function()
       local done
-      local handle = git.pull_async({ dir = repo }, function()
+      local handle = git.pull_async({ dir = repo, env = { LIB_FORCE_GIT = "1" } }, function()
         done = true
       end)
 
@@ -631,7 +631,7 @@ local function run(H)
 
     H.with_patched(run_argv, "run_async_captured", fake_run_async_captured, function()
       local done, ok, err, changed
-      git.pull_async({ dir = repo }, function(ok_, err_, changed_)
+      git.pull_async({ dir = repo, env = { LIB_FORCE_GIT = "1" } }, function(ok_, err_, changed_)
         done, ok, err, changed = true, ok_, err_, changed_
       end)
       H.ok(
@@ -837,7 +837,9 @@ local function run(H)
 
     -- The processes each verb starts, in order: pull_async reads HEAD, pulls, reads HEAD
     -- again; update_async fetches first and then does all of that with the same opts.
+    -- With no caller env the HEAD reads come from the files and start no process.
     local CHAINS = { pull = "head pull head", update = "fetch head pull head" }
+    local FAST_CHAINS = { pull = "pull", update = "fetch pull" }
 
     for _, verb in ipairs({ "pull", "update" }) do
       for _, scenario in ipairs(SCENARIOS) do
@@ -845,7 +847,8 @@ local function run(H)
         local _, res, trace = drive(verb, vim.deepcopy(scenario.opts), fine)
         H.eq(res.ok, true, label .. ": succeeds")
         H.eq(res.changed, false, label .. ": nothing moved, and both HEAD reads came back")
-        H.eq(steps_of(trace), CHAINS[verb], label .. ": the processes it starts, in order")
+        local chains = next(scenario.opts.env or {}) == nil and FAST_CHAINS or CHAINS
+        H.eq(steps_of(trace), chains[verb], label .. ": the processes it starts, in order")
         for i, proc in ipairs(trace) do
           check_process(
             ("%s: process %d (%s)"):format(label, i, proc.step),
@@ -960,7 +963,7 @@ local function run(H)
     -- pull_async: a pull that timed out ends the call without a second HEAD read
     local _, pull_res, pull_trace = drive("pull", { timeout_ms = 500 }, timed_out)
     H.eq(pull_res.err, "git pull timed out after 500 ms", "pull_async(timeout): names the deadline")
-    H.eq(steps_of(pull_trace), "head pull", "pull_async(timeout): no HEAD read after the pull")
+    H.eq(steps_of(pull_trace), "pull", "pull_async(timeout): no HEAD read after the pull")
 
     -- update_async: the fetch and the pull each carry the caller's deadline, and the
     -- one that hits it is named; a fetch that timed out ends the call before the pull
@@ -987,7 +990,7 @@ local function run(H)
         ("git pull timed out after %s"):format(case.text),
         label .. ": the pull names the deadline"
       )
-      H.eq(steps_of(trace), "fetch head pull", label .. ": no HEAD read after the pull timed out")
+      H.eq(steps_of(trace), "fetch pull", label .. ": no HEAD read after the pull timed out")
     end
   end
 
@@ -1033,6 +1036,8 @@ local function run(H)
       end
       H.with_patched(run_argv, "run_async_captured", fake, function()
         opts.dir = repo
+        -- a caller env sends the HEAD reads to git (the stubbed process); the file reader has its own spec
+        opts.env = opts.env or { LIB_FORCE_GIT = "1" }
         git.pull_async(opts, function(ok_, err_, c)
           calls = calls + 1
           pull_ok, pull_err, changed, done = ok_, err_, c, true
@@ -1132,6 +1137,55 @@ local function run(H)
         "push_async: a " .. case[1] .. " ms deadline reads as " .. case[2]
       )
     end
+  end
+
+  -- ── pull_async: without a caller env HEAD is read from the files, no rev-parse ──
+  do
+    local run_argv = require("lib.nvim.cross.run_argv")
+    local original = run_argv.run_async_captured
+    local origin = tmpdir("-git-sync-files-origin")
+    git_run(origin, { "init", "-q", "-b", "main" })
+    git_run(
+      origin,
+      { "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one" }
+    )
+    local clone = tmpdir("-git-sync-files-clone")
+    vim.fn.delete(clone, "rf")
+    git_run(origin, { "clone", "-q", origin, clone })
+    git_run(
+      origin,
+      { "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "two" }
+    )
+
+    local verbs = {}
+    H.with_patched(run_argv, "run_async_captured", function(argv, ...)
+      for _, v in ipairs({ "rev-parse", "pull" }) do
+        if vim.tbl_contains(argv, v) then
+          verbs[#verbs + 1] = v
+        end
+      end
+      return original(argv, ...)
+    end, function()
+      local res
+      git.pull_async({ dir = clone }, function(ok_, err_, changed_)
+        res = { ok = ok_, err = err_, changed = changed_ }
+      end)
+      wait_for(function()
+        return res ~= nil
+      end)
+      H.eq(res.ok, true, "pull_async(files): the pull succeeds")
+      H.eq(res.changed, true, "pull_async(files): HEAD moved, read from the files")
+      H.eq(table.concat(verbs, " "), "pull", "pull_async(files): no rev-parse process is started")
+    end)
+
+    -- stop() before the scheduled read answers: on_done never fires
+    local fired = false
+    local handle = git.pull_async({ dir = clone }, function()
+      fired = true
+    end)
+    handle.stop()
+    vim.wait(300)
+    H.ok(not fired, "pull_async(files): stop() during the HEAD read ends the call silently")
   end
 end
 

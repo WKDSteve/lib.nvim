@@ -2409,6 +2409,30 @@ end
 ---@param git_cmd? string
 ---@return { stop: fun() } handle
 local function head_hash_async(opts, on_done, git_cmd)
+  -- No process in the usual case: HEAD is read from the files. Anything that could make git
+  -- answer differently (an `opts.env` of the caller, a custom git binary, a reftable, a
+  -- redirecting environment: `files.head` says `unsure`) goes to `git rev-parse` below.
+  local dir = (opts == nil or next(opts.env or {}) == nil)
+      and (git_cmd == nil or git_cmd == "git")
+      and abs_dir(opts and opts.dir)
+    or nil
+  if dir then
+    local sha, unsure = require("lib.nvim.git.files").head_sha(dir)
+    if not unsure then
+      local stopped = false
+      vim.schedule(function()
+        if not stopped then
+          -- nil: no repository or an unborn branch, where `git rev-parse HEAD` exits 128
+          on_done(sha, sha ~= nil and true or false, sha == nil and false or nil)
+        end
+      end)
+      return {
+        stop = function()
+          stopped = true
+        end,
+      }
+    end
+  end
   local argv = git_argv(git_cmd or "git", opts, { "rev-parse", "HEAD" })
   -- same environment and deadline as the pull it brackets: a `GIT_DIR` in `opts.env`
   -- must not make the before/after comparison look at another repository

@@ -107,7 +107,7 @@ local function run(H)
     local rec = fake_runner({ ["rev-parse"] = "real" })
     H.with_patched(run_argv, "run_async_captured", rec.fn, function()
       local done = false
-      local handle = git.pull_async({ dir = repo }, function()
+      local handle = git.pull_async({ dir = repo, env = { LIB_FORCE_GIT = "1" } }, function()
         done = true
       end)
       H.ok(
