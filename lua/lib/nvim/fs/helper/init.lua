@@ -12,9 +12,11 @@
 --- - `request(method, arg, handler, opts?)`: a generation per request; an answer of a dropped request is
 ---   thrown away before anybody sees it; `drop(gen, method?)` forgets one (and tells the helper);
 ---   `tell(gen, method, arg)` says something more about one that is open (`"follow"` for a watch)
---- - The start asks `ping`: a helper of another protocol is ended and counts as one that could not
----   start; one that does not answer within `PING_TIMEOUT_MS` is ended, that request goes to the next
----   tier, and the next start waits `PING_RETRY_TIMEOUT_MS` before a second miss counts as an end
+--- - Before a program is started it is asked `--version`, asynchronously (the editor loop is never held):
+---   the request that triggers the check is not taken (nil, the caller uses the next tier) and the helper
+---   starts when the answer is good. A helper of another protocol counts as one that could not start; one
+---   that does not answer within `PING_TIMEOUT_MS` is ended, and the next check waits
+---   `PING_RETRY_TIMEOUT_MS` before a second miss counts as an end
 --- - A helper that ends or cannot start is not started again in this session: every request still
 ---   open gets `"lost"`, the callers go on without it, and the user is told once
 --- - `state()`: everything at once, plain data
@@ -42,7 +44,7 @@ M.PROTOCOL = 3
 --- The module the helper calls back (`FILETREE_HELPER_SINK`).
 M.SINK = "lib.nvim.fs.helper"
 
---- How long the `ping` at start may take before the start counts as failed (the process is then
+--- How long the `--version` check before the start may take before the start counts as failed (the process is then
 --- ended and the request goes to the next tier).
 M.PING_TIMEOUT_MS = 3000
 
@@ -50,7 +52,7 @@ M.PING_TIMEOUT_MS = 3000
 --- checker, a loaded machine): the next start waits this long, and only a second miss loses it.
 M.PING_RETRY_TIMEOUT_MS = 10000
 
---- After a missed first `ping` the second try waits this long: requests in between go straight to
+--- After a missed first check the second try waits this long: requests in between go straight to
 --- the next tier, so a tree that lists and watches at once is not frozen for both limits in a row.
 M.PING_RETRY_PAUSE_MS = 30000
 
@@ -80,10 +82,18 @@ local state = {
   provider = nil,
   ---@type { key: string, exe: string|nil, why: string|nil }|nil
   found = nil,
-  ---@type { version: string|nil, protocol: integer|nil }|nil  what the running helper said to `ping`
+  ---@type { version: string|nil, protocol: integer|nil }|nil  what the program said to `--version`
   info = nil,
-  ---@type boolean  a start already missed the `ping` time limit once
+  ---@type boolean  a version check already missed its time limit once
   slow = false,
+  ---@type string|nil  the program whose `--version` was good (protocol matches)
+  verified = nil,
+  ---@type { version: string|nil, protocol: integer|nil }|nil
+  verified_info = nil,
+  ---@type boolean  a `--version` check is running
+  checking = false,
+  ---@type integer  which check is the current one (`configure` makes a running one stale)
+  check_gen = 0,
   ---@type number  `uv.hrtime()` of that miss
   slow_at = 0,
 }
@@ -204,48 +214,40 @@ local function lose(reason)
   end
 end
 
----Ask a freshly started helper `ping` and wait for the answer. `vim.rpcrequest` has no time limit,
----so a timer ends the process after `M.PING_TIMEOUT_MS`: that closes the channel and the request
----returns with an error (a helper that never answers must not hang the editor). SIGKILL, not
----SIGTERM: a program that catches SIGTERM and never gets round to acting on it (a Neovim busy in a
----Lua loop does exactly that) would keep the request waiting for ever.
----@param chan integer
----@param pid integer|nil
+---@param exe string
 ---@param limit_ms integer
----@return { version: string|nil, protocol: integer|nil }|nil info
----@return string|nil err
----@return boolean|nil timed_out  The limit ran out (the program may just be slow), not a refusal.
-local function ping(chan, pid, limit_ms)
-  local timer = pid and uv.new_timer() or nil
-  local timed_out = false
-  if timer then
-    timer:start(limit_ms, 0, function()
-      timed_out = true
-      pcall(uv.kill, pid, "sigkill")
+---@param on_result fun(info: { version: string|nil, protocol: integer|nil }|nil, err: string|nil, timed_out: boolean|nil)
+---@return boolean started
+local function check_async(exe, limit_ms, on_result)
+  local cmd = M._command(exe)
+  cmd[#cmd + 1] = "--version"
+  -- vim.system's own deadline ends the program (SIGKILL) and reports exit code 124
+  local ok = pcall(vim.system, cmd, { text = true, timeout = limit_ms }, function(res)
+    vim.schedule(function()
+      if res.code == 124 then
+        on_result(nil, ("no answer within %d ms"):format(limit_ms), true)
+        return
+      end
+      local version, protocol
+      if res.code == 0 and type(res.stdout) == "string" then
+        version, protocol = res.stdout:match("filetree%-helper%s+(%S+)%s+%(protocol%s+(%d+)%)")
+      end
+      if not protocol then
+        on_result(
+          nil,
+          ("exit code %s, no version in: %s"):format(tostring(res.code), vim.trim(res.stdout or ""))
+        )
+        return
+      end
+      on_result({ version = version, protocol = tonumber(protocol) })
     end)
-  end
-  local ok, answer = pcall(vim.rpcrequest, chan, "ping")
-  if timer then
-    timer:stop()
-    timer:close()
-  end
-  if timed_out then
-    return nil, ("no answer within %d ms"):format(limit_ms), true
-  end
-  if not ok then
-    return nil, tostring(answer)
-  end
-  if type(answer) ~= "table" then
-    return nil, "answer is not a table: " .. vim.inspect(answer)
-  end
-  local version = answer.version
-  return {
-    version = type(version) == "string" and version or nil,
-    protocol = tonumber(answer.protocol),
-  }
+  end)
+  return ok
 end
 
----Start the helper if it is not running. Nothing when it is not available.
+---Start the helper if it is not running. The first call for a program only checks `--version`
+---(asynchronously, and answers nil: that request goes to the next tier); the helper starts when the
+---check is good.
 ---@return integer|nil channel
 local function start()
   if state.chan then
@@ -254,11 +256,63 @@ local function start()
   if not M.available() then
     return nil
   end
-  if state.slow and (uv.hrtime() - state.slow_at) / 1e6 < M.PING_RETRY_PAUSE_MS then
-    -- the first start just missed its limit: no second wait this soon
+  local exe = assert(M.find())
+  if state.verified ~= exe then
+    -- The program has not said what it is yet. Ask `--version` without blocking the editor; this
+    -- request goes to the next tier, and the helper is started as soon as the answer is good.
+    if state.checking then
+      return nil
+    end
+    if state.slow and (uv.hrtime() - state.slow_at) / 1e6 < M.PING_RETRY_PAUSE_MS then
+      -- the first check just missed its limit: no second wait this soon
+      return nil
+    end
+    state.checking = true
+    state.check_gen = state.check_gen + 1
+    local gen = state.check_gen
+    local started = check_async(
+      exe,
+      state.slow and M.PING_RETRY_TIMEOUT_MS or M.PING_TIMEOUT_MS,
+      function(info, err, timed_out)
+        if state.check_gen ~= gen then
+          return -- `configure` ran meanwhile
+        end
+        state.checking = false
+        if state.lost or M.find() ~= exe then
+          return -- configured differently meanwhile
+        end
+        if not info then
+          if timed_out and not state.slow then
+            -- slow, not broken (yet): a later start waits longer
+            state.slow, state.slow_at = true, uv.hrtime()
+            return
+          end
+          lose(("did not answer --version (%s): %s"):format(exe, err))
+          return
+        end
+        state.slow = false
+        if info.protocol ~= M.PROTOCOL then
+          lose(
+            ("speaks protocol %s (version %s, %s), this lib.nvim needs %d; "):format(
+              tostring(info.protocol),
+              tostring(info.version),
+              exe,
+              M.PROTOCOL
+            )
+              .. 'require("filetree.native.fs.helper").build() puts a matching one there'
+          )
+          return
+        end
+        state.verified, state.verified_info = exe, info
+        start() -- warm up: the next request finds it running
+      end
+    )
+    if not started then
+      state.checking = false
+      lose(("could not be started (%s)"):format(exe))
+    end
     return nil
   end
-  local exe = assert(M.find())
   local chan
   local ok, result = pcall(vim.fn.jobstart, M._command(exe), {
     rpc = true,
@@ -281,38 +335,10 @@ local function start()
   end
   chan = result
   local pid_ok, pid = pcall(vim.fn.jobpid, chan)
-  pid = pid_ok and pid or nil
-  -- `state.chan` stays nil until the helper answered: an end before that is reported here, not by
-  -- `on_exit`
-  local info, err, timed_out =
-    ping(chan, pid, state.slow and M.PING_RETRY_TIMEOUT_MS or M.PING_TIMEOUT_MS)
-  if not info then
-    pcall(vim.fn.jobstop, chan)
-    if timed_out and not state.slow then
-      -- slow, not broken (yet): this request goes to the next tier, a later start waits longer
-      state.slow, state.slow_at = true, uv.hrtime()
-      return nil
-    end
-    lose(("did not answer ping (%s): %s"):format(exe, err))
-    return nil
-  end
-  state.slow = false
-  if info.protocol ~= M.PROTOCOL then
-    pcall(vim.fn.jobstop, chan)
-    lose(
-      ("speaks protocol %s (version %s, %s), this lib.nvim needs %d; "):format(
-        tostring(info.protocol),
-        tostring(info.version),
-        exe,
-        M.PROTOCOL
-      ) .. 'require("filetree.native.fs.helper").build() puts a matching one there'
-    )
-    return nil
-  end
-  state.info = info
+  state.info = state.verified_info
   state.chan = chan
   state.stopping = false
-  state.pid = pid
+  state.pid = pid_ok and pid or nil
   return chan
 end
 
@@ -416,6 +442,8 @@ function M.configure(mode)
   state.lost = nil
   state.told = false
   state.slow = false
+  state.verified, state.verified_info, state.checking = nil, nil, false
+  state.check_gen = state.check_gen + 1
 end
 
 ---@return Lib.Fs.Helper.State
@@ -425,6 +453,7 @@ function M.state()
     mode = M.mode(),
     exe = exe,
     running = state.chan ~= nil,
+    checking = state.checking,
     pid = state.pid,
     off = why,
     lost = state.lost,

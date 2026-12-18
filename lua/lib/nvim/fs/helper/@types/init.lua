@@ -16,11 +16,12 @@
 ---@field mode Lib.Fs.Helper.Mode
 ---@field exe? string The program in use, or the one that would be used.
 ---@field running boolean
+---@field checking boolean A `--version` check of the program is under way (the start before the first request is taken).
 ---@field pid? integer
 ---@field off? string Why no helper is used, when none is.
 ---@field lost? string Why the helper of this session ended, when it did.
 ---@field requests integer Requests waiting for an answer.
----@field version? string What the running helper said to `ping`.
+---@field version? string What the program said to `--version` before it was started.
 ---@field protocol? integer The protocol the running helper said it speaks.
 
 ---@class Lib.Fs.Helper

@@ -299,6 +299,12 @@ return function(H)
     H.skipped("the helper tier", "no program (" .. program .. ")")
   else
     helper.configure(program)
+    -- the first request only starts the `--version` check (and goes to the next tier); the helper runs after it
+    helper.request("size", ".", function() end)
+    vim.wait(10000, function()
+      return helper.state().running
+    end, 10)
+    eq(helper.state().running, true, "with a program: the helper is started by the first request")
     eq((fast.tier()), "helper", "with a program: the helper lists")
     for _, case in ipairs({
       { ignore = "none" },

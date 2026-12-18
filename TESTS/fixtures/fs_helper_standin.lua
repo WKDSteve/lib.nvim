@@ -7,6 +7,13 @@ local uv = vim.uv or vim.loop
 
 local protocol = tonumber(os.getenv("STANDIN_PROTOCOL") or "") or 3
 if arg and arg[1] == "--version" then
+  -- a slow or silent program is slow or silent to `--version` too (the start check)
+  local wait_ms = (os.getenv("STANDIN_SILENT") or "") ~= "" and 600000
+    or tonumber(os.getenv("STANDIN_DELAY_MS") or "")
+    or 0
+  if wait_ms > 0 then
+    vim.wait(wait_ms)
+  end
   io.write(("filetree-helper 0.0.0-standin (protocol %d)\n"):format(protocol))
   return
 end

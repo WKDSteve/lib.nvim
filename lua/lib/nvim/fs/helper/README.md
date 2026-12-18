@@ -36,13 +36,16 @@ Methods: `walk` (with options, protocol 3), `size`, `watch` (then `tell(gen, "fo
 The helper is started with `FILETREE_HELPER_SINK=lib.nvim.fs.helper` and answers through
 `require('lib.nvim.fs.helper').on(kind, gen, payload)`, the only thing it can make the editor do.
 
-Right after the start the helper is asked `ping`. One that speaks another protocol (an old build below
-`stdpath("data")/filetree-helper/`) is ended and counts as one that could not start;
-`require("filetree.native.fs.helper").build()` puts a matching one there. One that does not answer within
-`PING_TIMEOUT_MS` is ended too, but only that request goes to the next tier: requests in the next
-`PING_RETRY_PAUSE_MS` go there at once, the first start after that waits `PING_RETRY_TIMEOUT_MS` (a fresh
-build checked by the virus scanner, a loaded machine), and only a second miss counts as an end.
+Before the program is started it is asked `--version`, asynchronously: the editor loop is never held.
+The request that triggers this check is **not** taken (`request()` returns nil, the caller goes on with
+the next tier); the helper starts as soon as the answer is good, and later requests find it running.
+One that speaks another protocol (an old build below `stdpath("data")/filetree-helper/`) counts as one
+that could not start; `require("filetree.native.fs.helper").build()` puts a matching one there. One that
+does not answer within `PING_TIMEOUT_MS` is ended, and requests in the next `PING_RETRY_PAUSE_MS` go to
+the next tier at once; the first check after that waits `PING_RETRY_TIMEOUT_MS` (a fresh build checked
+by the virus scanner, a loaded machine), and only a second miss counts as an end. `state().checking`
+is true while a check runs.
 
 A helper that ends or cannot start is not started again in the session: every open request gets
 `"lost"`, and the user is told once. `state()` and `health(ok, info, warn)` say what is going on,
-with the version and protocol of the program (from `ping`, or from `--version` when none runs).
+with the version and protocol of the program (from `--version`).
