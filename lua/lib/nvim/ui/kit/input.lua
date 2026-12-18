@@ -285,6 +285,8 @@ local function protect_secret_buffer(bufnr)
   end
   local key_opts = { buffer = bufnr, nowait = true }
   vim.keymap.set("i", "<C-n>", popup_only("<C-n>"), key_opts)
+  -- Intended second registration of `<C-p>` further down (`can_back`): in the same buffer the
+  -- later mapping wins, and a prompt that can go back keeps `<C-p>` for "back" when no popup is open.
   vim.keymap.set("i", "<C-p>", popup_only("<C-p>"), key_opts)
   vim.keymap.set("i", "<C-x>", "<Nop>", key_opts)
 end

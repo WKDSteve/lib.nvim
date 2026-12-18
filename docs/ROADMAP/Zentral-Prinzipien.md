@@ -1,7 +1,7 @@
 # Zentrale Prinzipien — applied to lib.nvim
 
 Audit of lib.nvim against
-[`Zentrale-Prinzipien.md`]($RULES_VAULT/rulesets/lua/archiv/Zentrale-Prinzipien.md).
+`Zentrale-Prinzipien.md` (rules-vault, `rulesets/lua/archiv/`).
 Status: good · partial / improvable · gap · N/A.
 
 ## lib.nvim usage (the "WICHTIG" preamble)

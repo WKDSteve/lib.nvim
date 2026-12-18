@@ -5,10 +5,10 @@ lib.nvim's own implemented features that are useful for a filetree/file-manager
 plugin (Neo-tree, NvimTree, Netrw, Oil, mini.files, …) — so future
 `filetree.nvim` work knows what already exists here, ready to consume
 **cross-platform** and **filetree-manager agnostic**. It is the mirror image of
-[`filetree.nvim/docs/ROADMAP/NEOTREE_FEATURES.md`](E:/repos/filetree.nvim/docs/ROADMAP/NEOTREE_FEATURES.md)
+`docs/ROADMAP/NEOTREE_FEATURES.md` of the filetree.nvim repo
 (that document audits the *old Neo-tree config* against filetree.nvim; this one
 audits *lib.nvim* against filetree.nvim's category layout) and complements
-[`filetree.nvim/docs/ROADMAP.md`](E:/repos/filetree.nvim/docs/ROADMAP.md)'s own
+`docs/ROADMAP.md` of the filetree.nvim repo and its own
 "lib.nvim adoption" section.
 
 ## How to read

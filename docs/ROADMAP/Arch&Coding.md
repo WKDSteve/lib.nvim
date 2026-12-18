@@ -1,7 +1,7 @@
 # Architektur- & Codierungsrichtlinien — applied to lib.nvim
 
 Audit against
-[`Arch&Coding-Regeln.md`]($RULES_VAULT/rulesets/lua/archiv/Arch&Coding-Regeln.md).
+`Arch&Coding-Regeln.md` (rules-vault, `rulesets/lua/archiv/`).
 good · partial · gap · N/A for this repo.
 
 > lib.nvim **is** the `lib.*` helper library the other checklists tell every

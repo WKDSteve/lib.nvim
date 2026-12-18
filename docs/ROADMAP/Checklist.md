@@ -1,7 +1,7 @@
 # Lua/Neovim Checklist — applied to lib.nvim
 
 Audit against
-[`Checklist.md`]($RULES_VAULT/rulesets/lua/archiv/Checklist.md).
+`Checklist.md` (rules-vault, `rulesets/lua/archiv/`).
 good · partial · gap · N/A for this repo.
 
 ## Schnell-Check (10 Punkte, vor jedem Merge) — mostly

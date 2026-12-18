@@ -400,7 +400,7 @@ convention already adopted project-wide.
 
 | Repo | Command(s) | What's worth stealing |
 | --- | --- | --- |
-| **filetree.nvim** | `:Filetree` (+`:Ft`) | **Closest existing match to `composer`'s own design.** A `TREE` table — leaf = `function(rest_args)`, interior = nested table, `[""]` key = default action for a bare prefix — is walked by *both* the dispatcher and the completion function, and a `command_paths()` walker enumerates the same tree for docs. This is proof-of-concept that the "one spec tree drives dispatch + completion + docs" idea works in production. See [`lua/filetree/commands.lua`](../../../filetree.nvim/lua/filetree/commands.lua) and [`lua/filetree/util/usercmd.lua`](../../../filetree.nvim/lua/filetree/util/usercmd.lua) (already delegates to `lib.nvim.usercmd.create`, confirming the layering in [§3](#3-where-it-lives)). |
+| **filetree.nvim** | `:Filetree` (+`:Ft`) | **Closest existing match to `composer`'s own design.** A `TREE` table — leaf = `function(rest_args)`, interior = nested table, `[""]` key = default action for a bare prefix — is walked by *both* the dispatcher and the completion function, and a `command_paths()` walker enumerates the same tree for docs. This is proof-of-concept that the "one spec tree drives dispatch + completion + docs" idea works in production. See `lua/filetree/commands.lua` (filetree.nvim repo) and `lua/filetree/util/usercmd.lua` (filetree.nvim repo) (already delegates to `lib.nvim.usercmd.create`, confirming the layering in [§3](#3-where-it-lives)). |
 | **debugging.nvim** | `:Debug` | `category -> { action -> fn }` table, but *lazily built* (leaf modules `require`d on first dispatch, not at setup) — worth adopting as an option (`ArgSpec`/route `run` could be a string module path, not just a function, to avoid eager `require` of every feature). Also: `parse_id` distinguishes "argument omitted" from "argument present but invalid" — exactly the distinction `composer`'s arg coercion needs for good error messages. |
 | **gopath.nvim** | `:Gopath` (+8 legacy flat aliases) | 3-level dispatch with completion computed from **live cmdline token count** (which slot is the user currently typing) — same core idea as [§6](#6-the-completion-engine-the-core-value-add)'s walk-then-complete-current-slot algorithm, good second reference. Also models the **migration shape**: unified verb is canonical, old flat commands become opt-in compat aliases gated by a config flag — directly reusable for any future `sandbox.nvim`/`dap.nvim` migration. |
 | **reposcope.nvim** | `:Reposcope` | Subcommand table carries its own `.desc` and a `print_usage()` renders `Usage: :Reposcope <sub> [args]` from it — cheap, exactly the shape `composer`'s auto-usage-on-error ([§8](#8-execution-flow) step 2) and Markdown docgen ([§7](#7-documentation-generation)) both want, from one source. |
@@ -423,7 +423,7 @@ a subcommand tree at all — `:Replace {old} {new} [scope] [--flags]` is
 reusable pieces:
 
 - a quote/escape-aware shell-style tokenizer (`parse_args` in
-  [`lua/replacer/command.lua`](../../../replacer.nvim/lua/replacer/command.lua)),
+  `lua/replacer/command.lua` (replacer.nvim repo)),
   handling `"quoted strings"`, `\`-escapes, and Windows path backslashes —
   more robust than naive `vim.split(args, "%s+")`;
 - `BOOL_FLAGS`/`VALUE_FLAGS` as two lookup tables keyed by flag name, with a
