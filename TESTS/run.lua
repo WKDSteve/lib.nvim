@@ -115,6 +115,8 @@ local specs = {
   "markdown_table_spec.lua",
   "strings_trim_spec.lua",
   "strings_nul_safe_spec.lua",
+  "strings_strip_bom_spec.lua",
+  "fs_json_read_bom_spec.lua",
   "strings_safe_spec.lua",
   "strings_utf8_spec.lua",
   "strings_case_style_spec.lua",

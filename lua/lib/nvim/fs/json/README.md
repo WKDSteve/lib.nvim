@@ -21,7 +21,7 @@ local tbl, err2 = json.read("/tmp/state.json")
 
 | Function            | Returns                 | Meaning                                            |
 |----------------------|--------------------------|------------------------------------------------------|
-| `M.read(path)`        | `table\|nil, string\|nil` | Decoded table, or `nil` + error (`"read failed: ..."` or `"invalid JSON: ..."`) |
+| `M.read(path)`        | `table\|nil, string\|nil` | Decoded table, or `nil` + error (`"read failed: ..."` or `"invalid JSON: ..."`); a leading UTF-8 BOM (PowerShell `Out-File` writes one) is stripped first |
 | `M.write(path, tbl)`  | `boolean, string\|nil`   | `true` on success, or `false` + error message         |
 | `M.tmp_path(path)`    | `string`                 | A fresh temp path next to `path`, as `M.write` uses   |
 

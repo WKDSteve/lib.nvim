@@ -33,11 +33,16 @@ strings.indent("a\nb", 2)               --> "  a\n  b"
 strings.is_empty_or_space("  ")         --> true
 strings.count_lines("a\nb\nc")          --> 3
 strings.nul_safe("a\0b")                --> "a\1b"
+strings.strip_bom("\239\187\191{}")    --> "{}", true
 ```
 
 `trim`/`is_empty_or_space` tolerate non-string input (`trim(nil) == ""`,
 `is_empty_or_space(nil) == true`); the rest assume a real string, but for
 `nul_safe`, which hands anything that is not a string back unchanged.
+
+`strip_bom(s)` drops one leading UTF-8 byte order mark (EF BB BF, which PowerShell's
+`Out-File` writes) and returns the text and whether there was one. It is pure (no
+`vim`), so engines that also run in wasmoon can use it.
 
 `nul_safe` is for text that is about to be *measured or split* by a `vim.fn`
 function (`strdisplaywidth`, `strchars`, `strcharpart`, `split`): a NUL byte in a

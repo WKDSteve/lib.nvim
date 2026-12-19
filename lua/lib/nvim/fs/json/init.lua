@@ -19,6 +19,7 @@ require("lib.nvim.fs.json.@types")
 local read = require("lib.nvim.fs.read")
 local write_to_file = require("lib.nvim.fs.write.to_file")
 local nvim_json = require("lib.nvim.json")
+local strip_bom = require("lib.lua.strings.core").strip_bom
 
 local uv = vim.uv or vim.loop
 
@@ -54,7 +55,8 @@ function M.read(path)
     return nil, "read failed: " .. tostring(read_err)
   end
 
-  return nvim_json.decode(content)
+  -- PowerShell's `Out-File` writes a UTF-8 BOM; the decoder rejects it.
+  return nvim_json.decode((strip_bom(content)))
 end
 
 ---JSON-encode `tbl` and write it to `path` atomically: write to a sibling

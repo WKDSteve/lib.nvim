@@ -323,5 +323,18 @@ function S.nul_safe(s)
   return s
 end
 
+---Strip one leading UTF-8 byte order mark (EF BB BF), as PowerShell's `Out-File` writes it.
+---Pure: no `vim`, so the wasmoon engines can use it too.
+---@nodiscard
+---@param s string
+---@return string text  `s` without the BOM
+---@return boolean had_bom
+function S.strip_bom(s)
+  if s:sub(1, 3) == "\239\187\191" then
+    return s:sub(4), true
+  end
+  return s, false
+end
+
 ---@type Lib.Strings.Core
 return S
