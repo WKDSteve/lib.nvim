@@ -42,7 +42,7 @@
 --- hatch for exactly the header names that must not be.
 ---
 --- `opts.query` is NOT covered by any of this: it is appended straight onto
---- the URL, itself a plain argv element, same as `opts.body`. Do not put a
+--- the URL, itself a plain argv element, same as a plain `opts.body`. Do not put a
 --- credential in `query` — use a header instead, even for an API that also
 --- accepts the credential as a query parameter. See the README's
 --- "Not covered either" section; pinned in TESTS/curl_spec.lua, not fixed.
@@ -166,8 +166,8 @@ end
 ---`fetch_raw` needs (with `-o`, `-i` would write headers into the file
 ---too). Mutually exclusive with `include_headers`.
 ---@return string[] argv
----@return string|nil stdin  curl config for the credential-bearing options,
----to be fed to the process; nil when there are none.
+---@return string|nil stdin  curl config for the credential-bearing options (or the request body
+---with `opts.body_stdin`), to be fed to the process; nil when there is neither.
 local function build_argv(url, opts, include_headers, download_dest)
   local argv = { "curl", "-sS", "-X", opts.method or "GET" }
 
@@ -266,7 +266,22 @@ local function build_argv(url, opts, include_headers, download_dest)
     argv[#argv + 1] = key .. "=" .. value
   end
 
-  if opts.body then
+  local body_stdin
+  if opts.body_file then
+    -- `--data-binary`, not `-d`: `-d @file` strips CR/LF out of the file.
+    argv[#argv + 1] = "--data-binary"
+    argv[#argv + 1] = "@" .. opts.body_file
+  elseif opts.body and opts.body_stdin then
+    if #config > 0 then
+      -- stdin is taken by the `-K -` credential config; curl cannot read both from it.
+      error(
+        "lib.nvim.net.curl: body_stdin cannot be combined with bearer_token/secret_headers/auth; use body_file"
+      )
+    end
+    argv[#argv + 1] = "--data-binary"
+    argv[#argv + 1] = "@-"
+    body_stdin = opts.body
+  elseif opts.body then
     argv[#argv + 1] = "-d"
     argv[#argv + 1] = opts.body
   end
@@ -278,7 +293,7 @@ local function build_argv(url, opts, include_headers, download_dest)
   argv[#argv + 1] = url .. build_query_string(opts.query)
 
   if #config == 0 then
-    return argv, nil
+    return argv, body_stdin
   end
 
   -- `-K -` has to precede the URL for curl to still treat the URL as the URL,

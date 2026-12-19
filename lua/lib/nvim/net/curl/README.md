@@ -139,10 +139,15 @@ This is not theoretical: it was verified against a real request, whose token
 showed up in full in the process list. `TESTS/curl_spec.lua` asserts both
 halves — the header still reaches the wire, and the value is not in argv.
 
-**Not covered:** `body` is still `-d <body>` in argv. A request body large or
-multi-line enough to be worth sending cannot be expressed as a config value
-(a raw newline ends the option), and stdin is taken. Do not put a credential
-in a body through this module.
+**Large or private bodies:** a plain `body` is `-d <body>` in argv, which is
+limited to about 32k characters on Windows and visible in the process list. Set
+`body_stdin = true` to send it on stdin (`--data-binary @-`), or `body_file = <path>`
+to send a file's bytes (`--data-binary @path`). stdin is also where the `-K -`
+credential config goes, so `body_stdin` together with `bearer_token`,
+`secret_headers` or `auth` raises an error: use `body_file` there (write the
+body to a temp file first). Both work for `fetch_json`, `fetch_raw`,
+`fetch_stream` and the download tier. A plain `body` is still argv: do not put
+a credential in it.
 
 **Not covered either:** `query` is appended straight onto the URL, which is
 itself a plain argv element — never routed through `-K -`. An API that takes
@@ -169,6 +174,8 @@ a caller building its own curl argv (rather than going through
 | `bearer_token`  | `header = "Authorization: Bearer …"` on stdin | Never in argv — see below                              |
 | `query`         | `?k=v&...` appended to the URL         | URL-encoded                                                   |
 | `body`          | `-d <body>`                            | Raw request body                                              |
+| `body_stdin`    | `--data-binary @-`, `body` on stdin    | For bodies over ~32k or private ones; not with credential options |
+| `body_file`     | `--data-binary @<path>`                | Body from a file; works with credential options                |
 | `auth`          | `user = "user:pass"` on stdin          | `{ user, pass }`; never in argv — see below                   |
 | `form`          | `-F "k=v"` per entry                   | A value starting with `@` is curl's own file-upload syntax   |
 | `raw_args`      | appended verbatim                      | Escape hatch for anything not otherwise covered              |

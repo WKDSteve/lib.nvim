@@ -672,6 +672,72 @@ return function(H)
     stop_server(server)
   end
 
+  -- opts.body_stdin / opts.body_file: a body over the Windows command-line limit arrives
+  -- unchanged and is not in argv.
+  do
+    local big = string.rep("0123456789\n", 4000) -- 44 000 chars, with newlines
+    local function argv_spy(run)
+      local seen
+      local real_system = vim.system
+      ---@diagnostic disable-next-line: duplicate-set-field
+      vim.system = function(argv, o, cb)
+        seen = argv
+        return real_system(argv, o, cb)
+      end
+      local ok_run, err = pcall(run)
+      vim.system = real_system
+      assert(ok_run, err)
+      return seen
+    end
+
+    local port, server, captured = start_capturing_server("HTTP/1.1 200 OK\r\n\r\nok")
+    local url = ("http://127.0.0.1:%d/"):format(port)
+    local argv = argv_spy(function()
+      curl.fetch_raw_blocking(url, { method = "POST", body = big, body_stdin = true })
+    end)
+    wait_captured(captured, big:sub(-20))
+    local head_end = captured.data:find("\r\n\r\n", 1, true)
+    eq(captured.data:sub(head_end + 4), big, "body_stdin: a 44k body arrives unchanged")
+    ok(
+      table.concat(argv, "\0"):find(big:sub(1, 100), 1, true) == nil,
+      "body_stdin: body not in argv"
+    )
+    stop_server(server)
+
+    local path = vim.fn.tempname()
+    local fh = assert(io.open(path, "wb"))
+    fh:write(big)
+    fh:close()
+    port, server, captured = start_capturing_server("HTTP/1.1 200 OK\r\n\r\nok")
+    url = ("http://127.0.0.1:%d/"):format(port)
+    argv = argv_spy(function()
+      curl.fetch_raw_blocking(
+        url,
+        { method = "POST", body_file = path, bearer_token = "tok-body-file" }
+      )
+    end)
+    wait_captured(captured, big:sub(-20))
+    head_end = captured.data:find("\r\n\r\n", 1, true)
+    eq(captured.data:sub(head_end + 4), big, "body_file: file bytes arrive unchanged")
+    ok(
+      captured.data:find("Bearer tok-body-file", 1, true) ~= nil,
+      "body_file: works with bearer_token"
+    )
+    ok(
+      table.concat(argv, "\0"):find("tok-body-file", 1, true) == nil,
+      "body_file: token still not in argv"
+    )
+    stop_server(server)
+    os.remove(path)
+
+    local failed = pcall(curl.fetch_raw_blocking, "http://127.0.0.1:1/", {
+      body = "x",
+      body_stdin = true,
+      bearer_token = "t",
+    })
+    ok(not failed, "body_stdin + credentials: refused instead of silently dropping one")
+  end
+
   -- BUG: opts.query is appended straight onto the URL, and the URL is a
   -- single positional argv element -- never routed through the `-K -`
   -- config path the way credential headers/bearer_token/auth are. Unlike
