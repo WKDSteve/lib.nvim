@@ -454,6 +454,54 @@ return function(H)
       end
     end
     none(ghosts, "CMT-01: every catalogued module exists")
+
+    -- the "By stage" list names the same patterns as the tables, stage by stage
+    local by_table = { reuse = {}, impl = {}, idea = {} }
+    for line in text:gmatch("[^\n]+") do
+      local first, stage = line:match("^| %[?([%w_]+)%]?[^|]*| `(%a+)` |")
+      if first and by_table[stage] then
+        by_table[stage][#by_table[stage] + 1] = first
+      end
+    end
+    local stage_bad, stage_add = collect()
+    for stage, names in pairs(by_table) do
+      local count, list = text:match("%- %*%*" .. stage .. "%*%* %((%d+)%): ([^\n]*)")
+      if not count then
+        stage_add(stage .. ": no line in 'By stage'")
+      else
+        local listed_names = vim.split(list, ", ", { plain = true })
+        if tonumber(count) ~= #listed_names then
+          stage_add(("%s: says %s, lists %d"):format(stage, count, #listed_names))
+        end
+        table.sort(listed_names)
+        table.sort(names)
+        if not vim.deep_equal(listed_names, names) then
+          stage_add(
+            stage .. ": list differs from the table rows: " .. vim.inspect({ listed_names, names })
+          )
+        end
+      end
+    end
+    none(stage_bad, "CMT-01: 'By stage' equals the rows of the tables")
+
+    -- every lib.* module of the Detection signals table exists under lua/
+    local section_text = text:match("## Detection signals(.-)\n## ") or ""
+    local module_bad, module_add = collect()
+    local seen = 0
+    for line in section_text:gmatch("[^\n]+") do
+      local cell = line:match("^| [%w_]+ | ([^|]*) |")
+      if cell and not line:find("| Detector |", 1, true) then
+        for mod in cell:gmatch("`(lib%.[%w_.]+)`") do
+          seen = seen + 1
+          local rel = "lua/" .. mod:gsub("%.", "/")
+          if not (read(rel .. "/init.lua") or read(rel .. ".lua")) then
+            module_add(mod)
+          end
+        end
+      end
+    end
+    ok(seen > 0, "CMT-01: the Detection signals table names modules")
+    none(module_bad, "CMT-01: every module of the Detection signals table exists")
   end)
 
   if #failed > 0 then
