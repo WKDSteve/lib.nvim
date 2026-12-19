@@ -198,6 +198,7 @@ local specs = {
   "markdown_html_spec.lua",
   "ui_list_spec.lua",
   "statusline_spec.lua",
+  "statusline_provider_spec.lua",
   "lua_helpers_spec.lua",
   "time_parse_spec.lua",
   "logview_spec.lua",

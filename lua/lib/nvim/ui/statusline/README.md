@@ -84,3 +84,19 @@ Returns `Lib.UI.Statusline.Segment`, or `nil, err` for an invalid window.
   another tabpage and comes back on return.
 - The badge detaches itself when its window closes. Each attachment owns its
   own augroup, so independent badges never clear each other.
+
+## Provider contract (`lib.nvim.ui.statusline.provider`)
+
+Not the badge above: this is the shape of a plugin's own `statusline.lua`, which lualine or a ui.nvim module reads
+(through `package.loaded[...]`, without `require`). Six plugins already follow it; it is written down as the type
+`Lib.Statusline.Provider` (`@types/provider.lua`), no new table contract:
+
+| Field                 | Contract                                                                                   |
+|------------------------|----------------------------------------------------------------------------------------------|
+| `status(buf?)`         | A statusline string (may hold `%#Group#`); `""` when there is nothing to show. Always a string, never an error, also before the plugin's `setup`. |
+| `invalidate(buf?)`     | Optional: drop what `status` cached, for one buffer or all.                                   |
+| `lualine_component()`  | The lualine component; often `status` itself.                                                 |
+
+`require("lib.nvim.ui.statusline.provider").check(module)` returns `ok, problems` and calls `status` without an
+argument, with the current buffer and with an invalid buffer; a plugin's own spec holds its `statusline.lua` to it.
+A clickable part (`%@func@`) is not part of the contract until a plugin provider needs one.
