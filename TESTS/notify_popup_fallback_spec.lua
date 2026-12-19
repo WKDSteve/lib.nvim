@@ -270,12 +270,7 @@ return function(H)
     local function delayed(code)
       child.lua(("vim.defer_fn(function() %s end, 30)"):format(code))
       vim.wait(400)
-      -- The mode alone, not `child.prompt()`: from Neovim 0.13 a hit-enter prompt processes
-      -- events while it waits, and `nvim_get_mode` reports it with `blocking = false`, which
-      -- `testing.rpc.prompt_mode` takes for keys still being worked through. Nothing is typed
-      -- here, so mode `r` after the wait is the prompt.
-      local got = child.request("nvim_get_mode", {})
-      local mode = type(got) == "table" and rpc.PROMPTS[got.mode] and got.mode or nil
+      local mode = child.prompt()
       if mode then
         child.input("<CR>")
         vim.wait(50)
