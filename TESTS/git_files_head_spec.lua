@@ -188,6 +188,17 @@ return function(H)
     H.ok(n_env >= 1, "GIT_DIR: asks git")
     vim.env.GIT_DIR = nil
 
+    -- an isolated global/system config (what test harnesses set) cannot move HEAD: read from files
+    vim.env.GIT_CONFIG_GLOBAL = home .. "/none"
+    vim.env.GIT_CONFIG_SYSTEM = home .. "/none"
+    local n_iso, iso_sha = counted(function()
+      return files.head_sha(work)
+    end)
+    vim.env.GIT_CONFIG_GLOBAL = nil
+    vim.env.GIT_CONFIG_SYSTEM = nil
+    H.eq(n_iso, 0, "GIT_CONFIG_GLOBAL: no git process")
+    H.eq(iso_sha, git.head_hash({ dir = work }), "GIT_CONFIG_GLOBAL: head_sha like git")
+
     -- a reftable repository (git 2.45+): unsure
     local rt = F.tmpdir("-head-reftable")
     local _, code = F.git(rt, { "init", "-q", "--ref-format=reftable" }, { allow_fail = true })

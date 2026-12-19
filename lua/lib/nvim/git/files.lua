@@ -97,6 +97,18 @@ function M.env_redirects()
     or env_set("GIT_CONFIG_PARAMETERS")
 end
 
+--- True when the environment may move HEAD or change how refs are stored. A
+--- redirected global or system config (`GIT_CONFIG_GLOBAL`, as test harnesses set it to
+--- isolate git) cannot: the ref format and the HEAD location come from the repository.
+---@return boolean
+function M.env_moves_head()
+  return env_set("GIT_DIR")
+    or env_set("GIT_WORK_TREE")
+    or env_set("GIT_COMMON_DIR")
+    or env_set("GIT_CONFIG_COUNT")
+    or env_set("GIT_CONFIG_PARAMETERS")
+end
+
 ---@class Lib.Git.Files.Info
 ---@field gitdir string    This worktree's git directory (`HEAD` lives here).
 ---@field commondir string The shared git directory (`config` lives here).
@@ -273,7 +285,7 @@ end
 ---@param ask_git fun(detached: boolean): string|nil
 ---@return string|nil
 function M.current_ref(dir, ask_git)
-  if M.env_redirects() then
+  if M.env_moves_head() then
     return ask_git(false)
   end
   local info = M.find(dir)
@@ -380,7 +392,7 @@ end
 ---@return Lib.Git.Files.Head|nil head nil: no repository, or `unsure`.
 ---@return boolean|nil unsure The files do not answer it the way git would (`GIT_DIR` and friends in the environment, a reftable, a HEAD outside `refs/heads/`); ask git.
 function M.head(dir)
-  if M.env_redirects() then
+  if M.env_moves_head() then
     return nil, true
   end
   local info = M.find(dir)
