@@ -361,6 +361,13 @@ return function(path: string, max_bytes: integer, opts?: { follow_symlinks?: boo
 -- regular files of at most max_bytes only (stat before open): no FIFO hang, no device, no huge file
 ```
 
+### `lib.nvim.fs.jsonl` (see README)
+```
+M.read(path, opts?: { max_bytes?, max_lines?, max_line_bytes?, luanil? }): any[] records, { skipped, truncated, bytes, err? } info
+M.iter(path, opts?): fun(): any|nil next_record, info   -- block-wise, never the whole file in memory
+-- a line that does not decode is counted in info.skipped, not thrown; BOM, CRLF and a last line without ending are fine
+```
+
 ### `lib.nvim.fs.write.to_file` (see README)
 Synchronous, byte-exact write (creates parent dir, truncates, binary
 `"wb"`, appends trailing newline if missing).

@@ -129,6 +129,7 @@ local specs = {
   "terminal_spawn_spec.lua",
   "terminal_ask_spec.lua",
   "fs_read_bounded_spec.lua",
+  "fs_jsonl_spec.lua",
   "frontmatter_spec.lua",
   "view_file_spec.lua",
   "markdown_link_cursor_spec.lua",
