@@ -99,6 +99,8 @@ The last column, **Used by**, is generated: which sibling repos require the modu
 How to recognise a pattern in code that does not `require` its module: a hand-built registry, a timer that is a
 debounce, a table of states. This is the catalogue a pattern detector reads; it is kept here, next to the modules, and
 nowhere else. Six patterns are described so far; the others follow when a detector for them exists.
+The detector is [`lib.nvim.patterns.detect`](../lua/lib/nvim/patterns/detect/README.md); its README says how each row
+becomes a check and how often it was wrong on real code.
 
 Three levels of certainty, from the research behind it (prototype over `lib.nvim`, `gitsuite.nvim` and `filetree.nvim`):
 
