@@ -24,8 +24,7 @@ local M = {}
 ---@class Lib.Patterns.Detect.Ctx
 ---@field src string
 ---@field root Lib.Patterns.Detect.Node
----@field top_locals table<string, true>   # names declared with `local` directly at chunk level
----@field file_locals table<string, true>  # names declared with `local` anywhere in the file
+---@field file_locals table<string, true>  # names declared with `local` anywhere in the file (no parameters)
 ---@field funcs Lib.Patterns.Detect.Func[]
 
 ---@class Lib.Patterns.Detect.Func
@@ -108,15 +107,19 @@ local function string_value(ctx, n)
   return content and text(ctx, content) or ""
 end
 
----Names declared by a parameter list or by `local` statements inside `node`.
+---Names declared by `local` statements inside `node`, and by its parameter lists when `with_params`.
 ---@param ctx Lib.Patterns.Detect.Ctx
 ---@param node Lib.Patterns.Detect.Node
+---@param with_params? boolean
 ---@return table<string, true>
-local function declared_names(ctx, node)
+local function declared_names(ctx, node, with_params)
   local out = {}
   walk(node, function(n)
     local t = n:type()
     if t == "parameters" then
+      if not with_params then
+        return false
+      end
       for i = 0, n:named_child_count() - 1 do
         local c = n:named_child(i)
         if c:type() == "identifier" then
@@ -174,27 +177,14 @@ end
 ---@return Lib.Patterns.Detect.Ctx
 function M.context(src, root)
   ---@type Lib.Patterns.Detect.Ctx
-  local ctx = { src = src, root = root, top_locals = {}, file_locals = {}, funcs = {} }
-  for i = 0, root:named_child_count() - 1 do
-    local top = root:named_child(i)
-    local t = top:type()
-    -- only `local` statements of the chunk itself count as module level
-    if
-      t == "variable_declaration"
-      or (t == "function_declaration" and text(ctx, top):sub(1, 5) == "local")
-    then
-      for name in pairs(declared_names(ctx, top)) do
-        ctx.top_locals[name] = true
-      end
-    end
-  end
+  local ctx = { src = src, root = root, file_locals = {}, funcs = {} }
   ctx.file_locals = declared_names(ctx, root)
   walk(root, function(n)
     if FUNCTION_TYPES[n:type()] then
       ctx.funcs[#ctx.funcs + 1] = {
         node = n,
         name = function_name(ctx, n),
-        declared = declared_names(ctx, n),
+        declared = declared_names(ctx, n, true),
       }
     end
   end)
@@ -592,16 +582,22 @@ function M.debounce(ctx)
         if left:type() == "binary_expression" and op_of(left) == "-" then
           local a, b =
             text(ctx, left:field("left")[1]):lower(), text(ctx, left:field("right")[1]):lower()
+          -- the comparison (maybe under and/or/not) must be the condition of an `if`
           local in_if = false
+          ---@type Lib.Patterns.Detect.Node
           local up = n
-          while up:parent() do
-            local pt = up:parent():type()
+          while true do
+            local par = up:parent()
+            if not par then
+              break
+            end
+            local pt = par:type()
             if
               pt == "binary_expression"
               or pt == "unary_expression"
               or pt == "parenthesized_expression"
             then
-              up = up:parent()
+              up = par
             else
               in_if = pt == "if_statement" or pt == "elseif_statement"
               break

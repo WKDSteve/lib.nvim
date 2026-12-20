@@ -175,8 +175,8 @@ return M
         [[
 local cfg = {}
 local M = {}
-function M.register(v) cfg.value = v end
-function M.get() return cfg.value end
+function M.register(v) cfg["value"] = v end
+function M.get() return cfg["value"] end
 return M
 ]],
         "registry"
@@ -747,8 +747,9 @@ end
     eq(
       count(
         [[
+-- not a cache
 local warned = {}
-local function once(name)
+local function mark(name)
   if warned[name] then return false end
   warned[name] = true
   return true
@@ -780,13 +781,14 @@ end
     eq(
       count(
         [[
+-- not a cache
 local listeners = {}
 local function on_render(cb)
-  local cancelled = false
-  local function late()
-    listeners[cb] = true
-  end
   if listeners[cb] then return end
+  local late
+  late = function()
+    listeners[cb] = late
+  end
   return late
 end
 ]],
