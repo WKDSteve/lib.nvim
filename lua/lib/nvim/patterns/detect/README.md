@@ -61,7 +61,7 @@ Run on 2026-12-20 (`scan(<repo>/lua)`, STEVESPC), the findings with `uses_lib = 
 | --- | --- | --- | --- | --- | --- |
 | `filetree.nvim` | 201 | 16 | 12 | 2 | 2 |
 | `gitsuite.nvim` | 100 | 14 | 9 | 3 | 2 |
-| `lib.nvim` | 763 | 51 | 4 of 6 read | 2 of 6 read | 6 of 6 read |
+| `lib.nvim` | 763 | 51 | see below | see below | see below |
 
 - `lib.nvim` itself: all 6 findings below 0.85 were read and are wrong (flags and bookkeeping that a `register` writes: `warned`, `wk_applied`, `self.offs`; the 256-row edge list of `crossfeature/data.lua`; a `status` attribute). Of the 45 at 0.85 or more only 6 were read (4 right; doubtful: the 1 s grace timer of `net/server` and the node-kind `state` of `tree`); the rest were not read one by one, so the table gives no rate for that tier.
 - *Doubtful* is a get-or-create that is memoize in effect but not a cache of a computed value (`nodes[path]` of a folder tree, a pane per name, a lock per path, an adapter loaded by name).
