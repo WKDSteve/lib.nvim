@@ -139,7 +139,7 @@ lib.nvim is released under the [MIT License](https://opensource.org/licenses/MIT
 - [lsp.nvim](https://github.com/WKDSteve/lsp.nvim): calls it
 - [markdown.nvim](https://github.com/WKDSteve/markdown.nvim): calls it
 - [mdview.nvim](https://github.com/WKDSteve/mdview.nvim): calls it
-- [media.nvim](https://github.com/WKDSteve/media.nvim): uses it when installed
+- [media.nvim](https://github.com/WKDSteve/media.nvim): calls it
 - [open.nvim](https://github.com/WKDSteve/open.nvim): calls it
 - [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim): calls it
 - [pickers.nvim](https://github.com/WKDSteve/pickers.nvim): calls it
