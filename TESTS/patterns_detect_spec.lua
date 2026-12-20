@@ -869,6 +869,18 @@ local ok_, throttle = pcall(require, "lib.nvim.patterns.throttle")
 
     -- empty source
     eq(#scan(""), 0)
+
+    -- half-typed code never throws, wherever the text ends or is cut (the editor scans unsaved buffers)
+    local whole = ROOTS_LIKE .. MAP_LIKE .. SETUP_LIKE
+    local thrown = {}
+    for cut = 1, #whole, 3 do
+      local okc = pcall(detect.scan_source, whole:sub(1, cut))
+      local okm = pcall(detect.scan_source, whole:sub(1, cut) .. whole:sub(cut + 25))
+      if not (okc and okm) then
+        thrown[#thrown + 1] = cut
+      end
+    end
+    ok(#thrown == 0, "scan_source threw at cut " .. table.concat(thrown, ","))
   end
 
   local function scan_cases()
