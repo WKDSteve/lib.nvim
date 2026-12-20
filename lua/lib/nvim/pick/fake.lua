@@ -1,0 +1,139 @@
+---@module 'lib.nvim.pick.fake'
+---The official stand-in for a provider in specs: it records every call and answers on request.
+---Use `require("lib.nvim.pick").testing.fake()`; `restore()` puts the previous provider back.
+
+local M = {}
+
+---@param pick table  # lib.nvim.pick
+---@return Lib.Pick.Fake
+function M.new(pick)
+  local fake = { calls = {} } ---@type table
+  local name = "fake-" .. (tostring(fake):gsub("[^%w]", ""))
+  fake.name = name
+
+  ---@param op string
+  ---@param opts table
+  ---@param args any[]
+  local function record(op, opts, args)
+    local call = { op = op, opts = opts, args = args, done = false }
+    fake.calls[#fake.calls + 1] = call
+    return call
+  end
+
+  ---The latest call that still waits for an answer.
+  ---@param ops? string[]
+  ---@return table|nil
+  local function pending(ops)
+    for i = #fake.calls, 1, -1 do
+      local call = fake.calls[i]
+      if not call.done and (not ops or vim.tbl_contains(ops, call.op)) then
+        return call
+      end
+    end
+    return nil
+  end
+
+  local provider = {
+    select = function(items, opts, on_choice)
+      local call = record("select", opts, { items })
+      call.on_choice = on_choice
+    end,
+    files = function(opts)
+      local call = record("files", opts, {})
+      call.on_select, call.on_cancel = opts.on_select, opts.on_cancel
+    end,
+    grep = function(opts)
+      local call = record("grep", opts, {})
+      call.on_select, call.on_cancel = opts.on_select, opts.on_cancel
+    end,
+    smart = function(opts)
+      local call = record("smart", opts, {})
+      call.on_select, call.on_cancel = opts.on_select, opts.on_cancel
+    end,
+    builtin = function(builtin_name, opts)
+      local call = record("builtin", opts, { builtin_name })
+      call.on_select, call.on_cancel = opts.on_confirm, opts.on_cancel
+      return true
+    end,
+    list = function(opts)
+      local call = record("list", opts, {})
+      call.on_select, call.on_cancel = opts.on_select, opts.on_cancel
+      local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
+      local handle = {
+        title = opts.title,
+        closed = false,
+        finished = false,
+      }
+      function handle.set_items(new_items)
+        items = vim.list_slice(new_items or {})
+        handle.items = items
+      end
+      function handle.append(batch)
+        vim.list_extend(items, batch or {})
+        handle.items = items
+      end
+      function handle.done()
+        handle.finished = true
+      end
+      function handle.set_title(title)
+        handle.title = title
+      end
+      function handle.current()
+        return items[1]
+      end
+      function handle.marked()
+        return {}
+      end
+      function handle.refresh() end
+      function handle.close()
+        handle.closed = true
+        call.done = true
+      end
+      function handle.is_closed()
+        return handle.closed
+      end
+      handle.items = items
+      call.handle = handle
+      return handle
+    end,
+  }
+
+  ---Answer the latest `select`: `on_choice(items[idx], idx)`.
+  ---@param idx integer
+  function fake:choose(idx)
+    local call = assert(pending({ "select" }), "pick fake: no select waits for an answer")
+    call.done = true
+    call.on_choice(call.args[1][idx], idx)
+  end
+
+  ---Answer the latest open call with `item`.
+  ---@param item any
+  function fake:pick(item)
+    local call = assert(
+      pending({ "list", "files", "grep", "smart", "builtin" }),
+      "pick fake: nothing waits for an answer"
+    )
+    call.done = true
+    call.on_select(item, { current = item, marked = {}, items = { item } })
+  end
+
+  ---Cancel the latest open call.
+  function fake:cancel()
+    local call = assert(pending(), "pick fake: nothing waits for an answer")
+    call.done = true
+    if call.op == "select" then
+      call.on_choice(nil, nil)
+    elseif call.on_cancel then
+      call.on_cancel()
+    end
+  end
+
+  function fake:restore()
+    pick.unregister(name)
+  end
+
+  pick.register(name, provider)
+  return fake
+end
+
+return M

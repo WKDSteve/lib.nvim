@@ -1,0 +1,437 @@
+---@module 'lib.nvim.pick'
+---One way to pick, whichever engine answers: `select`, `files`/`grep`/`smart`, `list` with a live handle, `builtin`.
+---
+---A provider (pickers.nvim, an engine of the user's) registers itself with `register`. Without one the calls are
+---answered by `lib.nvim.ui.kit` (`kit.select`, `kit.picker`) and `lib.nvim.fs.fast`, so a consumer never needs a
+---`pcall(require, ...)` of its own. See README.md.
+---
+---Rules of the vocabulary: identity is the `key`, never the text; every open call ends with exactly one of
+---`on_select`/`on_cancel` (`select`: one `on_choice`, `(nil, nil)` on a dismissal); processes take argv arrays.
+
+require("lib.nvim.pick.@types")
+
+local fallback = require("lib.nvim.pick.fallback")
+local once = fallback.once
+
+local M = {}
+
+---@type { name: string, provider: Lib.Pick.Provider }[]
+local providers = {}
+
+---The provider that answers: the one registered last.
+---@return { name: string, provider: Lib.Pick.Provider }|nil
+local function active()
+  return providers[#providers]
+end
+
+---Register an engine as the provider (the latest registration answers). A provider table need only hold the
+---functions it can serve; the rest goes to the fallback.
+---@param name string
+---@param provider Lib.Pick.Provider
+---@return fun() unregister
+function M.register(name, provider)
+  assert(type(name) == "string" and name ~= "", "lib.nvim.pick.register: name must be a string")
+  assert(type(provider) == "table", "lib.nvim.pick.register: provider must be a table")
+  M.unregister(name)
+  local entry = { name = name, provider = provider }
+  providers[#providers + 1] = entry
+  return function()
+    for i, e in ipairs(providers) do
+      if e == entry then
+        table.remove(providers, i)
+        return
+      end
+    end
+  end
+end
+
+---@param name string
+function M.unregister(name)
+  for i = #providers, 1, -1 do
+    if providers[i].name == name then
+      table.remove(providers, i)
+    end
+  end
+end
+
+---The provider function for `op`, or nil.
+---@param op string
+---@return function|nil fn
+local function served(op)
+  local entry = active()
+  if entry and type(entry.provider[op]) == "function" then
+    return entry.provider[op]
+  end
+  return nil
+end
+
+---@param what string
+---@param err any
+local function warn(what, err)
+  vim.schedule(function()
+    vim.notify(
+      ("lib.nvim.pick: provider %s failed (%s); using the fallback"):format(what, tostring(err)),
+      vim.log.levels.WARN
+    )
+  end)
+end
+
+--- `vim.ui.select` contract: `on_choice(item, idx)` with the ORIGINAL item and its index, `(nil, nil)` on a
+--- dismissal or an empty list; called exactly once. Equal texts stay apart (the index decides).
+---@param items any[]
+---@param opts? Lib.Pick.SelectOpts
+---@param on_choice fun(item: any|nil, idx: integer|nil)
+function M.select(items, opts, on_choice)
+  opts = opts or {}
+  local done = once(on_choice)
+  local fn = served("select")
+  if fn then
+    local ok, err = pcall(fn, items, opts, done)
+    if ok then
+      return
+    end
+    warn("select", err)
+  end
+  fallback.select(items, opts, done)
+end
+
+---@param op "files"|"grep"|"smart"
+---@param opts? Lib.Pick.FilesOpts
+local function find(op, opts)
+  opts = vim.deepcopy(opts or {}, true)
+  local on_select, on_cancel = opts.on_select, opts.on_cancel
+  local done_select, done_cancel = once(on_select), once(on_cancel)
+  -- one end only, whichever comes first
+  local ended = false
+  opts.on_select = function(...)
+    if not ended then
+      ended = true
+      done_select(...)
+    end
+  end
+  opts.on_cancel = function()
+    if not ended then
+      ended = true
+      done_cancel()
+    end
+  end
+  local fn = served(op)
+  if fn then
+    local ok, err = pcall(fn, opts)
+    if ok then
+      return
+    end
+    warn(op, err)
+  end
+  -- `smart` is files without a provider: ranking by use needs an engine
+  if op == "grep" then
+    fallback.grep(opts)
+  else
+    fallback.files(opts)
+  end
+end
+
+---@param opts? Lib.Pick.FilesOpts
+function M.files(opts)
+  find("files", opts)
+end
+
+---@param opts? Lib.Pick.FilesOpts
+function M.grep(opts)
+  find("grep", opts)
+end
+
+---@param opts? Lib.Pick.FilesOpts
+function M.smart(opts)
+  find("smart", opts)
+end
+
+---Give a handle of a provider everything the contract promises: a provider that cannot refresh an open picker
+---gets a list that closes and reopens in the same place (cursor item and marks by key).
+---@param provider_list_fn fun(opts: Lib.Pick.ListOpts): Lib.Pick.Handle|nil
+---@param opts Lib.Pick.ListOpts
+---@return Lib.Pick.Handle|nil
+local function provider_list(provider_list_fn, opts)
+  local reopening = false
+  local ended = false
+  local on_select, on_cancel = opts.on_select, opts.on_cancel
+  local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
+  local title = opts.title
+
+  local function build(open_opts)
+    local o = vim.tbl_extend("force", opts, open_opts or {})
+    o.items = open_opts and open_opts.items or opts.items
+    o.on_select = function(...)
+      if ended or reopening then
+        return
+      end
+      ended = true
+      if on_select then
+        on_select(...)
+      end
+    end
+    o.on_cancel = function()
+      if ended or reopening then
+        return
+      end
+      ended = true
+      if on_cancel then
+        on_cancel()
+      end
+    end
+    return provider_list_fn(o)
+  end
+
+  local inner = build()
+  if not inner then
+    return nil
+  end
+
+  ---@diagnostic disable-next-line: missing-fields
+  local handle = {} ---@type Lib.Pick.Handle
+  local streaming = type(opts.items) == "function"
+  if streaming then
+    items = {}
+  end
+
+  local function key_of(item)
+    return opts.key and opts.key(item) or item
+  end
+
+  function handle.set_items(new_items, o)
+    items = vim.list_slice(new_items or {})
+    if inner.set_items then
+      return inner.set_items(items, o)
+    end
+    local cursor = o and o.cursor_key
+    local marked_keys = {}
+    if cursor == nil and inner.current then
+      local current = inner.current()
+      cursor = current ~= nil and key_of(current) or nil
+    end
+    if not (o and o.keep_marks == false) and inner.marked then
+      for _, item in ipairs(inner.marked()) do
+        marked_keys[#marked_keys + 1] = key_of(item)
+      end
+    end
+    reopening = true
+    pcall(inner.close)
+    reopening = false
+    inner = build({
+      items = items,
+      title = title,
+      cursor_key = cursor,
+      marked_keys = marked_keys,
+    })
+  end
+
+  function handle.append(batch)
+    if inner and inner.append then
+      vim.list_extend(items, batch or {})
+      return inner.append(batch)
+    end
+    local all = vim.list_slice(items)
+    vim.list_extend(all, batch or {})
+    handle.set_items(all)
+  end
+
+  function handle.done()
+    if inner and inner.done then
+      inner.done()
+    end
+  end
+
+  function handle.set_title(t)
+    title = t
+    if inner and inner.set_title then
+      inner.set_title(t)
+    end
+  end
+
+  function handle.current()
+    return inner and inner.current and inner.current() or nil
+  end
+
+  function handle.marked()
+    return inner and inner.marked and inner.marked() or {}
+  end
+
+  function handle.refresh()
+    if inner and inner.refresh then
+      return inner.refresh()
+    end
+    handle.set_items(items, { keep_marks = true })
+  end
+
+  function handle.close()
+    ended = true
+    if inner then
+      inner.close()
+    end
+  end
+
+  function handle.is_closed()
+    if inner and inner.is_closed then
+      return inner.is_closed()
+    end
+    return ended
+  end
+
+  return handle
+end
+
+--- A list of items with a handle: see `Lib.Pick.ListOpts` and `Lib.Pick.Handle`. Ends with `on_select` or
+--- `on_cancel`, once.
+---@param opts Lib.Pick.ListOpts
+---@return Lib.Pick.Handle|nil
+function M.list(opts)
+  assert(type(opts) == "table", "lib.nvim.pick.list: opts must be a table")
+  local fn = served("list")
+  if fn then
+    local ok, handle = pcall(provider_list, fn, opts)
+    if ok and handle then
+      return handle
+    end
+    if not ok then
+      warn("list", handle)
+    end
+  end
+  -- an end only once, here too
+  local o = vim.tbl_extend("force", {}, opts)
+  local ended = false
+  o.on_select = function(...)
+    if not ended then
+      ended = true
+      if opts.on_select then
+        opts.on_select(...)
+      end
+    end
+  end
+  o.on_cancel = function()
+    if not ended then
+      ended = true
+      if opts.on_cancel then
+        opts.on_cancel()
+      end
+    end
+  end
+  return fallback.list(o)
+end
+
+--- An engine's own picker by name (`git_branches`, `lsp_definitions`, ...) with a neutral confirm. Without a
+--- provider that serves it, the names `buffers`, `recent`, `command_history` and `colorschemes` still work.
+---@param name string
+---@param opts? Lib.Pick.BuiltinOpts
+---@return boolean opened
+function M.builtin(name, opts)
+  opts = opts or {}
+  local ended = false
+  local on_confirm, on_cancel = opts.on_confirm, opts.on_cancel
+  local o = vim.tbl_extend("force", {}, opts)
+  if on_confirm then
+    o.on_confirm = function(...)
+      if not ended then
+        ended = true
+        on_confirm(...)
+      end
+    end
+  end
+  o.on_cancel = function()
+    if not ended then
+      ended = true
+      if on_cancel then
+        on_cancel()
+      end
+    end
+  end
+  local entry = active()
+  if entry and type(entry.provider.builtin) == "function" then
+    local serves = true
+    if type(entry.provider.available) == "function" then
+      local ok, answer = pcall(entry.provider.available, "builtin:" .. name)
+      serves = ok and answer ~= false
+    end
+    if serves then
+      local ok, opened = pcall(entry.provider.builtin, name, o)
+      if ok and opened ~= false then
+        return true
+      end
+      if not ok then
+        warn("builtin", opened)
+      end
+    end
+  end
+  return fallback.builtin(name, o)
+end
+
+--- Without argument: the name of the engine that answers (`"kit"` when no provider is registered). With one:
+--- whether `what` (`select`, `files`, `grep`, `smart`, `list`, `builtin`, or `builtin:<name>`) is served.
+--- Quiet, never an error.
+---@param what? string
+---@return string|boolean
+function M.available(what)
+  local entry = active()
+  if what == nil then
+    return entry and entry.name or "kit"
+  end
+  local ok, answer = pcall(function()
+    local op, builtin_name = what:match("^(builtin):(.+)$")
+    op = op or what
+    if entry then
+      local p = entry.provider
+      if type(p.available) == "function" then
+        if p.available(what) then
+          return true
+        end
+      elseif type(p[op]) == "function" then
+        return true
+      end
+    end
+    if op == "builtin" and builtin_name then
+      return fallback.has_builtin(builtin_name)
+    end
+    -- what the fallback serves
+    return op == "select"
+      or op == "files"
+      or op == "smart"
+      or op == "list"
+      or op == "builtin"
+      or (op == "grep" and vim.fn.executable("rg") == 1)
+  end)
+  return ok and answer == true
+end
+
+M.testing = {
+  ---A recording stand-in for a provider; see `Lib.Pick.Fake`.
+  ---@return Lib.Pick.Fake
+  fake = function()
+    return require("lib.nvim.pick.fake").new(M)
+  end,
+}
+
+--- A section for `:checkhealth <consumer>`.
+---@param report? table  # `vim.health` (default) or anything with `start`/`ok`/`info`/`warn`
+---@param consumer? string
+function M.health(report, consumer)
+  report = report or vim.health
+  local title = consumer and (consumer .. ": picker") or "lib.nvim.pick"
+  report.start(title)
+  local entry = active()
+  if entry then
+    report.ok(("provider `%s` answers lib.nvim.pick"):format(entry.name))
+  else
+    report.info("no provider registered; lib.nvim.ui.kit and lib.nvim.fs.fast answer")
+  end
+  if vim.fn.executable("rg") == 1 then
+    report.ok("`rg` found: grep works without a provider")
+  else
+    report.warn("`rg` not found: grep needs a provider or ripgrep")
+  end
+  local ok, fast = pcall(require, "lib.nvim.fs.fast")
+  if ok and type(fast.tier) == "function" then
+    local tier_ok, tier = pcall(fast.tier)
+    report.info("file listing tier: " .. (tier_ok and tostring(tier) or "unknown"))
+  end
+end
+
+return M
