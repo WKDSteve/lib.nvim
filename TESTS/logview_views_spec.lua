@@ -854,8 +854,6 @@ return function(H)
           t.lines[5]
         )
         assert.is_true(t.bar_rows[5] and t.bar_rows[6] and t.bar_rows[7])
-        -- the bucket under a column: label width + index
-        assert.equals(model.buckets[14], timeline.bucket_at and nil or model.buckets[14])
         local error_row
         for row, ev in pairs(t.events) do
           if ev.kind == "error" then
