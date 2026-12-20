@@ -5,6 +5,8 @@ return function(H)
   local eq, ok = H.eq, H.ok
 
   local ROOTS = { "lua/lib/lua/patterns", "lua/lib/nvim/patterns" }
+  ---Directories of those roots that are tools about patterns, not patterns.
+  local NOT_PATTERNS = { detect = true }
 
   ---@param path string
   ---@return string|nil
@@ -24,7 +26,8 @@ return function(H)
     for _, root in ipairs(ROOTS) do
       local req = root:sub(5):gsub("/", ".")
       for name, kind in vim.fs.dir(root) do
-        if kind == "directory" then
+        -- `detect` reads code for the patterns, it is not one of them (docs/patterns.md has no row for it)
+        if kind == "directory" and not NOT_PATTERNS[name] then
           out[#out + 1] = {
             name = name,
             req = req .. "." .. name,

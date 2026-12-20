@@ -216,6 +216,7 @@ local specs = {
   "patterns_event_bus_spec.lua",
   "patterns_retry_backoff_spec.lua",
   "patterns_throttle_spec.lua",
+  "patterns_detect_spec.lua",
   "patterns_builder_spec.lua",
   "patterns_factory_method_spec.lua",
   "patterns_prototype_spec.lua",

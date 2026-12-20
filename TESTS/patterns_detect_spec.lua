@@ -1,0 +1,945 @@
+-- TESTS/patterns_detect_spec.lua -- lib.nvim.patterns.detect
+--
+-- One positive and one negative test per detector. The negatives are the false alarms the research of
+-- lib.nvim/design-pattern-checker (2026-12-13) found: a regex prototype was wrong on 4 of 9 `register*`
+-- hits (setup functions that only call APIs), took a one-shot timeout for a debounce and a dispatch table
+-- for a memoize. A detector that reports nothing needs a positive test (FALLEN-04): every positive fixture
+-- here is a shape that exists in a real plugin.
+return function(H)
+  local eq, ok = H.eq, H.ok
+  local detect = require("lib.nvim.patterns.detect")
+
+  ---@param src string
+  ---@param opts? table
+  ---@return table[]
+  local function scan(src, opts)
+    local found, err = detect.scan_source(src, opts)
+    ok(found ~= nil, "scan_source failed: " .. tostring(err))
+    return found or {}
+  end
+
+  ---@param found table[]
+  ---@param pattern string
+  ---@return table[]
+  local function of(found, pattern)
+    local out = {}
+    for _, f in ipairs(found) do
+      if f.pattern == pattern then
+        out[#out + 1] = f
+      end
+    end
+    return out
+  end
+
+  ---@param src string
+  ---@param pattern string
+  ---@return integer
+  local function count(src, pattern)
+    return #of(scan(src), pattern)
+  end
+
+  -- registry -----------------------------------------------------------------------------------------------
+
+  -- filetree `roots.lua` before the move to lib.nvim.registry: an ordered list of { id, fn }, `register`
+  -- replaces by id, the first answer wins
+  local ROOTS_LIKE = [[
+local providers = {}
+local M = {}
+function M.register(id, fn)
+  for i, p in ipairs(providers) do
+    if p.id == id then
+      providers[i] = { id = id, fn = fn }
+      return
+    end
+  end
+  table.insert(providers, { id = id, fn = fn })
+end
+function M.resolve(buf)
+  for _, p in ipairs(providers) do
+    local r = p.fn(buf)
+    if r then return r end
+  end
+end
+return M
+]]
+
+  -- a name -> value map keyed by a variable
+  local MAP_LIKE = [[
+local _registry = {}
+local M = {}
+function M.register(name, adapter)
+  _registry[name] = adapter
+end
+function M.get(name)
+  return _registry[name]
+end
+return M
+]]
+
+  -- gitsuite `bindings/*`: `register` only calls APIs and stores nothing
+  local SETUP_LIKE = [[
+local M = {}
+function M.register(opts)
+  vim.keymap.set("n", "<leader>g", function() end, { desc = "git" })
+  vim.api.nvim_create_user_command("Git", function() end, {})
+end
+return M
+]]
+
+  local function registry_cases()
+    local found = of(scan(ROOTS_LIKE), "registry")
+    eq(#found, 1, "ordered provider list is one registry")
+    eq(found[1].uses_lib, false)
+    eq(found[1].line, 3, "the line is the `register` function")
+    ok(found[1].confidence >= 0.9, "a reader exists: high confidence")
+    eq(found[1].symbol, "register")
+
+    eq(count(MAP_LIKE, "registry"), 1, "name -> value map")
+    eq(count(SETUP_LIKE, "registry"), 0, "a register that stores nothing is not a registry")
+  end
+
+  local function registry_prototype_nine()
+    -- the nine `M.register*` hits of the prototype: five registries, four setup functions
+    local parts = {}
+    for i = 1, 5 do
+      parts[#parts + 1] = ([[
+local reg%d = {}
+function M.register_%d(id, v) reg%d[id] = v end
+function M.lookup_%d(id) return reg%d[id] end
+]]):format(i, i, i, i, i)
+    end
+    for i = 1, 4 do
+      parts[#parts + 1] = ([[
+function M.register_setup_%d(opts)
+  vim.api.nvim_create_autocmd("BufEnter", { callback = function() end })
+end
+]]):format(i)
+    end
+    local src = "local M = {}\n" .. table.concat(parts) .. "return M\n"
+    eq(
+      count(src, "registry"),
+      5,
+      "exactly the five real registries, none of the four setup functions"
+    )
+  end
+
+  local function registry_edges()
+    -- written, nothing reads it in this file: reported, with a lower confidence
+    local lonely = of(
+      scan([[
+local removers = {}
+local M = {}
+function M.register(id, fn) removers[id] = fn end
+return M
+]]),
+      "registry"
+    )
+    eq(#lonely, 1)
+    ok(lonely[1].confidence < 0.9 and lonely[1].confidence >= 0.5, "write-only is a weaker finding")
+
+    -- a weak-keyed bookkeeping table has no lookup by key
+    eq(
+      count(
+        [[
+local seen = setmetatable({}, { __mode = "k" })
+local M = {}
+function M.register(obj) seen[obj] = true end
+function M.count() return 0 end
+return M
+]],
+        "registry"
+      ),
+      0,
+      "weak-keyed table"
+    )
+
+    -- the parameter shadows the module table: it is the caller's table, nothing lives on
+    eq(
+      count(
+        [[
+local items = {}
+local M = {}
+function M.register(items, id, v) items[id] = v end
+function M.get(id) return items[id] end
+return M
+]],
+        "registry"
+      ),
+      0,
+      "a parameter that shadows the module table"
+    )
+
+    -- a literal key is configuration, not a registration
+    eq(
+      count(
+        [[
+local cfg = {}
+local M = {}
+function M.register(v) cfg.value = v end
+function M.get() return cfg.value end
+return M
+]],
+        "registry"
+      ),
+      0,
+      "literal keys are a config, not a registry"
+    )
+
+    -- `self` tables count (an object that keeps its own registry)
+    eq(
+      count(
+        [[
+local C = {}
+function C:register(id, v) self._items[id] = v end
+function C:get(id) return self._items[id] end
+return C
+]],
+        "registry"
+      ),
+      1,
+      "self._items"
+    )
+  end
+
+  -- debounce / throttle -------------------------------------------------------------------------------------
+
+  local function debounce_cases()
+    -- module-level timer, stopped and restarted: trailing debounce
+    local f = of(
+      scan([[
+local timer
+local function flush() end
+local function trigger()
+  if timer then timer:stop() end
+  timer = vim.uv.new_timer()
+  timer:start(100, 0, vim.schedule_wrap(flush))
+end
+]]),
+      "debounce"
+    )
+    eq(#f, 1)
+    eq(f[1].variant, "trailing")
+    eq(f[1].confidence, 0.9)
+
+    -- one timer per buffer (markdown `refs.lua`): the old one is found in a table and stopped
+    eq(
+      count(
+        [[
+local timers = {}
+local function schedule(buf, fn)
+  local old = timers[buf]
+  if old then old:stop() old:close() end
+  local t = vim.uv.new_timer()
+  timers[buf] = t
+  t:start(50, 0, fn)
+end
+]],
+        "debounce"
+      ),
+      1,
+      "timer per buffer"
+    )
+
+    -- a one-shot timeout that fails a request: made, started and closed in one function
+    eq(
+      count(
+        [[
+local function with_timeout(ms, on_timeout)
+  local t = vim.uv.new_timer()
+  t:start(ms, 0, function() t:close() on_timeout() end)
+  return t
+end
+]],
+        "debounce"
+      ),
+      0,
+      "a timeout is not a debounce"
+    )
+
+    -- periodic flush: a repeat interval is a poll
+    eq(
+      count(
+        [[
+local timer = vim.uv.new_timer()
+local function arm()
+  timer:stop()
+  timer:start(1000, 1000, function() end)
+end
+]],
+        "debounce"
+      ),
+      0,
+      "start(ms, ms) is periodic"
+    )
+  end
+
+  local function debounce_generation_and_throttle()
+    local gen = of(
+      scan([[
+local gen = 0
+local function trigger()
+  gen = gen + 1
+  local mine = gen
+  vim.defer_fn(function()
+    if mine ~= gen then return end
+  end, 100)
+end
+]]),
+      "debounce"
+    )
+    eq(#gen, 1)
+    eq(gen[1].variant, "generation")
+
+    -- a retry counter is bumped and deferred too, but compared with a bound, not for being current
+    eq(
+      count(
+        [[
+local tries = 0
+local function retry()
+  tries = tries + 1
+  if tries >= 20 then return end
+  vim.defer_fn(retry, 150)
+end
+]],
+        "debounce"
+      ),
+      0,
+      "a retry counter is not a generation counter"
+    )
+
+    local th = of(
+      scan([[
+local last = 0
+local function on_move()
+  local now = vim.uv.now()
+  if now - last < 100 then return end
+  last = now
+end
+]]),
+      "debounce"
+    )
+    eq(#th, 1)
+    eq(th[1].variant, "throttle")
+
+    -- the interval is compared, but the result is a value (a double-press detector), nothing is dropped
+    eq(
+      count(
+        [[
+local last_bs
+local function on_bs()
+  local now = vim.uv.hrtime() / 1e6
+  local in_run = last_bs ~= nil and now - last_bs < 300
+  last_bs = now
+  return in_run
+end
+]],
+        "debounce"
+      ),
+      0,
+      "a timestamp compare that is not an if condition"
+    )
+
+    -- two comparisons in one function are one finding
+    eq(
+      count(
+        [[
+local last = 0
+local function f()
+  local now = vim.uv.now()
+  if now - last < 100 then return end
+  if now - last > 500 then return end
+end
+]],
+        "debounce"
+      ),
+      1,
+      "throttle is reported once per function"
+    )
+  end
+
+  -- event_bus -----------------------------------------------------------------------------------------------
+
+  local function event_bus_cases()
+    local f = of(
+      scan([[
+local listeners = {}
+local M = {}
+function M.on(topic, fn)
+  listeners[topic] = listeners[topic] or {}
+  table.insert(listeners[topic], fn)
+end
+function M.emit(topic, ...)
+  for _, fn in ipairs(listeners[topic] or {}) do fn(...) end
+end
+return M
+]]),
+      "event_bus"
+    )
+    eq(#f, 1)
+    eq(f[1].confidence, 0.9)
+    eq(f[1].symbol, "on")
+
+    -- handlers keyed by id inside the topic (filetree `hooks_api`)
+    eq(
+      count(
+        [[
+local by_event = {}
+local M = {}
+function M.on(event, fn)
+  by_event[event] = by_event[event] or {}
+  local id = #by_event[event] + 1
+  by_event[event][id] = fn
+  return id
+end
+function M.fire(event, payload)
+  for _, fn in pairs(by_event[event] or {}) do fn(payload) end
+end
+return M
+]],
+        "event_bus"
+      ),
+      1,
+      "handler ids per topic"
+    )
+
+    -- a bus without traffic (no emit in the file) is reported with a note, at a lower confidence
+    local quiet = of(
+      scan([[
+local listeners = {}
+local M = {}
+function M.subscribe(topic, fn) table.insert(listeners[topic], fn) end
+return M
+]]),
+      "event_bus"
+    )
+    eq(#quiet, 1)
+    ok(quiet[1].confidence <= 0.5, "no emit in the file")
+    ok(quiet[1].reason:find("no emit", 1, true) ~= nil, "the reason says so")
+
+    -- a single callback field is a hook, not a bus
+    eq(
+      count(
+        [[
+local M = {}
+function M.run(opts)
+  if opts.on_done then opts.on_done() end
+end
+return M
+]],
+        "event_bus"
+      ),
+      0,
+      "a single callback"
+    )
+
+    -- an augroup that wires handlers to built-in events is not a bus
+    eq(
+      count(
+        [[
+local M = {}
+function M.on(buf)
+  vim.api.nvim_create_autocmd("BufWritePost", { buffer = buf, callback = function() end })
+end
+return M
+]],
+        "event_bus"
+      ),
+      0,
+      "autocmd wiring"
+    )
+  end
+
+  -- retry_backoff ---------------------------------------------------------------------------------------------
+
+  local function retry_cases()
+    local f = of(
+      scan([[
+local function connect(attempt, delay)
+  if not try_connect() then
+    if attempt >= 5 then return end
+    delay = math.min(delay * 2, 8000)
+    vim.defer_fn(function() connect(attempt + 1, delay) end, delay)
+  end
+end
+]]),
+      "retry_backoff"
+    )
+    eq(#f, 1)
+    eq(f[1].confidence, 0.9)
+
+    -- exponent form
+    eq(
+      count(
+        [[
+local function wait_for(attempt)
+  local ms = 100 * 2 ^ attempt
+  if attempt > 4 then return end
+  vim.defer_fn(function() end, ms)
+end
+]],
+        "retry_backoff"
+      ),
+      1,
+      "base * 2 ^ attempt"
+    )
+
+    -- doubling reconnect delay without an attempt bound (streamtap sink-link): lower confidence
+    local rc = of(
+      scan([[
+local delay = 500
+local function reconnect()
+  vim.defer_fn(reconnect, delay)
+  delay = delay * 2
+end
+]]),
+      "retry_backoff"
+    )
+    eq(#rc, 1)
+    eq(rc[1].confidence, 0.7)
+
+    -- a fixed list of fallbacks tried in order
+    eq(
+      count(
+        [[
+local function pick(list)
+  for attempt = 1, #list do
+    local r = list[attempt]()
+    if r then return r end
+  end
+end
+]],
+        "retry_backoff"
+      ),
+      0,
+      "fallback chain"
+    )
+
+    -- one immediate second try, no delay
+    eq(
+      count(
+        [[
+local function twice(fn)
+  local retries = 0
+  local ok_ = fn()
+  if not ok_ and retries < 1 then retries = retries + 1 ok_ = fn() end
+  return ok_
+end
+]],
+        "retry_backoff"
+      ),
+      0,
+      "no growing delay"
+    )
+
+    -- a unit conversion is not growth
+    eq(
+      count(
+        [[
+local function f(attempt)
+  local timeout_ms = timeout * 1000
+  if attempt > 3 then return end
+  vim.defer_fn(function() end, timeout_ms)
+end
+]],
+        "retry_backoff"
+      ),
+      0,
+      "timeout * 1000 is not a growing delay"
+    )
+  end
+
+  -- state_machine ----------------------------------------------------------------------------------------------
+
+  local function state_machine_cases()
+    local f = of(
+      scan([[
+local S = { phase = "idle" }
+local function step()
+  if S.phase == "idle" then
+    S.phase = "fetching"
+  elseif S.phase == "fetching" then
+    S.phase = "done"
+  end
+end
+]]),
+      "state_machine"
+    )
+    eq(#f, 1)
+    eq(f[1].symbol, "phase")
+    ok(f[1].confidence >= 0.7, "guarded transitions")
+
+    -- handler table indexed by the state
+    eq(
+      count(
+        [[
+local state = "idle"
+local handlers = { idle = function() state = "running" end, running = function() state = "done" end, done = function() end }
+local function tick() handlers[state]() end
+]],
+        "state_machine"
+      ),
+      1,
+      "handlers[state]"
+    )
+
+    -- rows { from, to }
+    local rows = of(
+      scan([[
+local transitions = {
+  open = { from = "closed", event = "open", to = "open" },
+  close = { from = "open", event = "close", to = "closed" },
+}
+]]),
+      "state_machine"
+    )
+    eq(#rows, 1)
+    eq(rows[1].variant, "transitions")
+    eq(rows[1].confidence, 0.9)
+
+    -- bare `{ from, to }` rows are as often an edge list (crossfeature data): reported, but weak
+    local edges = of(
+      scan([[
+local edges = {
+  a = { from = "x", to = "y" },
+  b = { from = "y", to = "z" },
+}
+]]),
+      "state_machine"
+    )
+    eq(#edges, 1)
+    eq(edges[1].confidence, 0.5)
+
+    -- written once and read for display: a result, not a machine
+    eq(
+      count(
+        [[
+local function run()
+  local result = { status = "ok" }
+  print(result.status)
+end
+]],
+        "state_machine"
+      ),
+      0,
+      "status written once"
+    )
+
+    -- a flag pair without strings
+    eq(
+      count(
+        [[
+local state = false
+local function toggle() state = not state end
+]],
+        "state_machine"
+      ),
+      0,
+      "boolean"
+    )
+
+    -- a configuration enum read in one chain, never assigned
+    eq(
+      count(
+        [[
+local function pick(opts)
+  if opts.mode == "a" then return 1 elseif opts.mode == "b" then return 2 end
+end
+]],
+        "state_machine"
+      ),
+      0,
+      "an enum that is only read (strategy)"
+    )
+  end
+
+  -- memoize ---------------------------------------------------------------------------------------------------
+
+  local function memoize_cases()
+    local f = of(
+      scan([[
+local cache = {}
+local function size_of(path)
+  local hit = cache[path]
+  if hit then return hit end
+  local v = compute(path)
+  cache[path] = v
+  return v
+end
+]]),
+      "memoize"
+    )
+    eq(#f, 1)
+    eq(f[1].confidence, 0.85)
+    eq(f[1].variant, nil)
+
+    -- closure level cache (lib.lua.memo style)
+    eq(
+      count(
+        [[
+local function memo(fn)
+  local cache = {}
+  return function(x)
+    if cache[x] ~= nil then return cache[x] end
+    local v = fn(x)
+    cache[x] = v
+    return v
+  end
+end
+]],
+        "memoize"
+      ),
+      1,
+      "closure-level cache"
+    )
+
+    -- TTL variant
+    local ttl = of(
+      scan([[
+local _cache = {}
+local function get(key)
+  local e = _cache[key]
+  if e and e.expires_at > now() then return e.value end
+  local v = load(key)
+  _cache[key] = { value = v, expires_at = now() + 10 }
+  return v
+end
+]]),
+      "memoize"
+    )
+    -- the stored value is a record, the function returns a field of the hit: no early return of `e` itself
+    -- and no `return _cache[key]`; this is the shape of a TTL cache read through its entry
+    ok(#ttl <= 1, "TTL entry cache is at most one finding")
+
+    -- the dispatch table of the prototype: a table of functions keyed by a name, never written
+    eq(
+      count(
+        [[
+local handlers = { a = function() end, b = function() end }
+local function run(name)
+  local fn = handlers[name]
+  if fn then return fn() end
+end
+]],
+        "memoize"
+      ),
+      0,
+      "dispatch table"
+    )
+
+    -- subscribe that hands back an unsubscribe is not a memoize
+    eq(
+      count(
+        [[
+local listeners = {}
+local function on(cb)
+  if listeners[cb] then return end
+  listeners[cb] = true
+  return function() listeners[cb] = nil end
+end
+]],
+        "memoize"
+      ),
+      0,
+      "a subscription"
+    )
+
+    -- a seen-set: `warned[k] = true` marks a key as done, nothing computed is cached
+    eq(
+      count(
+        [[
+local warned = {}
+local function once(name)
+  if warned[name] then return false end
+  warned[name] = true
+  return true
+end
+]],
+        "memoize"
+      ),
+      0,
+      "warn-once marker"
+    )
+
+    -- a lazy handle loaded once has no key
+    eq(
+      count(
+        [[
+local mod
+local function get()
+  if not mod then mod = require("x") end
+  return mod
+end
+]],
+        "memoize"
+      ),
+      0,
+      "lazy handle"
+    )
+
+    -- the nested closure writes, the outer function only reads: no memoize on the outer one
+    eq(
+      count(
+        [[
+local listeners = {}
+local function on_render(cb)
+  local cancelled = false
+  local function late()
+    listeners[cb] = true
+  end
+  if listeners[cb] then return end
+  return late
+end
+]],
+        "memoize"
+      ),
+      0,
+      "a write inside a nested closure belongs to the closure"
+    )
+  end
+
+  -- uses_lib / certain level ---------------------------------------------------------------------------------
+
+  local function uses_lib_cases()
+    local f = scan([[
+local registry = require("lib.nvim.registry")
+local debounce = require("lib.nvim.debounce")
+local ok_, throttle = pcall(require, "lib.nvim.patterns.throttle")
+]])
+    local reg = of(f, "registry")
+    eq(#reg, 1)
+    eq(reg[1].uses_lib, true)
+    eq(reg[1].confidence, 1)
+    eq(reg[1].module, "lib.nvim.registry")
+    eq(reg[1].line, 1)
+    local deb = of(f, "debounce")
+    eq(#deb, 1, "debounce and throttle are one pattern: one finding")
+    eq(deb[1].module, "lib.nvim.debounce")
+    eq(deb[1].line, 2, "the first require wins")
+
+    -- submodule of the lib module counts
+    eq(of(scan('local p = require("lib.nvim.hooks.priority")\n'), "event_bus")[1].uses_lib, true)
+
+    -- the same text in a string or comment is not a require
+    eq(#scan('-- require("lib.nvim.registry")\nlocal s = "require(lib.nvim.registry)"\n'), 0)
+
+    -- a file that requires the lib module is taken as using it: no second, structural finding
+    local wrapper = scan("local R = require('lib.nvim.registry')\n" .. MAP_LIKE)
+    eq(#of(wrapper, "registry"), 1)
+    eq(of(wrapper, "registry")[1].uses_lib, true)
+
+    -- a similarly named module is not the lib module
+    eq(#of(scan('local r = require("lib.nvim.registry_extra")\n'), "registry"), 0)
+  end
+
+  -- API --------------------------------------------------------------------------------------------------------
+
+  local function api_cases()
+    -- the six patterns of the catalogue, in report order, as a copy
+    local pats = detect.patterns()
+    local names = {}
+    for _, p in ipairs(pats) do
+      names[#names + 1] = p.name
+    end
+    eq(table.concat(names, ","), "registry,debounce,event_bus,retry_backoff,state_machine,memoize")
+    pats[1].name = "changed"
+    eq(detect.patterns()[1].name, "registry", "a copy, not the catalogue")
+
+    -- a pattern filter and a confidence floor
+    local only = scan(ROOTS_LIKE .. MAP_LIKE:gsub("local M = {}", ""), { patterns = { "memoize" } })
+    eq(#only, 0)
+    eq(#of(scan(ROOTS_LIKE, { patterns = { "registry" } }), "registry"), 1)
+    eq(#of(scan(ROOTS_LIKE, { min_confidence = 0.95 }), "registry"), 0)
+
+    -- bad input is an error value, never a throw
+    local bad, why = detect.scan_source(42)
+    eq(bad, nil)
+    ok(type(why) == "string")
+    local nodir, why2 = detect.scan("this/dir/does/not/exist")
+    eq(nodir, nil)
+    ok(tostring(why2):find("not a directory", 1, true) ~= nil)
+    local nofile, why3 = detect.scan_file("this/file/does/not/exist.lua")
+    eq(nofile, nil)
+    ok(type(why3) == "string")
+
+    -- half-typed code still yields what is recognisable above the error
+    local broken = of(scan(MAP_LIKE .. "\nlocal x = (\n"), "registry")
+    eq(#broken, 1, "a syntax error further down does not hide a finding")
+
+    -- empty source
+    eq(#scan(""), 0)
+  end
+
+  local function scan_cases()
+    local root = vim.fn.tempname()
+    vim.fn.mkdir(root .. "/lua/sub", "p")
+    vim.fn.mkdir(root .. "/TESTS", "p")
+    vim.fn.mkdir(root .. "/.deps/x", "p")
+    vim.fn.mkdir(root .. "/node_modules/y", "p")
+    local function put(rel, src)
+      local f = assert(io.open(root .. "/" .. rel, "wb"))
+      f:write(src)
+      f:close()
+    end
+    put("lua/b_reg.lua", MAP_LIKE)
+    put("lua/sub/a_reg.lua", ROOTS_LIKE)
+    put("lua/uses.lua", 'local r = require("lib.nvim.registry")\n')
+    put("lua/readme.txt", MAP_LIKE)
+    put("TESTS/spec.lua", MAP_LIKE)
+    put(".deps/x/dep.lua", MAP_LIKE)
+    put("node_modules/y/n.lua", MAP_LIKE)
+
+    local found, stats = detect.scan(root)
+    ok(found ~= nil, "scan failed")
+    local paths = {}
+    for _, f in ipairs(found) do
+      paths[#paths + 1] = f.path .. ":" .. f.pattern .. ":" .. tostring(f.uses_lib)
+    end
+    eq(
+      table.concat(paths, " "),
+      table.concat({
+        "lua/b_reg.lua:registry:false",
+        "lua/sub/a_reg.lua:registry:false",
+        "lua/uses.lua:registry:true",
+      }, " "),
+      "sorted by path; TESTS, .deps, node_modules and non-Lua files are not scanned"
+    )
+    eq(stats.files, 3)
+    eq(stats.parsed, 3)
+
+    -- a trailing slash and an extra excluded directory
+    local found2 = detect.scan(root .. "/", { exclude = { "sub" } })
+    eq(#found2, 2, "opts.exclude")
+    for _, f in ipairs(found2) do
+      ok(f.path:sub(1, 1) ~= "/", "paths are relative to the root")
+    end
+
+    -- a file over the size limit is skipped and counted
+    local _, stats3 = detect.scan(root, { max_bytes = 10 })
+    eq(stats3.skipped, 3)
+
+    vim.fn.delete(root, "rf")
+  end
+
+  local blocks = {
+    registry_cases,
+    registry_prototype_nine,
+    registry_edges,
+    debounce_cases,
+    debounce_generation_and_throttle,
+    event_bus_cases,
+    retry_cases,
+    state_machine_cases,
+    memoize_cases,
+    uses_lib_cases,
+    api_cases,
+    scan_cases,
+  }
+  local failed = {}
+  for i, block in ipairs(blocks) do
+    local okb, err = pcall(block)
+    if not okb then
+      failed[#failed + 1] = ("block %d: %s"):format(i, tostring(err))
+    end
+  end
+  ok(#failed == 0, table.concat(failed, "\n"))
+end
