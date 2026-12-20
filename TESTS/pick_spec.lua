@@ -458,8 +458,8 @@ return function(H)
           end,
           close = function()
             closed = closed + 1
-            -- an engine tells on_cancel when its window goes
-            opts.on_cancel()
+            -- an engine tells on_cancel when its window goes, a turn later
+            vim.schedule(opts.on_cancel)
           end,
           is_closed = function()
             return false
@@ -480,6 +480,7 @@ return function(H)
     h.set_items({ { id = 1 }, { id = 2 }, { id = 3 } })
     eq(#opened, 2, "set_items reopens when the engine cannot refresh")
     eq(closed, 1, "the old one is closed")
+    vim.wait(60)
     eq(opened[2].opts.cursor_key, 2, "at the same cursor item")
     eq(opened[2].opts.marked_keys[1], 1, "with the same marks")
     eq(#opened[2].opts.items, 3)

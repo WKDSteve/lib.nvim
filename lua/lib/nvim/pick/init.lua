@@ -152,17 +152,19 @@ end
 ---@param opts Lib.Pick.ListOpts
 ---@return Lib.Pick.Handle|nil
 local function provider_list(provider_list_fn, opts)
-  local reopening = false
+  local generation = 0 -- a list that was replaced must not end the one that replaced it, however late it tells
   local ended = false
   local on_select, on_cancel = opts.on_select, opts.on_cancel
   local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
   local title = opts.title
 
   local function build(open_opts)
+    generation = generation + 1
+    local mine = generation
     local o = vim.tbl_extend("force", opts, open_opts or {})
     o.items = open_opts and open_opts.items or opts.items
     o.on_select = function(...)
-      if ended or reopening then
+      if ended or mine ~= generation then
         return
       end
       ended = true
@@ -171,7 +173,7 @@ local function provider_list(provider_list_fn, opts)
       end
     end
     o.on_cancel = function()
-      if ended or reopening then
+      if ended or mine ~= generation then
         return
       end
       ended = true
@@ -214,9 +216,7 @@ local function provider_list(provider_list_fn, opts)
         marked_keys[#marked_keys + 1] = key_of(item)
       end
     end
-    reopening = true
     pcall(inner.close)
-    reopening = false
     inner = build({
       items = items,
       title = title,
