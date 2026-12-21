@@ -23,6 +23,10 @@ local str, err2 = json.encode({ a = 1 })
 -- str = '{"a":1}'
 ```
 
+An empty object survives a round trip: `decode` keeps the mark
+`vim.json.decode` puts on `{}`, and `encode` writes it back as `{}` (a plain
+empty table is still `[]`). Use `vim.empty_dict()` to write `{}` yourself.
+
 ## Returns
 
 | Function             | Returns              | Meaning                                                        |

@@ -1,7 +1,7 @@
 ---@module 'lib.lua.json.encode'
 --- Pure-Lua JSON encoder — the counterpart to `lib.lua.json.decode`.
 ---
---- Editor-independent by design (no `vim` API), so it works in plain Lua,
+--- Editor-independent by design (no `vim` API call), so it works in plain Lua,
 --- LuaJIT and Neovim alike. Where `vim.json.encode` is available it is NOT
 --- used on purpose: this module guarantees identical behavior on every
 --- platform and runtime.
@@ -22,7 +22,9 @@
 ---                       (string/number keys only) and sorted by default for
 ---                       deterministic output. Empty tables encode as "[]"
 ---                       (mirrors decode.is_array_like, which treats {} as
----                       array-like).
+---                       array-like), except one the host marks as an object
+---                       (Neovim: `vim.empty_dict()`, which is what
+---                       `vim.json.decode` returns for `{}`), which is "{}".
 ---   * cycles, functions, userdata, threads -> nil + error message
 ---
 --- Errors are reported as `nil, err` — the encoder never throws.
@@ -104,6 +106,21 @@ local function is_array_like(t)
   return true
 end
 
+--- Whether the host marked `t` as an object: the metatable of Neovim's
+--- `vim.empty_dict()`. Reads the global through `rawget`, so outside Neovim
+--- there is no marker and nothing changes. Only asked for an empty table.
+---@internal
+---@param t table
+---@return boolean
+local function is_empty_dict(t)
+  local mt = getmetatable(t)
+  if mt == nil then
+    return false
+  end
+  local host = rawget(_G, "vim")
+  return type(host) == "table" and mt == rawget(host, "_empty_dict_mt")
+end
+
 -- =========================================================
 -- Core encoder
 -- =========================================================
@@ -161,7 +178,7 @@ local function encode_value(value, opts, indent, level, seen)
       parts[i] = enc
     end
     if #parts == 0 then
-      out = "[]"
+      out = is_empty_dict(value) and "{}" or "[]"
     else
       out = "[" .. open_pad .. table.concat(parts, "," .. item_pad) .. close_pad .. "]"
     end

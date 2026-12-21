@@ -1,8 +1,9 @@
 # `lib.lua.json.encode`
 
 Pure-Lua JSON encoder — the actual counterpart to `lib.lua.json.decode`.
-Editor-independent by design (no `vim` API), so it behaves identically in
-plain Lua, LuaJIT and Neovim. `vim.json.encode` is deliberately **not** used
+Editor-independent by design (no `vim` API call), so it works in plain Lua,
+LuaJIT and Neovim; the one thing it takes from a host is its empty-object
+marker (see *tables* below). `vim.json.encode` is deliberately **not** used
 internally, even when available — this module guarantees the same output on
 every platform/runtime rather than inheriting whatever `vim.json.encode`
 happens to do.
@@ -33,7 +34,11 @@ Both `encode` and `pretty` return `encoded_string, nil` on success, or
   to `"null"`.
 * **tables** — contiguous `1..n` integer keys encode as a JSON array
   (empty table `{}` also encodes as `"[]"`, mirroring
-  `decode.is_array_like`'s treatment of `{}` as array-like); anything else
+  `decode.is_array_like`'s treatment of `{}` as array-like), except an empty
+  table carrying Neovim's `vim.empty_dict()` metatable, which encodes as
+  `"{}"` (`vim.json.decode` returns that for `{}`, so decode followed by
+  encode keeps `{}` and `[]` apart; a marked table that has been filled is
+  encoded by its keys as usual); anything else
   encodes as a JSON object. Object keys must be strings or numbers (any other
   key type is an error) and are stringified; by default they are **sorted**
   for deterministic output (`opts.sort_keys = false` to skip sorting).

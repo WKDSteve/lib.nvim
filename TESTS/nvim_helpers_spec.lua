@@ -479,6 +479,24 @@ return function(H)
     "nvim.json.encode: a decoded null round-trips back to the JSON literal null"
   )
 
+  -- An empty object stays an object: `vim.json.decode` marks `{}` with the
+  -- metatable of `vim.empty_dict()`, and the encoder used to write it as `[]`.
+  local shapes = nvim_json.decode('{"o":{},"a":[],"deep":[{"o":{}}]}')
+  eq(
+    nvim_json.encode(shapes),
+    '{"a":[],"deep":[{"o":{}}],"o":{}}',
+    "nvim.json: decode then encode keeps {} and [] apart"
+  )
+  eq(
+    nvim_json.encode(vim.deepcopy(shapes), { indent = 2 }):find('"o": {}', 1, true) ~= nil,
+    true,
+    "nvim.json.encode: a deep copy and pretty output keep {} too"
+  )
+  eq(nvim_json.encode(vim.empty_dict()), "{}", "nvim.json.encode: vim.empty_dict() is an object")
+  eq(nvim_json.encode({}), "[]", "nvim.json.encode: a plain empty table is still an array")
+  shapes.o[1] = "x"
+  eq(nvim_json.encode(shapes.o), '["x"]', "nvim.json.encode: a filled {} is written by its keys")
+
   -- Regression: normalize_null had no recursion-depth guard, so a
   -- pathologically deep (but acyclic) decoded value would overflow the Lua
   -- call stack as a raw error instead of nvim_json.decode's usual clean
