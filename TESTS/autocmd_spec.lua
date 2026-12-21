@@ -373,4 +373,36 @@ return function(H)
     end
     ok(probes < 3000, ("300 live groups cost %d prune probes"):format(probes))
   end
+
+  -- on_modified: BufModifiedSet, or OptionSet "modified" on Neovim 0.13+, which removed it.
+  do
+    local grp = vim.api.nvim_create_augroup("spec.autocmd.modified", { clear = true })
+    local seen = {}
+    local id = autocmd.on_modified(function(args)
+      seen[#seen + 1] = args.buf
+    end, { group = grp, desc = "spec: on_modified" })
+    eq(type(id), "number", "on_modified() registers on this Neovim")
+    local event = vim.api.nvim_get_autocmds({ group = grp })[1].event
+    local known = vim.fn.exists("##BufModifiedSet") == 1
+    eq(event, known and "BufModifiedSet" or "OptionSet", "the event this Neovim knows")
+
+    local listed = vim.api.nvim_create_buf(true, false)
+    if known then
+      -- BufModifiedSet is raised by the main loop, which a headless spec does not run
+      vim.api.nvim_exec_autocmds("BufModifiedSet", { buffer = listed })
+    else
+      vim.api.nvim_buf_set_lines(listed, 0, -1, false, { "x" })
+      vim.wait(1000, function()
+        return #seen > 0
+      end)
+    end
+    eq(seen[#seen], listed, "args.buf is the changed buffer, also when it is not current")
+
+    local refused = pcall(autocmd.on_modified, function() end, { buffer = listed })
+    ok(not refused, "a buffer option is refused, not silently ignored")
+
+    vim.api.nvim_del_augroup_by_id(grp)
+    autocmd.delete(id)
+    vim.api.nvim_buf_delete(listed, { force = true })
+  end
 end

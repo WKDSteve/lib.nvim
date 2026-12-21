@@ -90,6 +90,20 @@ caller is found on its own.)
 ignored, rather than both being merged (which would silently downgrade a
 buffer-local request to a global `pattern = "*"`).
 
+## `'modified'` changes
+
+```lua
+autocmd.on_modified(function(args)
+  vim.schedule(redraw)  -- args.buf is the buffer whose flag changed
+end, { group = "my-plugin" })
+```
+
+Neovim 0.13 removed `BufModifiedSet`. `on_modified` registers it where it still
+exists and `OptionSet modified` where it does not, and fills `args.buf` in both
+cases. Neither event fires at the moment of the change, only when Neovim next gets
+to it, so a test has to wait for it. `opts.buffer` and `opts.pattern` are not
+supported.
+
 ## Augroup management
 
 ```lua

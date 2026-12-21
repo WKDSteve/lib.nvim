@@ -142,7 +142,7 @@ augroup lookup/caching, a `pcall`-wrapped callback, and event/pattern
 normalization so a plugin's own config can safely pass through user overrides.
 
 - **Module:** `lib.nvim.bindings.autocmd` (`create`, `group`, `get_augroup`,
-  `norm_events`, `norm_pattern`)
+  `norm_events`, `norm_pattern`, `on_modified`)
 
 ```lua
 local autocmd = require("lib.nvim.bindings.autocmd")

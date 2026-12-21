@@ -32,6 +32,7 @@
 ---@field norm_pattern fun(pat: any): string|string[] # Normalize an autocmd pattern field.
 ---@field group fun(name: string, clear: boolean|nil): integer # Create autocommand group
 ---@field create fun(event: string|string[], callback: (fun(args:Lib.Autocmd.Args): boolean|nil), opts: LibAutocmdOpts|nil): integer # Create autocommand, returns its id. A `true` return from the callback deletes the autocmd (native behaviour; needs `opts.raw`).
+---@field on_modified fun(callback: (fun(args:Lib.Autocmd.Args): boolean|nil), opts: LibAutocmdOpts|nil): integer # `BufModifiedSet`, or `OptionSet modified` where that event is gone (Neovim 0.13+).
 ---@field delete fun(id: integer): boolean # Delete an autocommand AND forget its record
 ---@field registered fun(filter: { event?: string, group?: string }|nil): Lib.Autocmd.Record[] # Every autocmd created through this module, newest last.
 ---@field by_event fun(): table<string, Lib.Autocmd.Record[]> # The same records grouped by event.

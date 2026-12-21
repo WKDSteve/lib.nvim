@@ -398,6 +398,37 @@ function M.create(event, callback, opts)
   return id
 end
 
+--- Call `callback` whenever a buffer's `'modified'` flag may have changed.
+---
+--- Neovim 0.13 removed `BufModifiedSet` (creating it raises "Invalid 'event'"); its
+--- replacement is `OptionSet` with the pattern `modified`, where `args.buf` is 0 and
+--- the buffer in question is the current one. This picks whichever the running Neovim
+--- knows and hands the callback the buffer in `args.buf` either way.
+---
+--- Like `BufModifiedSet`, the replacement does not fire at the moment of the change
+--- but when Neovim next gets to it (the main loop), so a test has to wait for it.
+---
+--- `opts.pattern` and `opts.buffer` are not supported: the replacement event takes the
+--- option name as its pattern.
+---@param callback fun(args:Lib.Autocmd.Args): boolean|nil
+---@param opts LibAutocmdOpts|nil
+---@return integer autocmd_id
+function M.on_modified(callback, opts)
+  opts = vim.tbl_extend("force", {}, opts or {})
+  if opts.buffer ~= nil or opts.pattern ~= nil then
+    error("on_modified: opts.buffer and opts.pattern are not supported", 2)
+  end
+  opts.src = opts.src or caller_site()
+  if vim.fn.exists("##BufModifiedSet") == 1 then
+    return M.create("BufModifiedSet", callback, opts)
+  end
+  opts.pattern = "modified"
+  return M.create("OptionSet", function(args)
+    args.buf = vim.api.nvim_get_current_buf()
+    return callback(args)
+  end, opts)
+end
+
 -- Normalize event configuration to a non-empty list.
 -- - Always guarantees a non-empty string[] for Autocmd events
 -- - Decoups feature configuration from internal defaults
