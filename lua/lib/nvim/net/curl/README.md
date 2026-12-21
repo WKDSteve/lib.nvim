@@ -106,6 +106,20 @@ and a default would cut off a legitimately long streaming response.
 Each pair delivers these values to `cb` for the async form, or returns them
 directly for the blocking form.
 
+### Cancelling a request
+
+The async `fetch_json`, `fetch_raw` and `download` (like `fetch_stream`) return the `vim.SystemObj` of the
+running curl. `process:kill(15)` ends it: `cb` is still called, with `ok = false`, and a `download` removes its
+partial file.
+
+```lua
+local process = curl.download(url, dest, nil, function(ok, resp_or_err) end)
+process:kill(15)
+```
+
+Redirects are not followed and an HTTP error status is not a failure (see above). A download that needs both
+passes `raw_args = { "--location", "--fail" }`: a 404 then ends with `ok = false` and leaves no file.
+
 ### `download_cached` / `download_cached_blocking`
 
 Downloads into `stdpath("cache")/lib.nvim/net/download` (or `opts.cache_dir`) under the hash of the URL and

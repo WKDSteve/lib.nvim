@@ -21,6 +21,8 @@
 --- `download`/`download_blocking` are a third tier: the body is written
 --- straight to a file (`-o`) instead of buffered in memory, for responses
 --- too large — or simply not needed — to hold as a Lua string.
+--- The async forms of the first three tiers return the `vim.SystemObj` of the
+--- running curl, so a caller can cancel a request with `:kill()`.
 --- `fetch_stream` is a fourth: no `_blocking` counterpart (streaming and
 --- blocking are contradictory), it calls `on_chunk` once per line of raw
 --- response body as it arrives instead of buffering the whole thing — for a
@@ -304,14 +306,35 @@ local function build_argv(url, opts, include_headers, download_dest)
 end
 
 ---@internal
+--- Whether curl itself failed. A process the caller (or the size watcher) killed can end with exit code 0
+--- and only `signal` set (POSIX), so the code alone would report a cut-off transfer as a success.
+---@param obj vim.SystemCompleted
+---@return boolean
+local function failed(obj)
+  return obj.code ~= 0 or (obj.signal or 0) ~= 0
+end
+
+---@internal
+---@param obj vim.SystemCompleted
+---@return string
+local function failure_message(obj)
+  if obj.stderr and obj.stderr ~= "" then
+    return obj.stderr
+  end
+  if obj.code == 0 then
+    return "curl was killed (signal " .. tostring(obj.signal) .. ")"
+  end
+  return "curl exited " .. obj.code
+end
+
+---@internal
 ---Decode a completed curl `obj` into the `(ok, data_or_err, raw_obj)` contract.
 ---@param obj vim.SystemCompleted
 ---@return boolean ok
 ---@return any data_or_err
 local function decode_result(obj)
-  if obj.code ~= 0 then
-    local err = (obj.stderr and obj.stderr ~= "") and obj.stderr or ("curl exited " .. obj.code)
-    return false, err
+  if failed(obj) then
+    return false, failure_message(obj)
   end
 
   local decoded, err = nvim_json.decode(obj.stdout)
@@ -406,6 +429,7 @@ end
 ---@param url string
 ---@param opts Lib.Net.Curl.FetchOpts|nil
 ---@param cb fun(ok:boolean, response_or_err:Lib.Net.Curl.RawResponse|string, raw_obj:vim.SystemCompleted)
+---@return vim.SystemObj process Call `process:kill(15)` to cancel the request; `cb` then gets `ok = false`.
 function M.fetch_raw(url, opts, cb)
   if not vim.system then
     error("lib.nvim.net.curl requires Neovim 0.10+ (vim.system)")
@@ -414,16 +438,15 @@ function M.fetch_raw(url, opts, cb)
 
   local argv, stdin = build_argv(url, opts, true)
 
-  vim.system(argv, { text = true, stdin = stdin, timeout = opts.timeout_ms }, function(obj)
+  return vim.system(argv, { text = true, stdin = stdin, timeout = opts.timeout_ms }, function(obj)
     -- vim.system's completion callback runs in a fast event context; a
     -- caller's `cb` routinely touches the UI (vim.notify, a popup, ...),
     -- which Neovim's API rejects from there (E5560). fetch_stream already
     -- schedules its handlers for the same reason -- this tier just hadn't
     -- caught up.
     vim.schedule(function()
-      if obj.code ~= 0 then
-        local err = (obj.stderr and obj.stderr ~= "") and obj.stderr or ("curl exited " .. obj.code)
-        cb(false, err, obj)
+      if failed(obj) then
+        cb(false, failure_message(obj), obj)
         return
       end
       local response, err = parse_raw_response(obj.stdout)
@@ -453,9 +476,8 @@ function M.fetch_raw_blocking(url, opts)
   local argv, stdin = build_argv(url, opts, true)
 
   local obj = vim.system(argv, { text = true, stdin = stdin }):wait(opts.timeout_ms)
-  if obj.code ~= 0 then
-    local err = (obj.stderr and obj.stderr ~= "") and obj.stderr or ("curl exited " .. obj.code)
-    return false, err, obj
+  if failed(obj) then
+    return false, failure_message(obj), obj
   end
   local response, err = parse_raw_response(obj.stdout)
   if not response then
@@ -468,6 +490,7 @@ end
 ---@param url string
 ---@param opts Lib.Net.Curl.FetchOpts|nil
 ---@param cb fun(ok:boolean, data_or_err:any, raw_obj:vim.SystemCompleted)
+---@return vim.SystemObj process Call `process:kill(15)` to cancel the request; `cb` then gets `ok = false`.
 function M.fetch_json(url, opts, cb)
   if not vim.system then
     error("lib.nvim.net.curl requires Neovim 0.10+ (vim.system)")
@@ -476,7 +499,7 @@ function M.fetch_json(url, opts, cb)
 
   local argv, stdin = build_argv(url, opts)
 
-  vim.system(argv, { text = true, stdin = stdin, timeout = opts.timeout_ms }, function(obj)
+  return vim.system(argv, { text = true, stdin = stdin, timeout = opts.timeout_ms }, function(obj)
     -- See fetch_raw's identical comment: this callback runs in a fast
     -- event context, and a caller's `cb` routinely touches the UI.
     local ok, data_or_err = decode_result(obj)
@@ -585,6 +608,8 @@ local EXCEEDED = "download exceeded max_bytes"
 ---@param dest_path string
 ---@param opts Lib.Net.Curl.FetchOpts|nil
 ---@param cb fun(ok:boolean, response_or_err:Lib.Net.Curl.RawResponse|string, raw_obj:vim.SystemCompleted)
+---@return vim.SystemObj process Call `process:kill(15)` to cancel the download; `cb` then gets `ok = false`
+---and the partial file is removed.
 function M.download(url, dest_path, opts, cb)
   if not vim.system then
     error("lib.nvim.net.curl requires Neovim 0.10+ (vim.system)")
@@ -607,11 +632,9 @@ function M.download(url, dest_path, opts, cb)
           cb(false, EXCEEDED, obj)
           return
         end
-        if obj.code ~= 0 then
+        if failed(obj) then
           remove_partial(dest_path)
-          local err = (obj.stderr and obj.stderr ~= "") and obj.stderr
-            or ("curl exited " .. obj.code)
-          cb(false, err, obj)
+          cb(false, failure_message(obj), obj)
           return
         end
         local response, err = parse_raw_response(obj.stdout)
@@ -624,6 +647,7 @@ function M.download(url, dest_path, opts, cb)
     end
   )
   stop_watch, exceeded = watch_size(dest_path, opts.max_bytes, proc)
+  return proc
 end
 
 ---Blocking counterpart to `M.download`.
@@ -648,10 +672,9 @@ function M.download_blocking(url, dest_path, opts)
     remove_partial(dest_path)
     return false, EXCEEDED, obj
   end
-  if obj.code ~= 0 then
+  if failed(obj) then
     remove_partial(dest_path)
-    local err = (obj.stderr and obj.stderr ~= "") and obj.stderr or ("curl exited " .. obj.code)
-    return false, err, obj
+    return false, failure_message(obj), obj
   end
   local response, err = parse_raw_response(obj.stdout)
   if not response then

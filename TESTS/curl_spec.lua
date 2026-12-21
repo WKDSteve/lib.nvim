@@ -826,4 +826,104 @@ return function(H)
         .. vim.inspect(seen)
     )
   end
+
+  -- The async tiers hand back the process, so a caller can cancel a request in flight.
+  do
+    ---A server that reads the request, sends `head` (may be empty) and then never finishes.
+    ---@param head string
+    local function start_stalling_server(head)
+      local server = assert(uv.new_tcp())
+      assert(server:bind("127.0.0.1", 0))
+      local port = server:getsockname().port
+      local clients = {}
+      server:listen(128, function(listen_err)
+        assert(not listen_err, listen_err)
+        local client = assert(uv.new_tcp())
+        server:accept(client)
+        clients[#clients + 1] = client
+        client:read_start(function(_, chunk)
+          if chunk and head ~= "" then
+            client:write(head)
+          end
+        end)
+      end)
+      return port,
+        function()
+          for _, client in ipairs(clients) do
+            if not client:is_closing() then
+              client:close()
+            end
+          end
+          stop_server(server)
+        end
+    end
+
+    for _, name in ipairs({ "fetch_raw", "fetch_json" }) do
+      local port, stop = start_stalling_server("")
+      local done, success
+      local process = curl[name](("http://127.0.0.1:%d/"):format(port), nil, function(cb_ok)
+        success, done = cb_ok, true
+      end)
+      ok(process ~= nil, name .. ": returns the process")
+      process:kill()
+      vim.wait(30000, function()
+        return done == true
+      end, 20)
+      ok(done, name .. ": the callback still fires after kill")
+      ok(success == false, name .. ": a killed request is not ok")
+      stop()
+    end
+
+    local port, stop =
+      start_stalling_server("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npartial")
+    local dest = vim.fn.tempname()
+    local done, success
+    local process = curl.download(("http://127.0.0.1:%d/"):format(port), dest, nil, function(cb_ok)
+      success, done = cb_ok, true
+    end)
+    ok(process ~= nil, "download: returns the process")
+    vim.wait(30000, function()
+      local st = uv.fs_stat(dest)
+      return st ~= nil and st.size > 0
+    end, 20)
+    ok(uv.fs_stat(dest) ~= nil, "download kill: the partial file exists before the kill")
+    process:kill()
+    vim.wait(30000, function()
+      return done == true
+    end, 20)
+    ok(done, "download: the callback still fires after kill")
+    ok(success == false, "download: a killed download is not ok")
+    ok(uv.fs_stat(dest) == nil, "download kill: no partial file is left behind")
+    stop()
+  end
+
+  -- POSIX reports a killed curl as exit code 0 with `signal` set; that is a failure too.
+  do
+    local real_system = vim.system
+    local killed = { code = 0, signal = 15, stdout = "HTTP/1.1 200 OK\r\n\r\n{}", stderr = "" }
+    H.with_patched(vim, "system", function(_, _, on_exit)
+      if on_exit then
+        on_exit(killed)
+      end
+      return {
+        wait = function()
+          return killed
+        end,
+        kill = function() end,
+      }
+    end, function()
+      local raw_ok, err = curl.fetch_raw_blocking("http://127.0.0.1:1/")
+      ok(raw_ok == false, "signal: fetch_raw_blocking reports a killed curl as failed")
+      ok(tostring(err):find("signal 15", 1, true) ~= nil, "signal: the message names the signal")
+      ok(
+        curl.fetch_json_blocking("http://127.0.0.1:1/") == false,
+        "signal: fetch_json_blocking reports a killed curl as failed"
+      )
+      ok(
+        curl.download_blocking("http://127.0.0.1:1/", vim.fn.tempname()) == false,
+        "signal: download_blocking reports a killed curl as failed"
+      )
+    end)
+    eq(vim.system, real_system, "signal: vim.system restored")
+  end
 end
