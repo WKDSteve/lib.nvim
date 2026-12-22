@@ -8,6 +8,11 @@
 --- as soon as its condition holds: an unloaded run takes no longer.
 local SETTLE_MS = 60000
 
+--- How long a killed process may take to be gone. The signal is out by then, so this is far
+--- shorter than SETTLE_MS -- and than the 60 s file limit of the suite, which would otherwise
+--- cut the spec off before it could name the process that survived.
+local DEAD_MS = 15000
+
 return function(H)
   local eq, ok = H.eq, H.ok
 
@@ -572,7 +577,7 @@ return function(H)
     ---@param pid integer
     ---@param msg string
     local function expect_dead(pid, msg)
-      local dead = vim.wait(SETTLE_MS, function()
+      local dead = vim.wait(DEAD_MS, function()
         return not is_alive(pid)
       end, 20)
       if not dead then
@@ -727,16 +732,45 @@ return function(H)
       vim.fn.delete(file)
       vim.fn.delete(marker)
 
+      -- The blocking runners: `wait()` gives up when the grace timer is due, and whichever
+      -- comes first ends the run. A loop that is busy across the deadline makes the timer
+      -- lose every time: the SIGTERM goes out late, and the SIGKILL would follow 1500 ms
+      -- after that, when `wait()` has given up already. (Neovim 0.13 then returns the exit
+      -- status of the leader instead of nil, and the grandchild was left running.)
+      local function with_late_deadline(fn)
+        local t = assert(vim.uv.new_timer())
+        t:start(TIMEOUT - 100, 0, function()
+          t:close()
+          local t0 = vim.uv.hrtime()
+          while (vim.uv.hrtime() - t0) / 1e6 < 400 do
+          end
+        end)
+        return fn()
+      end
+
       file, marker = tmp_pidfile(), tmp_pidfile()
-      local result = run_argv.run_blocking_result(stubborn_grandchild(file, marker), nil, {
-        timeout_ms = TIMEOUT,
-      })
+      local result = with_late_deadline(function()
+        return run_argv.run_blocking_result(stubborn_grandchild(file, marker), nil, {
+          timeout_ms = TIMEOUT,
+        })
+      end)
       eq(result.code, 124, "blocking_result, leader gone: code 124")
       ok(
         vim.fn.filereadable(marker) == 1,
         "blocking_result, leader gone: the deadline sent SIGTERM first"
       )
       expect_dead(grandchild_pid(file), "blocking_result, leader gone: the grandchild is killed")
+      vim.fn.delete(file)
+      vim.fn.delete(marker)
+
+      file, marker = tmp_pidfile(), tmp_pidfile()
+      local c_ok = with_late_deadline(function()
+        return run_argv.run_blocking_captured(stubborn_grandchild(file, marker), nil, {
+          timeout_ms = TIMEOUT,
+        })
+      end)
+      eq(c_ok, false, "blocking_captured, leader gone: a failure")
+      expect_dead(grandchild_pid(file), "blocking_captured, leader gone: the grandchild is killed")
       vim.fn.delete(file)
       vim.fn.delete(marker)
     end

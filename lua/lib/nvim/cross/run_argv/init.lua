@@ -228,10 +228,10 @@ end
 ---@internal
 --- Best effort, no signal to the direct child afterwards: for a run that already
 --- gave up waiting. Windows: `taskkill /T`; POSIX: SIGKILL to the process group
---- (under the rules of `signal_group`). On POSIX this is normally redundant -- the
---- grace timer of the deadline has sent that SIGKILL long before `wait()` gives up
---- (it does so after `timeout_ms + GRACE_MS`, then waits as long again) -- and is
---- a safety net for a timer that did not run.
+--- (under the rules of `signal_group`). On POSIX the grace timer of the deadline sends
+--- the same SIGKILL, but `wait()` gives up at that very moment: whichever comes first
+--- ends the run, and `stop_deadline` cancels a timer that lost. A descendant that
+--- ignored the SIGTERM of an already exited leader would then live on.
 ---@param job table|nil  The `vim.system` object.
 local function kill_tree(job)
   if not job or not job.pid then
@@ -480,6 +480,21 @@ local function stop_deadline(d)
 end
 
 ---@internal
+--- After a blocking `wait()`: when it gave up at the deadline while something still
+--- holds the pipes, send the SIGKILL the stopped grace timer can no longer send. The
+--- result of `wait()` does not tell: Neovim < 0.13 returns nil then, 0.13 returns the
+--- exit status of the leader as if the run had ended. `on_exit` does tell, it runs only
+--- once the process has exited AND its pipes have closed.
+---@param job table|nil  The `vim.system` object.
+---@param deadline Lib.RunArgv.Deadline|nil
+---@param settled boolean  `on_exit` ran.
+local function kill_abandoned(job, deadline, settled)
+  if deadline and not settled then
+    kill_tree(job)
+  end
+end
+
+---@internal
 --- Specs: compare names as on Windows (`true`) or POSIX (`false`); nil = this system.
 ---@type boolean|nil
 M._windows_names = nil
@@ -650,6 +665,7 @@ end
 function M.run_blocking_captured(cmd, input, opts)
   if vim.system then
     local job, deadline
+    local settled = false -- the process exited and its pipes closed (see `kill_abandoned`)
     local sink = new_sink(opts, function()
       if job then
         kill_job(job, "sigkill")
@@ -657,7 +673,9 @@ function M.run_blocking_captured(cmd, input, opts)
     end)
     local errs = new_errsink(opts) -- stderr is not returned here, only kept out of memory
     local ok, res = pcall(function()
-      job = spawn(cmd, system_opts(input, opts, sink, errs, has_kill_path(opts)))
+      job = spawn(cmd, system_opts(input, opts, sink, errs, has_kill_path(opts)), function()
+        settled = true
+      end)
       deadline = start_deadline(function()
         return job
       end, opts)
@@ -668,10 +686,10 @@ function M.run_blocking_captured(cmd, input, opts)
     if not ok then
       return false, tostring(res)
     end
+    kill_abandoned(job, deadline, settled)
     if res == nil then
-      -- `wait()` gives up with nil when the process (or a descendant) still
-      -- holds the pipes after the kill: report a failure, do not index it.
-      kill_tree(job)
+      -- `wait()` gives up with nil (Neovim < 0.13) when the process (or a descendant)
+      -- still holds the pipes after the kill: report a failure, do not index it.
       return false, sink and sink_stdout(sink, opts) or ""
     end
     if sink then
@@ -710,6 +728,7 @@ function M.run_blocking_result(cmd, input, opts)
   end
 
   local job, deadline
+  local settled = false -- the process exited and its pipes closed (see `kill_abandoned`)
   local sink = new_sink(opts, function()
     if job then
       kill_job(job, "sigkill")
@@ -720,7 +739,9 @@ function M.run_blocking_result(cmd, input, opts)
   -- failed result instead of an error escaping to the caller.
   local errs = new_errsink(opts)
   local ok, res = pcall(function()
-    job = spawn(cmd, system_opts(input, opts, sink, errs, has_kill_path(opts)))
+    job = spawn(cmd, system_opts(input, opts, sink, errs, has_kill_path(opts)), function()
+      settled = true
+    end)
     deadline = start_deadline(function()
       return job
     end, opts)
@@ -740,12 +761,12 @@ function M.run_blocking_result(cmd, input, opts)
     }
   end
 
+  kill_abandoned(job, deadline, settled)
   local has_timeout = opts ~= nil and opts.timeout_ms ~= nil
   if res == nil then
-    -- `wait()` returns nil when the process (or a descendant: the real git
-    -- behind the Windows `cmd\git.exe` wrapper) still holds the pipes after the
-    -- kill. There is no result to index; say what happened.
-    kill_tree(job)
+    -- `wait()` returns nil (Neovim < 0.13) when the process (or a descendant: the
+    -- real git behind the Windows `cmd\git.exe` wrapper) still holds the pipes after
+    -- the kill. There is no result to index; say what happened.
     return {
       ok = false,
       code = 124,
