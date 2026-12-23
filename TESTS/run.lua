@@ -178,6 +178,7 @@ local specs = {
   "ui_kit_lazy_spec.lua",
   "window_close_on_focus_lost_spec.lua",
   "ui_dialog_spec.lua",
+  "health_optional_spec.lua",
   "ui_kit_async_spec.lua",
   "ui_kit_viewer_keys_spec.lua",
   "ui_kit_status_tokens_spec.lua",

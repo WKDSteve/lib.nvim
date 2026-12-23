@@ -33,6 +33,54 @@ local PROBE = {
   "lib.nvim.bindings.autocmd.dispatcher",
 }
 
+---The plugins a lib.nvim module uses when they are there: main module, the name its plugin manager
+---lists it under, and what it is for. None is required.
+---@type { [1]: string, [2]: string, [3]: string }[]
+local OPTIONAL = {
+  {
+    "fidget",
+    "fidget.nvim",
+    'progress style "fidget" (lib.nvim.progress); vim.notify without it',
+  },
+  { "images", "images.nvim", "image preview (lib.nvim.image_preview), first choice" },
+  { "snacks", "snacks.nvim", "image preview (lib.nvim.image_preview), second choice" },
+  { "image", "image.nvim", "image preview (lib.nvim.image_preview), third choice" },
+  { "mason-registry", "mason.nvim", "installing project tools (lib.nvim.deps.project)" },
+  { "neo-tree", "neo-tree.nvim", "path under the cursor and reload (lib.nvim.explorer)" },
+  { "nvim-tree", "nvim-tree.lua", "path under the cursor and reload (lib.nvim.explorer)" },
+  { "oil", "oil.nvim", "path under the cursor and reload (lib.nvim.explorer)" },
+  { "noice", "noice.nvim", "message log while noice runs (lib.nvim.messages)" },
+  {
+    "nvim-treesitter",
+    "nvim-treesitter",
+    "installing a missing parser (lib.nvim.treesitter.parser_policy)",
+  },
+  {
+    "nvim-web-devicons",
+    "nvim-web-devicons",
+    "file icons (lib.nvim.ui.icons); the built-in table without it",
+  },
+}
+
+---Optional plugins: one line each. A missing one is information, never a warning, and none is
+---loaded for the question (`lib.nvim.require.installed`): a report must not start plugins.
+function M.check_optional()
+  h_start("lib.nvim: optional plugins")
+  local ok_req, req = pcall(require, "lib.nvim.require")
+  if not ok_req then
+    h_error("lib.nvim.require failed to load: " .. tostring(req))
+    return
+  end
+  for _, dep in ipairs(OPTIONAL) do
+    local mod, repo, use = dep[1], dep[2], dep[3]
+    if req.installed(mod, { repo = repo }) then
+      h_ok(("%s found: %s"):format(repo, use))
+    else
+      h_info(("%s not installed (optional): %s"):format(repo, use))
+    end
+  end
+end
+
 ---Named roots (`lib.nvim.fs.roots`): a root that is unset or points at nothing makes every
 ---`$NAME/...` path of every plugin that uses the registry fail the same quiet way.
 function M.check_roots()
@@ -271,6 +319,7 @@ function M.check()
   end
 
   M.check_dialog()
+  M.check_optional()
   M.check_deprecations()
 end
 
