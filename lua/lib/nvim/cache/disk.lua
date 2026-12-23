@@ -69,6 +69,53 @@ local function sweep_tmp(path)
 end
 
 ---@internal
+---@param path string
+---@return string|nil bytes `nil` when the file cannot be opened or read
+local function read_bytes(path)
+  local file = io.open(path, "rb")
+  if not file then
+    return nil
+  end
+  local bytes = file:read("*a")
+  file:close()
+  return bytes
+end
+
+---@internal
+---Keep the undecodable bytes of the cache file `path` next to it: `<path>.corrupt`, then `.corrupt.2`, `.3`, …
+---An existing backup is never overwritten. One that already holds these very bytes is the answer: a caller that
+---keeps loading the same broken file gets no further copy per load.
+---@param path string
+---@param content string
+---@return string backup_path the file that holds the bytes, or the one that could not be written
+---@return boolean ok
+local function keep_corrupt(path, content)
+  local n = 1
+  while true do
+    local backup_path = path .. ".corrupt" .. (n > 1 and ("." .. n) or "")
+    local stat = uv.fs_stat(backup_path)
+    if not stat then
+      local file = io.open(backup_path, "wb")
+      if not file then
+        return backup_path, false
+      end
+      local written = file:write(content)
+      local closed = file:close()
+      if written and closed then
+        return backup_path, true
+      end
+      -- a full disk: half a backup must not pass for the original
+      os.remove(backup_path)
+      return backup_path, false
+    end
+    if stat.size == #content and read_bytes(backup_path) == content then
+      return backup_path, true
+    end
+    n = n + 1
+  end
+end
+
+---@internal
 ---Read and JSON-decode the cache file for `namespace`, if any.
 ---
 ---A decode failure on non-empty content is not the same situation as no
@@ -80,12 +127,11 @@ end
 ---value -- and the very next unrelated write then silently replaces the
 ---corrupt file with that near-empty value, destroying whatever real data
 ---was in it with no trace it ever existed. The original bytes are backed up
----once per corruption (a `.corrupt` file next to the cache file, not
----re-written if it already exists — so a caller retrying a decode after an
----earlier backup does not clobber it with, say, an even-more-truncated
----read), so "the file was briefly unreadable" never turns into "the data is
----gone". Bug pattern found and fixed the same way three times already
----across the plugin fleet before landing here at the shared root.
+---once per corruption (`.corrupt`, `.corrupt.2`, … next to the cache file; an
+---existing backup is never re-written, see `keep_corrupt`), so "the file was
+---briefly unreadable" never turns into "the data is gone". Bug pattern found
+---and fixed the same way three times already across the plugin fleet before
+---landing here at the shared root.
 ---
 ---The second return value is what lets a caller tell the two apart: `nil`
 ---when there simply is no file (first run, cleared), a reason when a file
@@ -104,7 +150,8 @@ local function read_entry(namespace, opts)
   end
 
   local ok_read, content, read_err = pcall(function()
-    local file, open_err = io.open(path, "r")
+    -- binary: text mode on Windows drops the CRs and stops at a Ctrl-Z, and the backup below would lack them
+    local file, open_err = io.open(path, "rb")
     if not file then
       return nil, open_err
     end
@@ -121,30 +168,17 @@ local function read_entry(namespace, opts)
 
   local ok_decode, decoded = pcall(vim.json.decode, content)
   if not ok_decode or type(decoded) ~= "table" then
-    local backup_path = path .. ".corrupt"
     -- The message below must only claim a backup exists when one actually
     -- does: an empty file has nothing worth backing up (there are no bytes
     -- to keep), and a write failure (e.g. permission denied on the backup
     -- path) must not be swallowed into a false "kept at ..." claim -- a
     -- caller like frecency forwards this string verbatim to `vim.notify`.
-    local backed_up = false
-    if content ~= "" then
-      if uv.fs_stat(backup_path) ~= nil then
-        backed_up = true
-      else
-        local fh = io.open(backup_path, "wb")
-        if fh then
-          fh:write(content)
-          fh:close()
-          backed_up = true
-        end
-      end
-    end
-    if backed_up then
-      return nil, "invalid json: original kept at " .. backup_path
-    end
     if content == "" then
       return nil, "invalid json: file is empty, nothing to back up"
+    end
+    local backup_path, backed_up = keep_corrupt(path, content)
+    if backed_up then
+      return nil, "invalid json: original kept at " .. backup_path
     end
     return nil,
       "invalid json: backup to " .. backup_path .. " failed, original left in place at " .. path

@@ -134,7 +134,64 @@ return function(H)
   )
 
   disk.clear("gadgets", opts)
-  vim.fn.delete(corrupt_backup_path)
+  for _, leftover in ipairs(vim.fn.glob(corrupt_backup_path .. "*", false, true)) do
+    vim.fn.delete(leftover)
+  end
+
+  -- A second corruption is other data than the first: both must survive, and the message must name the file
+  -- that holds the bytes just read, not the older backup.
+  ---@param file string
+  ---@param bytes string
+  local function write_bytes(file, bytes)
+    local fh = assert(io.open(file, "wb"))
+    fh:write(bytes)
+    fh:close()
+  end
+  ---@param file string
+  ---@return string|nil
+  local function read_bytes(file)
+    local fh = io.open(file, "rb")
+    if not fh then
+      return nil
+    end
+    local bytes = fh:read("*a")
+    fh:close()
+    return bytes
+  end
+
+  local twice_path = dir .. "/twice.json"
+  local first, second = "{first broken", "{second broken\r\nwith a \026 inside"
+  write_bytes(twice_path, first)
+  local _, first_err = disk.load("twice", opts)
+  eq(
+    first_err,
+    "invalid json: original kept at " .. twice_path .. ".corrupt",
+    "cache.disk: the first corruption names <namespace>.json.corrupt"
+  )
+  disk.save("twice", { { id = 1 } }, opts)
+  write_bytes(twice_path, second)
+  local _, second_err = disk.load("twice", opts)
+  eq(
+    second_err,
+    "invalid json: original kept at " .. twice_path .. ".corrupt.2",
+    "cache.disk: a second corruption names its own backup"
+  )
+  eq(read_bytes(twice_path .. ".corrupt"), first, "cache.disk: the first backup is untouched")
+  eq(
+    read_bytes(twice_path .. ".corrupt.2"),
+    second,
+    "cache.disk: the second backup holds the second file byte for byte"
+  )
+
+  -- The same broken file read again is the same corruption: no further copy per load.
+  local _, again_err = disk.load("twice", opts)
+  eq(again_err, second_err, "cache.disk: loading the same bytes again names the same backup")
+  eq(
+    #vim.fn.glob(twice_path .. ".corrupt*", false, true),
+    2,
+    "cache.disk: loading the same bytes again adds no backup"
+  )
+  disk.clear("twice", opts)
 
   -- An interrupted write (crash mid-write, or a disk that fills up before
   -- any bytes land) can leave a save's target file completely empty.
