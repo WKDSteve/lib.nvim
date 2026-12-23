@@ -283,8 +283,10 @@ return function(H)
 
     -- run_detached records only when asked
     local before = #detached.list()
+    -- untracked on purpose, and nothing ends it: it quits on its own. Short, so that it is gone when a suite that
+    -- ends soon after this spec returns (a hosted runner reported it as an orphan process at the end of the job)
     ok(
-      run.run_detached({ vim.v.progpath, "--headless", "-u", "NONE", "-c", "sleep 15", "-c", "qa!" })
+      run.run_detached({ vim.v.progpath, "--headless", "-u", "NONE", "-c", "sleep 1", "-c", "qa!" })
     )
     vim.wait(200)
     eq(#detached.list(), before, "run_detached: nothing is registered unless asked")
