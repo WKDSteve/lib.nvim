@@ -206,7 +206,8 @@ end
 ---
 --- Keys typed before the dialog was there are taken out first: they would go into the file meanwhile (a `dd` typed
 --- after `:w<CR>` deleted a line). A question drops them, since nobody meant them as its answer; a prompt that is
---- typed into gets them.
+--- typed into gets them. The rest of a running macro (with the repeats that are left) or of a `:normal` is dropped in
+--- any case: it was meant for the file, and its next <CR> would send off a prompt nobody has read.
 ---@param winid integer
 ---@param opener integer
 ---@param cursor integer[]  # the opener's, which `:startinsert!` meant for the float moves
@@ -220,9 +221,19 @@ local function hold_focus(winid, opener, cursor, modal, takes_text)
   end
   local ahead = {}
   if modal then
+    local in_macro = vim.fn.reg_executing() ~= ""
     pcall(function()
       while vim.fn.getchar(1) ~= 0 do
-        ahead[#ahead + 1] = vim.fn.getcharstr(0)
+        if vim.fn.state("m") == "" then
+          -- The end of a `:normal`, which answers <Esc> to every `getchar` from here on, for ever. A prompt opened
+          -- in one stands in Normal mode (`:startinsert` does nothing there): its rest would be commands.
+          ahead = {}
+          break
+        end
+        local key = vim.fn.getcharstr(0)
+        if not in_macro then
+          ahead[#ahead + 1] = key
+        end
       end
     end)
   end

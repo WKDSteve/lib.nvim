@@ -6,6 +6,67 @@ return function(H)
   local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
   local typed = dofile(dir .. "/typed_child.lua")
 
+  -- Not typed: the rest of a macro (with its repeats) and of a `:normal` ends there, whatever the dialog is, and a
+  -- `:normal` without a rest does not hang.
+  for _, component in ipairs({ "confirm", "input" }) do
+    for _, keys in ipairs({
+      "2@q",
+      ":normal! :w<C-v><CR>dd<C-v><CR><CR>",
+      ":normal! :w<C-v><CR><CR>",
+    }) do
+      typed.with(function(child)
+        child.lua(
+          [[local component = ...
+            vim.cmd("file remote")
+            vim.bo.buftype = "acwrite"
+            vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two" })
+            file = vim.api.nvim_get_current_win()
+            opened = 0
+            local function answered(v) got[#got + 1] = tostring(v) end
+            vim.api.nvim_create_autocmd("BufWriteCmd", {
+              buffer = 0,
+              callback = function()
+                opened = opened + 1
+                assert(opened < 9)
+                -- (a hang would take the memory of the machine: give up instead)
+                local calls, getcharstr = 0, vim.fn.getcharstr
+                vim.fn.getcharstr = function(...)
+                  calls = calls + 1
+                  hung = calls > 100
+                  assert(not hung)
+                  return getcharstr(...)
+                end
+                kit[component]({ question = "Overwrite?", on_submit = answered, on_answer = answered })
+                vim.fn.getcharstr = getcharstr
+              end,
+            })
+            vim.fn.setreg("q", ":w\rdd\r")]],
+          component
+        )
+        child.type(keys)
+        local name = component .. " in " .. keys
+        eq(child.wait("vim.api.nvim_get_current_win() ~= file"), true, name .. ": is open")
+        eq(child.lua("return hung == true"), false, name .. ": reads no keys that are not there")
+        vim.wait(100)
+        eq(child.lua("return opened"), 1, name .. ": the write is not repeated")
+        eq(child.lua("return #got"), 0, name .. ": nothing has answered it")
+        eq(
+          child.lua([[local buf = vim.api.nvim_win_get_buf(file)
+            return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "|")]]),
+          "one|two",
+          name .. ": the file is as it was"
+        )
+        if component == "input" then
+          eq(
+            child.lua("return vim.api.nvim_get_current_line()"),
+            "",
+            name .. ": what the prompt got"
+          )
+        end
+      end)
+    end
+  end
+
   for _, case in ipairs({
     { "confirm", "ddy<CR>" },
     { "ask", "ddy<CR>" },
