@@ -59,6 +59,9 @@ handle them, deliberately:
   the path separator on Windows, so the escaped form is ambiguous exactly
   where it would be needed.
 
+Outside Windows [`glob_escape`](../glob_escape/README.md) escapes them; its
+result is a pattern and no longer serves as a path.
+
 If a caller must be robust against arbitrary directory names, the answer is
 not a glob at all but `uv.fs_scandir` / `lib.nvim.fs.collect_recursive`, which
 take a path as a path.
