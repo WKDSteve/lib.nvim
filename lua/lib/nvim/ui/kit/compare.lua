@@ -433,7 +433,7 @@ function M.open(opts)
     -- A prompt that closes while its callback opens this one must leave Insert mode on.
     input.mark_opened()
     -- at the end of the query that is kept when the first item is marked: typing goes on there
-    vim.cmd("startinsert!")
+    input.start_insert(surfaces.prompt.winid)
   end
 
   ---@internal

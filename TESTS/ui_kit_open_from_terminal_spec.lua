@@ -5,7 +5,15 @@ return function(H)
   local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
   local typed = dofile(dir .. "/typed_child.lua")
 
-  for _, component in ipairs({ "input", "live_input", "form" }) do
+  for _, case in ipairs({
+    { "input", "abc<CR>", "abc" },
+    { "live_input", "abc<CR>", "abc" },
+    { "form", "abc<CR>dive<CR>", "abc,dive" },
+    { "sheet", "abc<CR>dive<CR>", "abc,dive" },
+    { "picker", "abc" },
+    { "compare", "abc" },
+  }) do
+    local component, keys, answer = case[1], case[2], case[3]
     typed.with(function(child)
       -- nvim_open_term: a terminal buffer without a process behind it
       child.lua(
@@ -13,6 +21,8 @@ return function(H)
           vim.api.nvim_open_term(0, {})
           vim.keymap.set("t", "<F2>", function()
             kit[component]({
+              items = { "abc" },
+              render = function() end,
               fields = { { name = "a" }, { name = "b" } },
               on_submit = function(v) got[1] = type(v) == "table" and v.a .. "," .. v.b or v end,
             })
@@ -22,17 +32,14 @@ return function(H)
       child.type("i")
       eq(child.mode().mode, "t", "in the terminal")
       child.type("<F2>")
-      eq(
-        child.wait("vim.api.nvim_get_mode().mode == 'i'"),
-        true,
-        component .. ": Insert mode is on"
-      )
-      child.type(component == "form" and "abc<CR>dive<CR>" or "abc<CR>")
-      eq(
-        child.wait("got[1]"),
-        component == "form" and "abc,dive" or "abc",
-        component .. ": the text"
-      )
+      local inserting = child.wait("vim.api.nvim_get_mode().mode == 'i'")
+      eq(inserting, true, component .. ": Insert mode is on")
+      child.type(keys)
+      if answer then
+        eq(child.wait("got[1]"), answer, component .. ": the text")
+      else
+        eq(child.lua("return vim.api.nvim_get_current_line()"), keys, component .. ": the query")
+      end
     end)
   end
 end

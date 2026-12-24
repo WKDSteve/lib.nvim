@@ -491,7 +491,7 @@ function M.open(opts)
         vim.cmd("startinsert")
       else
         pcall(api.nvim_win_set_cursor, winid, { p, #line })
-        vim.cmd("startinsert!")
+        input.start_insert(winid)
       end
     else
       vim.bo[bufnr].modifiable = false
