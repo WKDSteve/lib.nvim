@@ -26,7 +26,15 @@ local function report_one(entry)
     found_as = detect.found_as(entry)
     found = found_as ~= nil
   elseif entry.python_module then
-    local python = core.first_available({ "python3", "python", "py" })
+    -- One Vim can start: the PATH index also lists the Windows Store's `python3.exe` alias,
+    -- which `vim.fn.system` refuses with E475.
+    local python
+    for _, name in ipairs({ "python3", "python", "py" }) do
+      if core.has_exec(name) and vim.fn.executable(name) == 1 then
+        python = name
+        break
+      end
+    end
     if not python then
       found = false
     else
