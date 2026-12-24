@@ -6,8 +6,6 @@
 --- An argv list cannot say that. libuv quotes an argument as a whole and writes a quote inside it
 --- as `\"`. So the command line is built here and handed over as it is (`verbatim`).
 
-local uv = vim.uv or vim.loop
-
 local M = {}
 
 ---The arguments behind `explorer.exe`, for a spawn that quotes nothing.
@@ -31,22 +29,7 @@ function M.select(path)
   if not args then
     return false, why
   end
-  local handle, err
-  handle, err = uv.spawn("explorer.exe", {
-    args = args,
-    verbatim = true,
-    detached = true,
-  }, function()
-    if handle and not handle:is_closing() then
-      handle:close()
-    end
-  end)
-  if not handle then
-    return false, "explorer.exe did not start: " .. tostring(err)
-  end
-  -- Explorer may outlive Neovim
-  handle:unref()
-  return true, nil
+  return require("lib.nvim.cross.open_default.windows").start({ "explorer.exe", args[1] })
 end
 
 return M
