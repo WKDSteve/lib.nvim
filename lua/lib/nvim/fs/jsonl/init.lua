@@ -55,7 +55,11 @@ local function open_lines(path, opts, info)
   end
 
   local max_bytes, max_line = opts.max_bytes, opts.max_line_bytes
-  local buf, at_eof, discarding, closed = "", false, false, false
+  -- `buf` from `pos` on is what was read and not handed out. A line that goes on past a block waits in `held`:
+  -- cutting `buf` after each line, or adding each block to it, would copy all of it every time.
+  local buf, pos = "", 1
+  local held, held_len = {}, 0
+  local at_eof, discarding, closed = false, false, false
 
   local function close()
     if not closed then
@@ -64,8 +68,9 @@ local function open_lines(path, opts, info)
     end
   end
 
-  -- Read the next block into `buf`; a `max_bytes` limit ends the file there and drops the cut line.
+  -- Read the next block into `buf`, which is used up; a `max_bytes` limit ends the file there.
   local function fill()
+    buf, pos = "", 1
     local want = BLOCK
     if max_bytes then
       want = math.min(want, max_bytes + 1 - info.bytes)
@@ -79,22 +84,29 @@ local function open_lines(path, opts, info)
       chunk = chunk:sub(1, max_bytes - info.bytes)
       info.truncated = true
       at_eof = true
-      -- what follows the last line ending was cut by the limit: not a line
-      local last_nl = (buf .. chunk):find("\n[^\n]*$")
-      buf = last_nl and (buf .. chunk):sub(1, last_nl) or ""
-      info.bytes = max_bytes
-      return
     end
     info.bytes = info.bytes + #chunk
-    buf = buf .. chunk
+    buf = chunk
+  end
+
+  ---`rest` with what is held in front of it.
+  ---@param rest string
+  ---@return string
+  local function whole(rest)
+    if #held > 0 then
+      held[#held + 1] = rest
+      rest = table.concat(held)
+      held, held_len = {}, 0
+    end
+    return rest
   end
 
   local function next_line()
     while true do
-      local nl = buf:find("\n", 1, true)
+      local nl = buf:find("\n", pos, true)
       if nl then
-        local line = buf:sub(1, nl - 1)
-        buf = buf:sub(nl + 1)
+        local line = whole(buf:sub(pos, nl - 1))
+        pos = nl + 1
         if discarding then
           discarding = false -- the tail of a line that was already counted
         elseif max_line and #line > max_line then
@@ -103,8 +115,8 @@ local function open_lines(path, opts, info)
           return (line:gsub("\r$", ""))
         end
       elseif at_eof then
-        local line = buf
-        buf = ""
+        local line = whole(buf:sub(pos))
+        buf, pos = "", 1
         close()
         if discarding or info.truncated then
           return nil -- a dropped line was already counted (or cut by the byte limit)
@@ -118,13 +130,15 @@ local function open_lines(path, opts, info)
         end
         return (line:gsub("\r$", ""))
       else
-        if max_line and #buf > max_line and not discarding then
-          -- a line without an end that is already too long: drop what is held, count it once
-          discarding = true
-          info.skipped = info.skipped + 1
-          buf = ""
-        elseif discarding then
-          buf = ""
+        if not discarding and pos <= #buf then
+          held[#held + 1] = buf:sub(pos)
+          held_len = held_len + #held[#held]
+          if max_line and held_len > max_line then
+            -- a line without an end that is already too long: drop what is held, count it once
+            discarding = true
+            info.skipped = info.skipped + 1
+            held, held_len = {}, 0
+          end
         end
         fill()
       end
