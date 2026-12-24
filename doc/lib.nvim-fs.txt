@@ -28,6 +28,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        globbable .................................. |lib.nvim-fs-globbable|
        glob_escape .............................. |lib.nvim-fs-glob_escape|
        complete_path .......................... |lib.nvim-fs-complete_path|
+       foreign_host ............................ |lib.nvim-fs-foreign_host|
   5. Root discovery .................................. |lib.nvim-fs-roots|
        find_root ................................ |lib.nvim-fs-find_root|
        find_upward_dir ....................... |lib.nvim-fs-find_upward_dir|
@@ -260,6 +261,21 @@ listing: names are taken literally, never as a |wildcards| pattern. {kind} is
 
     local complete_path = require("lib.nvim.fs.complete_path")
     complete_path("~/no", "dir")  -- { "~/notes/" }
+<
+------------------------------------------------------------------------------
+foreign_host({path})                              *lib.nvim-fs-foreign_host*
+
+Function. The other computer a path or a `file:` URI is on, in lower case.
+`""` is another computer when the text does not say clearly which one, `nil`
+is this one. The text alone decides: nothing is looked at, and the answer is
+the same on every system. On Windows a look at such a path connects to the
+computer, so code that looks by itself asks here first. >lua
+
+    local foreign_host = require("lib.nvim.fs.foreign_host")
+    foreign_host("//Server/share/x.md")   -- "server"
+    foreign_host("file://server/x.md")    -- "server"
+    foreign_host("//./pipe/x")            -- ""
+    foreign_host("/home/me/x.md")         -- nil
 <
 ==============================================================================
 5. ROOT DISCOVERY                                       *lib.nvim-fs-roots*
