@@ -348,6 +348,13 @@ function M.open(opts)
   -- now, not of the previous keystroke.
   flush = function()
     local prompt_buf = pending_buf
+    local prompt = surfaces.prompt
+    if not prompt_buf and prompt and prompt:is_valid() then
+      -- Neovim fires no `TextChangedI` between keys that arrive in one go ("ab<CR>" typed fast): look at the text
+      if input.read_line(prompt.bufnr) ~= query_text then
+        prompt_buf = prompt.bufnr
+      end
+    end
     if prompt_buf then
       query_debounce.cancel()
       apply_query(prompt_buf)
