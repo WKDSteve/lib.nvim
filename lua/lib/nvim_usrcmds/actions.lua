@@ -20,7 +20,10 @@ function M.cwd_here()
     return
   end
   local dir = vim.fn.fnamemodify(bufname, ":p:h")
-  vim.cmd("lcd " .. vim.fn.fnameescape(dir))
+  local ok, err = require("lib.nvim.fs.chdir")(dir, { scope = "win" })
+  if not ok then
+    notify.error(err or "could not change the directory")
+  end
 end
 
 ---Open the active PowerShell profile (`$PROFILE`) in Neovim.
@@ -35,7 +38,7 @@ function M.powershell_profile()
     :wait()
   local path = res.code == 0 and res.stdout or nil
   if path and path ~= "" then
-    vim.cmd("edit " .. vim.fn.fnameescape(path))
+    require("lib.nvim.buffer.open_literal")(path)
   else
     notify.error("PowershellProfile: could not resolve profile path")
   end

@@ -20,6 +20,7 @@ local confirm = require("lib.nvim.ui.kit.confirm")
 local create_entry = require("lib.nvim.fs.create_entry")
 local is_dir = require("lib.nvim.fs.is_dir")
 local literal = require("lib.nvim.fs.literal")
+local open_literal = require("lib.nvim.buffer.open_literal")
 local notify = require("lib.nvim.notify").create("[lib.nvim.ui.kit]")
 
 local M = {}
@@ -98,20 +99,6 @@ function M.filetree_available()
 end
 
 ---@internal
---- `:edit` for a real file name. On Windows `:edit` expands `$NAME` even when it is escaped, so a
---- name with a `$` goes through `bufadd`, which takes it as it is.
----@param path string
-local function edit(path)
-  if not path:find("$", 1, true) then
-    vim.cmd.edit(vim.fn.fnameescape(path))
-    return
-  end
-  local bufnr = vim.fn.bufadd(path)
-  vim.bo[bufnr].buflisted = true
-  vim.cmd.buffer(bufnr)
-end
-
----@internal
 --- Open `path` the way `opts.open` asks. Returns an error message when opening failed.
 ---@param open boolean|fun(path: string, kind: "file"|"directory")|nil
 ---@param path string
@@ -125,7 +112,7 @@ local function open_path(open, path, kind)
   if type(open) == "function" then
     ok, err = pcall(open, path, kind)
   elseif kind == "file" then
-    ok, err = pcall(edit, path)
+    ok, err = pcall(open_literal, path)
   else
     return nil
   end
