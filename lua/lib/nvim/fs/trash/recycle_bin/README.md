@@ -34,6 +34,32 @@ When Neovim is left while the program runs, it waits up to 10 s for it
 (`LEAVE_MS`). After that a file can have its second link left beside it, or, when
 it would have been lost, only that one: `name.keep-…` is the file itself.
 
+## What is checked on real Windows
+
+The specs use a stand-in for the program. Run on Windows itself (2026-12-24):
+
+- the scripts, also with a folder of 50 000 files;
+- a UNC path (`\\server\share\…`): not sent, `"unsure"`.
+
+Not run there, only against the stand-in:
+
+- a bin that is switched off, or too small for the item;
+- exFAT, where there are no hard links;
+- several large folders together (`"full"`);
+- an item that is replaced while the question is open.
+
+A USB stick is only to be tried by hand. Two of these need neither administrator
+rights nor a change to the registry, with throwaway files:
+
+- Replaced: on a UNC path, take the `identity` of a file, `trash` it (`"unsure"`),
+  write to it, then `for_good` with that identity. The file has to stay.
+- Too small: a file grown with `SetLength` to more than the bin of its drive (it
+  needs that much free space). Alone it has to be put back; in a folder it must
+  not be sent; together with a small folder before it the result is `"full"`.
+
+Do not try `"full"` with folders that fit alone: if the check were wrong, they
+would push out what is in the bin.
+
 ## Usage
 
 ```lua
