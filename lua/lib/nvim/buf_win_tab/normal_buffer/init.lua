@@ -71,7 +71,7 @@ function M.find_last_normal_window(exclude_win)
   return nil, nil
 end
 
----`:edit` the file named `path` (a real name, nothing in it is expanded) inside `winid` via `nvim_win_call`, without changing focus.
+---`:edit` the file named `path` (a real name, only a leading "~/" is the home folder) inside `winid` via `nvim_win_call`, without changing focus.
 ---@param winid integer Target window
 ---@param path string File path to open
 ---@return boolean ok
@@ -85,7 +85,9 @@ function M.edit_in_window(winid, path)
   end
 
   local ok, err = pcall(api.nvim_win_call, winid, function()
-    open_literal(path)
+    open_literal((path:gsub("^~/", function()
+      return vim.fs.normalize("~") .. "/"
+    end)))
   end)
   if not ok then
     return false, tostring(err)

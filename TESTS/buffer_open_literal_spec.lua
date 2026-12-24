@@ -103,7 +103,7 @@ return function(H)
   eq(api.nvim_buf_get_name(0), "libspec://a b/$LIB_OPEN_LITERAL", "a name with a scheme is kept")
   if windows then
     clean()
-    open((root .. "/plain.txt"):gsub("/", "\\"))
+    open(((root .. "/plain.txt"):gsub("/", "\\")))
     eq(name_of(), root .. "/plain.txt", "backslashes and a drive")
   end
 
