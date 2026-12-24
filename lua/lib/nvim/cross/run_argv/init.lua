@@ -865,7 +865,7 @@ end
 --- content as a signal needs to tell "this platform genuinely doesn't know"
 --- apart from "known and empty" rather than get a confident wrong answer.
 ---@param cmd string[]
----@param on_done fun(ok: boolean, output: string, code: integer, stderr: string|nil, signal: integer|nil) `signal` (5th) is the terminating signal, `0` if none, `nil` on the legacy fallback. `ok` is the exit code alone, as it always was -- a process killed by a signal still reads `ok = true`, `code = 0`; a caller that must tell checks `signal`.
+---@param on_done fun(ok: boolean, output: string, code: integer, stderr: string|nil, signal: integer|nil) `signal` (5th) is the terminating signal, `0` if none, `nil` on the legacy fallback. A process killed by a signal is not `ok`, its `code` is `128 + signal`.
 ---@param input? string
 ---@param opts? Lib.RunArgv.Opts
 ---@return { stop: fun(signal?: "sigterm"|"sigkill", opts?: { escalate_ms?: integer }), is_finished?: fun(): boolean } handle
@@ -926,6 +926,10 @@ function M.run_async_captured(cmd, on_done, input, opts)
       local signal = res.signal or 0
       if deadline and deadline.fired and not (sink and sink.over) then
         code, signal = 124, (signal ~= 0 and signal or 15)
+      end
+      -- 128 + signal, as `run_blocking_result`: exit status 0 beside a signal is no success.
+      if code == 0 and signal ~= 0 then
+        code = 128 + signal
       end
       settle(code == 0, stdout, code, stderr, signal)
     end

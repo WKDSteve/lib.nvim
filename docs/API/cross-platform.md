@@ -306,7 +306,7 @@ M.run_blocking_result(cmd: string[], input?: string, opts?: Lib.RunArgv.Opts): {
   -- (ok = false then), -1 = could not be started
 M.run_async_captured(cmd: string[], on_done: fun(ok, output, code, stderr, signal), input?: string, opts?: Lib.RunArgv.Opts): { stop: fun() }
   -- non-blocking counterpart; on_done is always vim.schedule-dispatched; stop() sends sigterm (POSIX: to the child's process group; Windows: kills the tree);
-  -- ok/code are the bare exit status (a signal-killed process reads ok = true) - check `signal`
+  -- a process killed by a signal is not ok, its code is 128 + signal
 
 Lib.RunArgv.Opts = { binary?: boolean, timeout_ms?: integer, max_output_bytes?: integer, env?: table<string,string>, cwd?: string }
   -- timeout_ms: SIGTERM after that long -> exit code 124; the whole process tree is killed (POSIX: the child's own process group, while the
