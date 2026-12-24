@@ -139,7 +139,27 @@ return function(opts)
   end
 
   ---@internal
+  ---How many levels `root` lies above `dir`.
+  ---@param dir string
+  ---@param root string
+  ---@return integer
+  local function levels(dir, root)
+    local n, current = 0, dir
+    while current ~= root do
+      local parent = vim.fs.dirname(current)
+      if not parent or parent == current then
+        break
+      end
+      n, current = n + 1, parent
+    end
+    return n
+  end
+
+  ---@internal
   ---Walk upward from `dir`, caching the root for every directory passed.
+  ---
+  ---With `max_depth` an answer is about the directory it was asked for: a folder further up may look
+  ---higher than the walk from `dir` did, and a root known up there may be too far away from here.
   ---@param dir string
   ---@return string|nil
   local function find_chain(dir)
@@ -147,9 +167,11 @@ return function(opts)
     local current = dir
     local root
     local steps = 0
+    local cut = false -- the bound ended the walk, not the filesystem root
 
     while current do
       if max_depth and steps > max_depth then
+        cut = true
         break
       end
       if cache then
@@ -158,6 +180,9 @@ return function(opts)
           -- Reuse an already-known answer for this ancestor (`false` is the
           -- cached "no root found" sentinel) instead of walking further.
           root = hit or nil
+          if max_depth and (not root or steps + levels(current, root) > max_depth) then
+            root, cut = nil, true
+          end
           break
         end
       end
@@ -182,8 +207,10 @@ return function(opts)
 
     if cache then
       local value = root or false
-      for _, seen in ipairs(visited) do
-        cache:put(seen, value)
+      for i, seen in ipairs(visited) do
+        if not cut or i == 1 then
+          cache:put(seen, value)
+        end
       end
     end
 
