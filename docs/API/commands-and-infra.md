@@ -769,7 +769,9 @@ M.token(opts?: { env_var?, timeout_ms?, runner? }): string|nil token, string sou
 
 ### `lib.nvim.lua_ls.get_module_path` (see README)
 Absolute file path -> the `require`-style dotted module path (finds the
-first `/lua/` segment, strips `.lua`/trailing `/init`, dot-joins).
+`/lua/` segment, strips `.lua`/trailing `/init`, dot-joins). Of several
+`/lua/` segments the one directly below a repository or a 'runtimepath'
+folder counts, else the first.
 
 ```
 return function(filepath: string): string|nil module_path
