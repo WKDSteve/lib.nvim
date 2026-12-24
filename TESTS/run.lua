@@ -74,6 +74,7 @@ local H = dofile(dir .. "harness.lua")
 
 local specs = {
   "harness_spec.lua",
+  "ui_kit_chip_zindex_spec.lua",
   "ui_kit_message_log_unload_trim_spec.lua",
   "ui_kit_sidebar_wiped_spec.lua",
   "deps_project_waiters_spec.lua",

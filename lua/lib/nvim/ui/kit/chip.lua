@@ -417,6 +417,7 @@ local function open_window(entry)
   entry.applied_text = entry.text
   entry.applied_width = entry.width
   entry.applied_height = entry.height
+  entry.applied_zindex = entry.zindex
   surf:on_close(function()
     if chips[entry.id] == entry then
       entry.surf = nil
@@ -950,6 +951,11 @@ function M.refresh(id)
       wconfig = wconfig or {}
       wconfig.border = entry.border
       entry.applied_border = entry.border
+    end
+    if entry.applied_zindex ~= entry.zindex then
+      wconfig = wconfig or {}
+      wconfig.zindex = entry.zindex
+      entry.applied_zindex = entry.zindex
     end
     if wconfig then
       pcall(api.nvim_win_set_config, entry.win, wconfig)
