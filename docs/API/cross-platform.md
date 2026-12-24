@@ -111,7 +111,7 @@ M.cf_html(fragment: string): string   -- pure: Windows "HTML Format"
 Opens a path or URL with the system's default registered application.
 Windows → `rundll32 url.dll,FileProtocolHandler <target>` (not `cmd.exe /C
 start`, which reads `&` as its own, nor `explorer.exe`, which splits a path at
-commas); WSL → the same, a path converted via `wslpath -w` first, falling back to
+commas in some calls); WSL → the same, a path converted via `wslpath -w` first, falling back to
 `xdg-open`; macOS → `open`; Linux → `xdg-open`. Upstreamed from
 open.nvim's `handlers/default.lua`. A path that exists under exactly the given
 name keeps it (only a leading `~` is resolved); any other path is passed through

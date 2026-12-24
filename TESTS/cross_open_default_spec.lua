@@ -1,5 +1,6 @@
 -- TESTS/cross_open_default_spec.lua -- cross.open_default: which launcher a URL and a path get on
--- Windows. A path goes the way of a URL: explorer.exe splits its argument at commas. A URL must go to rundll32 url.dll,FileProtocolHandler (ShellExecute in-process): given
+-- Windows. A path goes the way of a URL: in some calls explorer.exe splits its argument at commas.
+-- A URL must go to rundll32 url.dll,FileProtocolHandler (ShellExecute in-process): given
 -- a URL with `?`, `&` or a `%xx` escape, explorer.exe opens the Documents folder in a hidden
 -- window instead of the browser and exits 1 as on success (measured 2026-10-14).
 ---@diagnostic disable: missing-fields

@@ -13,7 +13,7 @@ Platform dispatch:
 
 - **Windows (native)**: `rundll32 url.dll,FileProtocolHandler <target>`
   (ShellExecute), a path absolute and with backslashes. A path not to
-  `explorer.exe`: that splits its argument at commas.
+  `explorer.exe`: that splits its argument at commas in some calls.
   Deliberately not `cmd.exe /C start`: its tokenizer treats a bare `&` as a
   command separator and cuts any link with 2+ query params. And a URL not to
   `explorer.exe`: given `?`, `&` or a `%xx` escape it opens the Documents folder
