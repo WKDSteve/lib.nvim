@@ -25,11 +25,14 @@ local group_names = {}
 --- Does this augroup id still exist?
 ---
 --- `nvim_get_autocmds` raises for an unknown group, which is the only way to
---- ask -- there is no lookup that returns nil.
+--- ask -- there is no lookup that returns nil. It is asked for one event
+--- with few autocmds (it has to exist in every Neovim, an unknown one raises,
+--- too): the group is looked up all the same, and the answer does not list all
+--- that is in it, which takes 100 times as long for a group of 100.
 ---@param id integer
 ---@return boolean
 local function group_exists(id)
-  return (pcall(vim.api.nvim_get_autocmds, { group = id }))
+  return (pcall(vim.api.nvim_get_autocmds, { group = id, event = "VimLeave" }))
 end
 
 ---@type table<string, integer>
@@ -255,8 +258,8 @@ function M.group(name, clear)
 end
 
 --- Augroup registry: create or look up an augroup, optionally namespaced with
---- `opts.prefix` and deduplicated by the resulting full name. Unlike `group()`
---- above, the cache here is not re-verified against Neovim.
+--- `opts.prefix` and deduplicated by the resulting full name. The cache is
+--- verified as in `group()` above: a group deleted in the meantime is made anew.
 ---@param name string
 ---@param opts { clear?: boolean, prefix?: string }|nil
 ---@return integer
@@ -264,7 +267,8 @@ function M.get_augroup(name, opts)
   opts = opts or {}
   local full_name = opts.prefix and (opts.prefix .. "." .. name) or name
 
-  if cache[full_name] == nil then
+  local cached = cache[full_name]
+  if cached == nil or not group_exists(cached) then
     if opts.clear == true then
       -- A group of this name may already exist (a reloaded module has a fresh
       -- cache): clearing it drops its autocmds, so drop their records too.
