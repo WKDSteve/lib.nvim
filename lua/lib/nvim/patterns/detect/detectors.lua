@@ -19,17 +19,20 @@ local M = {}
 ---@field named_child fun(self: Lib.Patterns.Detect.Node, i: integer): Lib.Patterns.Detect.Node
 ---@field named_child_count fun(self: Lib.Patterns.Detect.Node): integer
 ---@field range fun(self: Lib.Patterns.Detect.Node): integer, integer, integer, integer
+---@field id fun(self: Lib.Patterns.Detect.Node): string
+---@field end_ fun(self: Lib.Patterns.Detect.Node): integer, integer, integer
 ---@field start fun(self: Lib.Patterns.Detect.Node): integer, integer, integer
 
 ---@class Lib.Patterns.Detect.Ctx
 ---@field src string
 ---@field root Lib.Patterns.Detect.Node
 ---@field file_locals table<string, true>  # names declared with `local` anywhere in the file (no parameters)
----@field funcs Lib.Patterns.Detect.Func[]
+---@field funcs Lib.Patterns.Detect.Func[]  # a nested function before the one around it, siblings in file order
 
 ---@class Lib.Patterns.Detect.Func
 ---@field node Lib.Patterns.Detect.Node
 ---@field name string  # last segment of the declared name, "" for an anonymous function
+---@field symbol string  # the name, for an anonymous function that of the nearest named one around it
 ---@field declared table<string, true>  # parameters and locals declared inside (nested functions included)
 
 ---@class Lib.Patterns.Detect.Hit
@@ -59,6 +62,20 @@ local function walk(n, visit)
   for i = 0, n:named_child_count() - 1 do
     walk(n:named_child(i), visit)
   end
+end
+
+---`walk`, without the functions nested in `node` that already carry a finding of their own (`claimed`, by
+---node id): what they hold is their evidence, not that of the function around them.
+---@param node Lib.Patterns.Detect.Node
+---@param claimed table<string, true>
+---@param visit fun(n: Lib.Patterns.Detect.Node): boolean?
+local function walk_unclaimed(node, claimed, visit)
+  walk(node, function(n)
+    if FUNCTION_TYPES[n:type()] and n ~= node and claimed[n:id()] then
+      return false
+    end
+    return visit(n)
+  end)
 end
 
 ---The operator token of a binary expression.
@@ -181,12 +198,23 @@ function M.context(src, root)
   ctx.file_locals = declared_names(ctx, root)
   walk(root, function(n)
     if FUNCTION_TYPES[n:type()] then
+      local name = function_name(ctx, n)
+      local symbol, up = name, n:parent()
+      while symbol == "" and up do
+        symbol = FUNCTION_TYPES[up:type()] and function_name(ctx, up) or ""
+        up = up:parent()
+      end
       ctx.funcs[#ctx.funcs + 1] = {
         node = n,
-        name = function_name(ctx, n),
+        name = name,
+        symbol = symbol,
         declared = declared_names(ctx, n, true),
       }
     end
+  end)
+  -- by the end of the function: a finding belongs to the innermost function that holds it, so that one is asked first
+  table.sort(ctx.funcs, function(a, b)
+    return select(3, a.node:end_()) < select(3, b.node:end_())
   end)
   return ctx
 end
@@ -201,10 +229,11 @@ end
 
 ---@param ctx Lib.Patterns.Detect.Ctx
 ---@param node Lib.Patterns.Detect.Node
+---@param claimed? table<string, true>  # nested functions to leave out, see `walk_unclaimed`
 ---@return Lib.Patterns.Detect.Call[]
-local function calls_in(ctx, node)
+local function calls_in(ctx, node, claimed)
   local out = {}
-  walk(node, function(n)
+  walk_unclaimed(node, claimed or {}, function(n)
     if n:type() == "function_call" then
       local nm = n:field("name")[1]
       local ar = n:field("arguments")[1]
@@ -228,10 +257,11 @@ end
 
 ---`T[key] = value` / `T.k = value` targets of assignment statements inside `node`.
 ---@param node Lib.Patterns.Detect.Node
+---@param claimed? table<string, true>  # nested functions to leave out, see `walk_unclaimed`
 ---@return Lib.Patterns.Detect.Node[]  # the assignment statements
-local function assignments_in(node)
+local function assignments_in(node, claimed)
   local out = {}
-  walk(node, function(n)
+  walk_unclaimed(node, claimed or {}, function(n)
     if n:type() == "assignment_statement" then
       out[#out + 1] = n
     end
@@ -499,9 +529,9 @@ end
 ---@param ctx Lib.Patterns.Detect.Ctx
 ---@return Lib.Patterns.Detect.Hit[]
 function M.debounce(ctx)
-  local hits = {}
+  local hits, claimed = {}, {}
   for _, fn in ipairs(ctx.funcs) do
-    local calls = calls_in(ctx, fn.node)
+    local calls = calls_in(ctx, fn.node, claimed)
     local stops = {}
     for _, c in ipairs(calls) do
       if c.method == "stop" or c.method == "close" then
@@ -520,14 +550,15 @@ function M.debounce(ctx)
         end
         if persistent then
           done = true
+          claimed[fn.node:id()] = true
           hits[#hits + 1] = {
             pattern = "debounce",
             variant = "trailing",
             line = line_of(c.node),
             confidence = 0.9,
-            symbol = fn.name,
+            symbol = fn.symbol,
             reason = ("`%s` restarts a kept timer (`%s:start(ms, 0, …)` after a stop/close)"):format(
-              fn.name ~= "" and fn.name or "function",
+              fn.symbol ~= "" and fn.symbol or "function",
               c.recv or "?"
             ),
           }
@@ -543,7 +574,7 @@ function M.debounce(ctx)
         end
       end
       if defers then
-        for _, a in ipairs(assignments_in(fn.node)) do
+        for _, a in ipairs(assignments_in(fn.node, claimed)) do
           local list, vals = a:named_child(0), a:named_child(1)
           local target = list and list:named_child(0)
           local value = vals and vals:named_child(0)
@@ -554,14 +585,15 @@ function M.debounce(ctx)
               and persistent_table(ctx, fn, tt)
               and compared_for_equality(ctx, fn.node, tt)
             then
+              claimed[fn.node:id()] = true
               hits[#hits + 1] = {
                 pattern = "debounce",
                 variant = "generation",
                 line = line_of(a),
                 confidence = 0.75,
-                symbol = fn.name,
+                symbol = fn.symbol,
                 reason = ("`%s` bumps `%s` and defers: a generation counter drops superseded calls"):format(
-                  fn.name ~= "" and fn.name or "function",
+                  fn.symbol ~= "" and fn.symbol or "function",
                   tt
                 ),
               }
@@ -654,10 +686,10 @@ end
 ---@param ctx Lib.Patterns.Detect.Ctx
 ---@return Lib.Patterns.Detect.Hit[]
 function M.retry_backoff(ctx)
-  local hits = {}
+  local hits, claimed = {}, {}
   for _, fn in ipairs(ctx.funcs) do
     local growth
-    for _, a in ipairs(assignments_in(fn.node)) do
+    for _, a in ipairs(assignments_in(fn.node, claimed)) do
       local list, vals = a:named_child(0), a:named_child(1)
       local target = list and list:named_child(0)
       if target and vals and not growth then
@@ -680,7 +712,7 @@ function M.retry_backoff(ctx)
     end
     if growth then
       local bounded, scheduled = false, false
-      walk(fn.node, function(n)
+      walk_unclaimed(fn.node, claimed, function(n)
         if n:type() == "binary_expression" then
           local op = op_of(n)
           if op == "<" or op == "<=" or op == ">" or op == ">=" or op == "==" then
@@ -693,7 +725,7 @@ function M.retry_backoff(ctx)
           end
         end
       end)
-      for _, c in ipairs(calls_in(ctx, fn.node)) do
+      for _, c in ipairs(calls_in(ctx, fn.node, claimed)) do
         if
           c.name:find("defer_fn", 1, true)
           or c.method == "start"
@@ -712,11 +744,12 @@ function M.retry_backoff(ctx)
         confidence = 0.7
       end
       if confidence then
+        claimed[fn.node:id()] = true
         hits[#hits + 1] = {
           pattern = "retry_backoff",
           line = line_of(growth),
           confidence = confidence,
-          symbol = fn.name,
+          symbol = fn.symbol,
           reason = ("a delay grows between tries%s%s"):format(
             bounded and ", attempts are compared with a bound" or "",
             scheduled and ", the next try is scheduled" or ""
@@ -1003,7 +1036,7 @@ function M.memoize(ctx)
                 variant = ttl and "ttl" or nil,
                 line = line_of(fn.node),
                 confidence = ttl and 0.9 or 0.85,
-                symbol = fn.name,
+                symbol = fn.symbol,
                 reason = ("reads `%s`, stores on a miss and returns the stored value%s"):format(
                   full,
                   ttl and " (expiry or version next to the value)" or ""

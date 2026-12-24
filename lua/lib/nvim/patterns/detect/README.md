@@ -28,7 +28,7 @@ A finding:
 | `confidence` | 0..1, see below |
 | `uses_lib` | `true`: the file requires the `lib.nvim` module of the pattern (`module` names it); `false`: built by hand |
 | `variant` | debounce: `trailing`, `generation`, `throttle`; memoize: `ttl`; state_machine: `transitions` |
-| `symbol`, `reason` | the function or variable the finding keys on; one sentence why |
+| `symbol`, `reason` | the function or variable the finding keys on (for a function without a name, the nearest named one around it); one sentence why |
 
 `scan` returns `nil, reason` when the root is no directory or no Lua parser exists. `stats` counts `files`, `parsed` and `skipped` (too large, unreadable). `TESTS`, `tests`, `.deps`, `.git`, `.claude`, `node_modules` and `target` are not scanned: a test builds patterns on purpose.
 
@@ -50,6 +50,8 @@ Confidence reading: **0.85 and up** the shape is there in full; **0.6 to 0.85** 
 | retry_backoff | a delay that grows in place (`delay = delay * 2`, `base * 2 ^ attempt`) plus an attempt bound or a scheduled next try | a fixed fallback list; one immediate second try; `timeout * 1000` (a unit, not growth) |
 | state_machine | a state-named variable with several string values, transitions guarded by its current value and/or a table indexed by it; rows `{ from, event, to }` | a status written once; booleans; an enum that is only read |
 | memoize | a function reads `C[key]`, short-circuits on a hit, stores on a miss and hands the value back | a dispatch table; a lazy handle without a key; a subscription; a seen-set (`warned[k] = true`) |
+
+A finding is reported once, at the innermost function that holds it: the functions around it do not repeat it, and have a finding of their own only for what lies outside it.
 
 Not detectable and not attempted: facade, singleton, adapter (nearly every module is one).
 
