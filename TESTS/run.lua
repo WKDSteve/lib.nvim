@@ -187,6 +187,7 @@ local specs = {
   "ui_kit_insert_detour_spec.lua",
   "ui_kit_secret_traces_spec.lua",
   "ui_kit_oneline_spec.lua",
+  "ui_kit_split_field_spec.lua",
   "ui_kit_nul_spec.lua",
   "ui_kit_chip_scheme_retint_spec.lua",
   "ui_kit_ask_spec.lua",

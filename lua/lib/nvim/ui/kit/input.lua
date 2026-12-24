@@ -1,7 +1,8 @@
 ---@module 'lib.nvim.ui.kit.input'
 --- Input component: a single-line themed prompt (a `vim.ui.input` replacement).
 --- Opens focused in insert mode; `<CR>` submits the line, `<Esc>` cancels. It is
---- one line: a newline in `opts.default` (or in a button label) becomes a space.
+--- one line: a newline in `opts.default` (or in a button label) becomes a space, and so does one
+--- that is pasted or typed (`<C-j>`) into the field.
 ---
 --- `opts.secret = true` masks the displayed content character-by-character
 --- via `conceal` (each char replaced with `opts.mask`, default `"*"`, which is also what
@@ -649,6 +650,53 @@ local function trigger_completion(bufnr, winid, completion)
   pcall(fn.complete, col - #frag + 1, matches)
 end
 
+---@internal
+--- The one line a prompt's buffer lines stand for (a paste with a newline in it or a `<C-j>` splits the
+--- field): the non-empty ones joined with a space, and where the position `row`/`col` is in it.
+---@param lines string[]
+---@param row? integer  # 1-based
+---@param col? integer  # 0-based byte column
+---@return string line
+---@return integer col
+local function join_lines(lines, row, col)
+  local parts, len, at = {}, 0, nil
+  for i, l in ipairs(lines) do
+    if l ~= "" then
+      len = len + (parts[1] and 1 or 0)
+      parts[#parts + 1] = l
+    end
+    if i == row then
+      at = len + math.min(col or 0, #l)
+    end
+    len = len + #l
+  end
+  return table.concat(parts, " "), at or len
+end
+
+---@internal
+--- What a prompt of one line holds, however many lines its buffer has right now.
+---@param bufnr integer
+---@return string
+function M.read_line(bufnr)
+  return (join_lines(api.nvim_buf_get_lines(bufnr, 0, -1, false)))
+end
+
+---@internal
+--- Put the field of a prompt back on one line when it was split, the cursor staying in the text. The float
+--- shows one line: the others would be out of sight, and no mask covers them in a secret prompt.
+---@param bufnr integer
+---@param winid integer
+function M.keep_one_line(bufnr, winid)
+  if api.nvim_buf_line_count(bufnr) < 2 or not api.nvim_win_is_valid(winid) then
+    return
+  end
+  local pos = api.nvim_win_get_cursor(winid)
+  local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local line, col = join_lines(lines, pos[1], pos[2])
+  api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
+  pcall(api.nvim_win_set_cursor, winid, { 1, col })
+end
+
 --- Open a single-line input.
 ---@param opts table  # { title|prompt, default, theme, width, relative, on_submit, on_cancel, expand_env, secret, mask, completion, on_back, buttons }
 --- `expand_env = true` runs the submitted line through `lib.nvim.cross.fs.expand_path`
@@ -723,7 +771,9 @@ function M.open(opts)
   M.mark_opened()
   local bufnr = surf.bufnr
   local done = false
+  local row_text = "" -- what line 2 (the button row, when there is one) holds right now
 
+  --- The whole answer, also when `<CR>` was typed (or pasted along) before the split field was joined again.
   ---@return string
   local function get_line()
     -- The buffer can be gone while the window lives on (a forced swap of the buffer
@@ -731,14 +781,17 @@ function M.open(opts)
     if not api.nvim_buf_is_valid(bufnr) then
       return ""
     end
-    return api.nvim_buf_get_lines(bufnr, 0, 1, false)[1] or ""
+    local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    if has_buttons and #lines > 1 and lines[#lines] == row_text then
+      lines[#lines] = nil
+    end
+    return (join_lines(lines))
   end
 
   -- The button row, when there is one: line 2 of the buffer. `btn_focus` is the
   -- 1-based button the focus is on, nil while it is in the field (line 1).
   local btn_focus = nil
   local ranges = {}
-  local row_text = "" -- what line 2 holds right now
   local row_scroll = 0 -- the window's `leftcol` that `row_text` was laid out for
   local default_btn = 1 -- where <Down>/<Tab> land: the button <CR> would press anyway
   for i, id in ipairs(btn_ids) do
@@ -747,6 +800,7 @@ function M.open(opts)
     end
   end
 
+  local remask ---@type fun()|nil
   if opts.secret then
     local ns = api.nvim_create_namespace("lib_kit_input_secret_" .. bufnr)
     -- `conceal` takes a string: any other type (a number, `true`, a table from a config that
@@ -755,21 +809,9 @@ function M.open(opts)
     local mask = type(opts.mask) == "string" and opts.mask or "*"
     apply_mask(bufnr, ns, mask)
     protect_secret_buffer(bufnr)
-    -- `TextChangedP` too: a candidate picked in a completion popup is a change that fires
-    -- it, not `TextChangedI`, and was inserted unmasked.
-    autocmd.create({ "TextChangedI", "TextChangedP", "TextChanged" }, function()
+    remask = function()
       apply_mask(bufnr, ns, mask)
-    end, {
-      -- Buffer-local and in no group: a group shared by every prompt, cleared at each open,
-      -- took the first prompt's re-mask away when a second one opened (what was typed after
-      -- that showed in clear text), and one named after the buffer was a group and a record
-      -- per prompt that nothing ever removed. The autocmd goes with the buffer, which is
-      -- wiped when the float closes. `record = false`: a throwaway hook of one float (see
-      -- `lib.nvim.ui.kit.surface`).
-      buffer = bufnr,
-      record = false,
-      desc = "lib.nvim.ui.kit.input: re-mask secret input",
-    })
+    end
   end
 
   --- `action`: `true` submits (<CR>), `false` cancels (<Esc>), `"back"` steps
@@ -915,17 +957,12 @@ function M.open(opts)
     if lines[#lines] == row_text then
       lines[#lines] = nil
     end
-    local parts = {}
-    for _, l in ipairs(lines) do
-      if l ~= "" then
-        parts[#parts + 1] = l
-      end
-    end
-    local field = table.concat(parts, " ")
+    local pos = api.nvim_win_get_cursor(surf.winid)
+    local field, col = join_lines(lines, pos[1], pos[2])
     write_silently(function()
       api.nvim_buf_set_lines(bufnr, 0, -1, false, { field, row_text })
     end)
-    pcall(api.nvim_win_set_cursor, surf.winid, { 1, #field })
+    pcall(api.nvim_win_set_cursor, surf.winid, { 1, col })
   end
 
   if has_buttons then
@@ -1203,6 +1240,32 @@ function M.open(opts)
         desc = "lib.nvim.ui.kit.input: keep the field one line, the row under it and in view",
       }
     )
+  else
+    autocmd.create({ "TextChanged", "TextChangedI", "TextChangedP" }, function()
+      M.keep_one_line(bufnr, surf.winid)
+    end, {
+      buffer = bufnr,
+      record = false,
+      desc = "lib.nvim.ui.kit.input: keep the field one line",
+    })
+  end
+
+  if remask then
+    -- After the hook that joins a split field: what that one writes is masked too (a change made by an
+    -- autocmd fires no `TextChangedI` of its own).
+    -- `TextChangedP` too: a candidate picked in a completion popup is a change that fires
+    -- it, not `TextChangedI`, and was inserted unmasked.
+    autocmd.create({ "TextChangedI", "TextChangedP", "TextChanged" }, remask, {
+      -- Buffer-local and in no group: a group shared by every prompt, cleared at each open,
+      -- took the first prompt's re-mask away when a second one opened (what was typed after
+      -- that showed in clear text), and one named after the buffer was a group and a record
+      -- per prompt that nothing ever removed. The autocmd goes with the buffer, which is
+      -- wiped when the float closes. `record = false`: a throwaway hook of one float (see
+      -- `lib.nvim.ui.kit.surface`).
+      buffer = bufnr,
+      record = false,
+      desc = "lib.nvim.ui.kit.input: re-mask secret input",
+    })
   end
 
   vim.keymap.set({ "i", "n" }, "<CR>", function()
