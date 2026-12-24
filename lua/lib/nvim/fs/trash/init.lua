@@ -296,7 +296,9 @@ local function xdg_restore_blocking(path)
   local xdg = vim.env.XDG_DATA_HOME
   local base = (xdg ~= nil and xdg ~= "") and xdg or (vim.env.HOME .. "/.local/share")
   local info_dir, files_dir = base .. "/Trash/info", base .. "/Trash/files"
-  local wanted = vim.fs.normalize(path)
+  -- Both are real names: with `$NAME` expanded, `a/$X.md` also matched the entry of another file.
+  local literal = { expand_env = false }
+  local wanted = vim.fs.normalize(path, literal)
 
   local best, best_date
   for name, kind in vim.fs.dir(info_dir) do
@@ -309,7 +311,7 @@ local function xdg_restore_blocking(path)
           -- the spec percent-encodes the path
           orig = vim.fs.normalize((p:gsub("%%(%x%x)", function(h)
             return string.char(tonumber(h, 16))
-          end)))
+          end)), literal)
         end
         date = line:match("^DeletionDate=(.*)$") or date
       end

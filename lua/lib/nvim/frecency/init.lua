@@ -73,7 +73,8 @@ end
 ---@internal
 ---@return string
 local function default_dir()
-  return vim.fs.normalize(vim.fn.stdpath("data") .. "/lib.nvim/frecency")
+  -- a real directory: a `$` in it is no variable
+  return vim.fs.normalize(vim.fn.stdpath("data") .. "/lib.nvim/frecency", { expand_env = false })
 end
 
 ---A store handle for `opts.namespace`, creating it on first call and
@@ -88,8 +89,8 @@ function M.store(opts)
   )
 
   local namespace = opts.namespace
-  local dir =
-    vim.fs.normalize((type(opts.dir) == "string" and opts.dir ~= "") and opts.dir or default_dir())
+  local dir = (type(opts.dir) == "string" and opts.dir ~= "") and vim.fs.normalize(opts.dir)
+    or default_dir()
   local id = dir .. "/" .. namespace
   local existing = handles[id]
   if existing then
