@@ -400,8 +400,43 @@ function M.create(event, callback, opts)
   return id
 end
 
----@type (fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil)[]  By the number in the command of `write_guard`
-local guards = {}
+---@class Lib.Autocmd.WriteGuardEntry
+---@field guard fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil
+---@field id integer
+---@field key string    What a later registration of the same guard has in common, next to its group
+---@field owner table   The load of this module that registered it
+
+--- The guards by the number in the command of `write_guard`. Outside this module: the autocmds
+--- outlive a reload of it (`package.loaded` cleared), and have to find their functions again.
+---@type { last: integer, by_number: table<integer, Lib.Autocmd.WriteGuardEntry> }
+local guards = rawget(_G, "__lib_nvim_write_guards") or { last = 0, by_number = {} }
+rawset(_G, "__lib_nvim_write_guards", guards)
+
+---@internal
+--- Forget the guards whose autocmd is gone, and take away the one that an earlier load of this
+--- module registered under `key`: after a reload its owner registers it again.
+---@param key string
+---@param group integer|nil
+local function replace_guard(key, group)
+  local live = {}
+  for _, au in ipairs(vim.api.nvim_get_autocmds({ event = "BufWritePre" })) do
+    live[au.id or 0] = au
+  end
+  local numbers = vim.tbl_keys(guards.by_number)
+  table.sort(numbers)
+  local replaced = false
+  for _, number in ipairs(numbers) do
+    local entry = guards.by_number[number]
+    local au = live[entry.id]
+    if not au then
+      guards.by_number[number] = nil
+    elseif not replaced and entry.key == key and au.group == group and entry.owner ~= M then
+      M.delete(entry.id)
+      guards.by_number[number] = nil
+      replaced = true
+    end
+  end
+end
 
 ---@internal
 --- What the autocmd of `write_guard` executes: nothing, or the reason and an interrupt.
@@ -411,12 +446,12 @@ local guards = {}
 ---@param index integer
 ---@return string command
 function M._run_guard(index)
-  local guard = guards[index]
-  if not guard then
-    return "" -- this module was reloaded; whoever reloads it registers the guard again
+  local entry = guards.by_number[index]
+  if not entry then
+    return ""
   end
   local file = vim.fn.expand("<afile>")
-  local ok, verdict = pcall(guard, {
+  local ok, verdict = pcall(entry.guard, {
     event = "BufWritePre",
     buf = tonumber(vim.fn.expand("<abuf>")),
     file = file,
@@ -444,17 +479,28 @@ end
 --- An `error()` in a Lua callback does not cancel a typed `:w`; only Vimscript in the autocmd itself
 --- does, which is what this registers. It stops `:silent! w` as well. `:wall` ends at the first
 --- buffer that is refused, and typed-ahead keys are dropped. `:noautocmd w` gets past it.
+---
+--- The guard stays in force when this module is reloaded. Registered again after that, from the same
+--- file with the same group, scope and `desc`, it takes the place of the old one.
 ---@param guard fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil
 ---@param opts LibAutocmdOpts|nil  `raw` has no meaning here
 ---@return integer autocmd_id
 function M.write_guard(guard, opts)
   opts = vim.tbl_extend("force", {}, opts or {})
   opts.src = opts.src or caller_site()
-  guards[#guards + 1] = guard
-  opts._command = ("execute v:lua.require'lib.nvim.bindings.autocmd'._run_guard(%d)"):format(
-    #guards
-  )
-  return M.create("BufWritePre", guard, opts)
+  local key = vim.inspect({
+    (opts.src:gsub(":%-?%d+$", "")), -- the line moves when the file is edited
+    opts.buffer or opts.pattern or "*",
+    opts.desc or "",
+  })
+  -- by id: only an id is comparable after a reload, which forgets the names
+  replace_guard(key, type(opts.group) == "string" and M.group(opts.group) or opts.group)
+  guards.last = guards.last + 1
+  local number = guards.last
+  opts._command = ("execute v:lua.require'lib.nvim.bindings.autocmd'._run_guard(%d)"):format(number)
+  local id = M.create("BufWritePre", guard, opts)
+  guards.by_number[number] = { guard = guard, id = id, key = key, owner = M }
+  return id
 end
 
 --- Call `callback` whenever a buffer's `'modified'` flag may have changed.
