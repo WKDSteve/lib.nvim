@@ -39,23 +39,28 @@ it would have been lost, only that one: `name.keep-…` is the file itself.
 The specs use a stand-in for the program. Run on Windows itself (2026-12-24):
 
 - the scripts, also with a folder of 50 000 files;
-- a UNC path (`\\server\share\…`): not sent, `"unsure"`.
+- a file, a folder, and three files with a folder in one run: all in the bin and
+  back again, no second link left;
+- a UNC path (`\\server\share\…`): not sent, `"unsure"`. The file was written to
+  after that, and `for_good` with the old `identity` left it alone;
+- WSL, for files below `/mnt/<drive>`: into the bin and back. A name that ends in a dot is
+  refused; Windows would take the item beside it, the one without the dot;
+- long paths, with a program that has no check: a folder with a file of 259
+  characters goes to the bin, one with 261, 262, 281 or 300 was deleted for good,
+  and Windows said "done". With the check, 259 goes and 260 and 300 stay
+  (`"unsure"`). A single file with a path of 270 has its second link and is put back.
 
 Not run there, only against the stand-in:
 
 - a bin that is switched off, or too small for the item;
 - exFAT, where there are no hard links;
-- several large folders together (`"full"`);
-- an item that is replaced while the question is open.
+- several large folders together (`"full"`).
 
-A USB stick is only to be tried by hand. Two of these need neither administrator
-rights nor a change to the registry, with throwaway files:
-
-- Replaced: on a UNC path, take the `identity` of a file, `trash` it (`"unsure"`),
-  write to it, then `for_good` with that identity. The file has to stay.
-- Too small: a file grown with `SetLength` to more than the bin of its drive (it
-  needs that much free space). Alone it has to be put back; in a folder it must
-  not be sent; together with a small folder before it the result is `"full"`.
+A USB stick is only to be tried by hand. "Too small" needs neither administrator
+rights nor a change to the registry, with throwaway files: a file grown with
+`SetLength` to more than the bin of its drive. It needs that much free space
+(48.5 GB on a drive of 736 GB). Alone it has to be put back; in a folder it must
+not be sent; together with a small folder before it the result is `"full"`.
 
 Do not try `"full"` with folders that fit alone: if the check were wrong, they
 would push out what is in the bin.
