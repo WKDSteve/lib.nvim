@@ -111,7 +111,7 @@ kit.form({
     { name = "name", label = "Name" },                       -- <Esc> here skips
   },
   on_submit = function(values) end,
-  on_cancel = function() end,  -- only fires if a required field was <Esc>-ed
+  on_cancel = function() end,  -- a required field was <Esc>-ed, or a field's window closed (:q)
 })
 ```
 

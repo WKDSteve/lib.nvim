@@ -215,7 +215,7 @@ kit.popup({ type = "prompt", question = "Delete?", answer_type = "confirm", on_a
 | `toast`  | ephemeral top-right message; stacks; never steals focus; auto-dismiss |
 | `input`  | single-line insert-mode prompt; `<CR>` submits, `<Esc>` cancels; `secret = true` masks it as you type; `completion = "file"` (or any `getcompletion()` type) wires `<Tab>` to the native completion popup |
 | `live_input` | like `input`, but also debounces keystrokes into `on_change(query)` as you type — for filter/search boxes |
-| `form`   | sequential multi-field prompt — chained `input`s collected into one keyed table; `<Esc>` skips an optional field, aborts on a `required` one; `back = true` adds [back navigation](#form-multi-field) (`<BS>` on an empty field, `<S-Tab>`, a `[← Back] [Skip] [Next ↵]` button row, "(2/5)" in the title) |
+| `form`   | sequential multi-field prompt — chained `input`s collected into one keyed table; `<Esc>` skips an optional field, aborts on a `required` one, `:q` aborts on any; `back = true` adds [back navigation](#form-multi-field) (`<BS>` on an empty field, `<S-Tab>`, a `[← Back] [Skip] [Next ↵]` button row, "(2/5)" in the title) |
 | `sheet`  | every field of a form at once in ONE float — a labelled row each, inline validation (`required`, `validate`) shown under the field, `[ Submit ] [ Cancel ]` buttons; see [Sheet](#sheet-every-field-at-once) |
 | `select` | native themed list chooser (single/multi; `j`/`k`, `<CR>`, `<Tab>` mark) |
 | `prompt` | ask: `answer_type = "confirm"` (yes/no → boolean; starts on "No" unless `default` names a row) or `"text"` |
@@ -501,9 +501,12 @@ kit.form({
     { name = "ports", label = "Ports" },
   },
   on_submit = function(values) end,  -- { image = "...", name = "...", ports = "..." }
-  on_cancel = function() end,        -- fires only if a `required` field was <Esc>-ed
+  on_cancel = function() end,        -- a `required` field was <Esc>-ed, or a field's window closed
 })
 ```
+
+Closing a field's window (`:q`, or its tab) aborts the whole form, on an optional field too; only
+`<Esc>` (and `[Skip]`) skips one.
 
 Each field accepts the same options as `kit.input` (`default`, `theme`,
 `width`, `relative`, `expand_env`), falling back to `opts.theme`/`opts.width`/

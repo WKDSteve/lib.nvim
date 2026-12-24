@@ -20,6 +20,9 @@
 ---     sandbox.nvim's Name/Ports/Volumes/Env fields: Esc = "leave this one
 ---     blank", not "cancel everything").
 ---
+--- Closing the window of a field instead (`:q`, or its tabpage) aborts the whole form, on every
+--- field: `on_cancel` fires and no further field is shown.
+---
 --- `opts.back = true` (opt-in; without it the form behaves exactly as above)
 --- lets the user walk back through the chain to fix an earlier answer:
 ---   - from field `i > 1`, `<BS>` on an EMPTY field, `<S-Tab>` or `<C-p>` (or
@@ -152,6 +155,11 @@ function M.open(opts)
         end
         values[field.name] = field.default or ""
         step(i + 1)
+      end,
+      on_closed = function()
+        if opts.on_cancel then
+          opts.on_cancel()
+        end
       end,
     })
 

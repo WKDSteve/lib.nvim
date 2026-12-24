@@ -140,7 +140,8 @@ progress. >lua
           keyed result table (`{ fields = { { name, label, default?,
           required? }, ... }, on_submit(values), on_cancel? }`). <Esc> skips
           an optional field (keeps its default); <Esc> on a `required` field
-          aborts the whole form and fires `on_cancel` instead.
+          aborts the whole form and fires `on_cancel` instead, and so does
+          closing the window of any field (`:q`, or its tab).
   select  native themed list chooser (single/multi-select). This absorbed the
           former lib.nvim.ui.hover_select module, which has been removed.
   prompt  ask: `answer_type = "confirm"` (yes/no, boolean answer) or `"text"`.
