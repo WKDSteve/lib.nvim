@@ -87,7 +87,7 @@ return function(argv, opts, on_done)
       pcall(handle.close, handle)
     end
     local result = {
-      ok = (not timed_out) and code == 0,
+      ok = (not timed_out) and code == 0 and (signal or 0) == 0,
       code = code or -1,
       signal = signal or 0,
       stdout = table.concat(stdout_chunks),

@@ -43,6 +43,8 @@ Runs `cmd` (a shell command string) through `shell()` asynchronously. Uses
 `vim.system` when available; falls back to `vim.fn.jobstart` with buffered
 stdout/stderr on older Neovim. `cb(ok, res)` always fires, with
 `res = { code, signal, stdout, stderr }` (all defaulted so none are `nil`).
+A process killed by a signal has exit status 0 on POSIX; `code` is then
+`128 + signal` and `ok` is `false`, also for `run_blocking`.
 
 ### `run_blocking(cmd, opts?) -> OsRunResult`
 

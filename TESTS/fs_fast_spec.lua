@@ -370,4 +370,27 @@ return function(H)
 
   vim.fn.delete(root, "rf")
   vim.fn.delete(outside, "rf")
+
+  -- ── a tool killed by a signal (exit status 0) did not list everything ───────
+  if vim.fn.has("win32") == 0 then
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    local fake = dir .. "/fd"
+    vim.fn.writefile({ "#!/bin/sh", "echo " .. dir .. "/one", "kill -9 $$" }, fake)
+    uv.fs_chmod(fake, 493) -- 0755
+    local answer
+    -- a fresh module: the loaded one remembers where `fd` is
+    package.loaded["lib.nvim.fs.fast"] = nil
+    H.with_patched(vim.env, "PATH", dir .. ":" .. vim.env.PATH, function()
+      require("lib.nvim.fs.fast").list(dir, { tier = "fd" }, function() end, function(done_ok)
+        answer = done_ok
+      end)
+      vim.wait(10000, function()
+        return answer ~= nil
+      end, 10)
+    end)
+    package.loaded["lib.nvim.fs.fast"] = fast
+    eq(answer, false, "killed tool: the listing is not reported as complete")
+    vim.fn.delete(dir, "rf")
+  end
 end

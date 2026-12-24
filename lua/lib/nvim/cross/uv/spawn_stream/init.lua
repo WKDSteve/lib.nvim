@@ -161,7 +161,7 @@ return function(argv, opts, on_line, on_exit)
       return
     end
     local result = {
-      ok = (not timed_out) and code == 0,
+      ok = (not timed_out) and code == 0 and (signal or 0) == 0,
       code = code or -1,
       signal = signal or 0,
       timed_out = timed_out or false,
