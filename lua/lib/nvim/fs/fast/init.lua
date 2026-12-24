@@ -802,23 +802,43 @@ local function watch_libuv(root, o, report)
   end
   names[".git"] = true
 
+  ---@param dir string
+  local function drop(dir)
+    local handle = handles[dir]
+    handles[dir] = nil
+    if handle then
+      count = count - 1
+      pcall(handle.stop, handle)
+      if not handle:is_closing() then
+        handle:close()
+      end
+    end
+  end
+
+  ---A folder that was deleted or moved away: its handle, and those below it, belong to what was there. Kept,
+  ---they would stand for a new folder of the same name, which then nobody watches.
+  ---@param dir string
+  local function forget(dir)
+    if not handles[dir] then
+      return
+    end
+    local below = dir .. "/"
+    for _, path in ipairs(vim.tbl_keys(handles)) do
+      if path == dir or path:sub(1, #below) == below then
+        drop(path)
+      end
+    end
+  end
+
   local add
   ---@param dir string
   local function on_event(dir)
-    return function(err, filename)
+    return function(err, filename, events)
       if stopped then
         return
       end
       if err then
-        local handle = handles[dir]
-        handles[dir] = nil
-        if handle then
-          count = count - 1
-          pcall(handle.stop, handle)
-          if not handle:is_closing() then
-            handle:close()
-          end
-        end
+        drop(dir)
         report(dir)
         return
       end
@@ -827,6 +847,9 @@ local function watch_libuv(root, o, report)
         local path = M.norm(join(dir, filename))
         changed = recursive and parent(path) or dir
         if not recursive then
+          if events and events.rename then
+            forget(path)
+          end
           -- a folder that appeared is watched too
           local stat = uv.fs_stat(path)
           if stat and stat.type == "directory" and not handles[path] then
