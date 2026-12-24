@@ -13,6 +13,7 @@
 
 local copy = require("lib.nvim.fs.write._copy")
 local rename_new = require("lib.nvim.cross.fs.mutate._rename_new")
+local respelling = require("lib.nvim.cross.fs.mutate._respelling")
 local retry = require("lib.nvim.cross.fs.mutate._retry")
 
 local M = {}
@@ -74,8 +75,17 @@ function M.copy_file(src, dst, opts)
   return copy(src, dst, with_defaults(opts))
 end
 
+---Whether `dst` is the name `src` has already, in other upper and lower case, on a file system that ignores case:
+---`dst` is there then, but a rename replaces nothing. False in doubt, and for two hard links `Foo` and `foo`.
+---@param src string
+---@param dst string
+---@return boolean
+function M.is_respelling(src, dst)
+  return respelling(uv(), src, dst)
+end
+
 ---Rename a file or a folder. A file that has the name `dst` is replaced; with `opts.excl` that is an error (`EEXIST`),
----even if it turns up at the last moment.
+---even if it turns up at the last moment. `Foo` to `foo` is none (`M.is_respelling`).
 ---@param src string
 ---@param dst string
 ---@param opts? Lib.Cross.Fs.Mutate.TargetOpts

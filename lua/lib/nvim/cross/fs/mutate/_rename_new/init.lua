@@ -9,6 +9,10 @@
 ---     The rename then replaces that empty file, unless somebody has written into it by then.
 ---   * A folder has no hard links either: an empty folder takes the name, and a rename replaces a folder only while
 ---     it is empty. Windows replaces no folder, so there the rename alone does it.
+---   * `Foo` to `foo` where the file system ignores case: the name is there, but it is the file's own, and nobody else
+---     can take it. A plain rename.
+
+local respelling = require("lib.nvim.cross.fs.mutate._respelling")
 
 local WINDOWS = package.config:sub(1, 1) == "\\"
 
@@ -40,6 +44,9 @@ return function(io, from, to)
     return nil, err, code
   end
   if io.fs_lstat(to) then
+    if respelling(io, from, to) then
+      return io.fs_rename(from, to)
+    end
     return nil, taken, "EEXIST"
   end
   -- not for a symlink: macOS would link what it points to

@@ -395,6 +395,7 @@ local specs = {
   "fs_write_callers_spec.lua",
   "fs_copy_file_spec.lua",
   "mutate_excl_spec.lua",
+  "mutate_respelling_spec.lua",
   "fs_etag_spec.lua",
   "fs_latest_file_spec.lua",
   "clipboard_image_spec.lua",

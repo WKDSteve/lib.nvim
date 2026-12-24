@@ -179,6 +179,7 @@ M.copy_file(src: string, dst: string, opts?): boolean ok, string|nil err
   -- dst is replaced once the copy is complete; src and dst being one file is an error
   -- opts.excl (copy_file, rename_file): EEXIST instead of replacing dst; M.has_excl tells an older lib.nvim apart
 M.rename_file(src: string, dst: string, opts?): boolean ok, string|nil err
+M.is_respelling(src: string, dst: string): boolean  -- Foo -> foo where the file system ignores case: replaces nothing
 M.mkdir_p(path: string, opts?): boolean ok, string|nil err
 M.symlink(target: string, link_path: string, is_dir?: boolean, opts?): boolean ok, string|nil err
   -- is_dir matters on Windows only (uv_fs_symlink's dir flag); target need not exist
