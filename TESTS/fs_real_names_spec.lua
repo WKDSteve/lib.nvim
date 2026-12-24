@@ -192,6 +192,20 @@ return function(H)
       package.loaded["lib_real_mods." .. name] = nil
     end
     eq(table.concat(loaded, " "), "only_real", "require.dir: the modules of the config folder")
+
+    -- ── patterns.detect: the walked folder ──────────────────────────────
+    write(real .. "/detect/lua/only_real.lua", "return 1\n")
+    write(real .. "/detect/TESTS/skipped.lua", "return 1\n")
+    write(other .. "/detect/lua/only_other.lua", "return 1\n")
+    local detect = require("lib.nvim.patterns.detect")
+    local scanned = {}
+    H.with_patched(detect, "scan_file", function(path)
+      scanned[#scanned + 1] = path
+      return {}
+    end, function()
+      detect.scan(real .. "/detect")
+    end)
+    eq(table.concat(scanned, " "), real .. "/detect/lua/only_real.lua", "patterns.detect: the root")
   end
 
   vim.env.LIB_REAL_SPEC = "val"
