@@ -89,9 +89,10 @@ function M.open(opts)
     stop_timer()
     local line = query()
     local had_focus = api.nvim_get_current_win() == surf.winid
-    local opened_before = input.opened_count()
-    surf:close()
-    local ok, err = pcall(function()
+    -- Leaves insert mode, except when a callback opened the next prompt or the focus was in another window.
+    local ok, err = input.finish_typing(had_focus, function()
+      surf:close()
+    end, function()
       if submit then
         if opts.on_submit then
           opts.on_submit(line)
@@ -100,14 +101,6 @@ function M.open(opts)
         opts.on_cancel()
       end
     end)
-    -- Leave insert mode, as `kit.input` does and with the same two exceptions: a callback opened the next
-    -- prompt, whose `:startinsert` a `:stopinsert` pending from here would undo; or the prompt was closed from
-    -- elsewhere while the user types in another window, whose mode is not this one's to change.
-    if had_focus and input.opened_count() == opened_before then
-      pcall(function()
-        vim.cmd("stopinsert")
-      end)
-    end
     if not ok then
       error(err, 0)
     end

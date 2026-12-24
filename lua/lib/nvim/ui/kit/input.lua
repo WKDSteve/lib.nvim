@@ -123,7 +123,9 @@ end
 
 ---@internal
 --- Close a window that was typed into, run its callback, and leave Insert mode -- unless the callback opened the
---- next window to type into (`mark_opened`), or the focus was elsewhere: that window's mode is the user's.
+--- next window to type into, or the focus was elsewhere: that window's mode is the user's. A window to type into is
+--- one that counted itself (`mark_opened`), or a prompt buffer that is not the kit's (Telescope, snacks.nvim): its
+--- own `:startinsert` was ignored while this Insert mode was on, so it has to keep it.
 ---@param had_focus boolean  # the window was the current one
 ---@param close fun()
 ---@param callback? fun()
@@ -132,11 +134,14 @@ end
 function M.finish_typing(had_focus, close, callback)
   local before = opened
   close()
+  local back_to = api.nvim_get_current_win()
   local ok, err = true, nil
   if callback then
     ok, err = pcall(callback)
   end
-  if had_focus and opened == before then
+  local foreign_prompt = api.nvim_get_current_win() ~= back_to
+    and vim.bo[api.nvim_get_current_buf()].buftype == "prompt"
+  if had_focus and opened == before and not foreign_prompt then
     pcall(function()
       vim.cmd("stopinsert")
     end)
@@ -868,9 +873,9 @@ function M.open(opts)
     done = true
     local line = get_line()
     local had_focus = api.nvim_get_current_win() == surf.winid
-    local opened_before = opened
-    surf:close()
-    local ok, err = pcall(function()
+    local ok, err = M.finish_typing(had_focus, function()
+      surf:close()
+    end, function()
       if action == "back" then
         if opts.on_back then
           opts.on_back(line)
@@ -886,7 +891,7 @@ function M.open(opts)
         opts.on_cancel()
       end
     end)
-    -- Leave insert mode now that the prompt is gone (a lingering mode state
+    -- `finish_typing` leaves insert mode now that the prompt is gone (a lingering mode state
     -- otherwise) -- unless a callback opened the next prompt of a chain (a
     -- form's next field, or the one before it; a sheet, a picker, a live_input:
     -- anything that counts itself with `mark_opened`). That prompt is waiting for
@@ -894,11 +899,6 @@ function M.open(opts)
     -- stopping here as well would strand it in Normal mode, where the first
     -- thing typed is a command. Nor when the prompt did not have the focus (closed by
     -- a timer, say): then the mode is that of the window the user is typing in.
-    if had_focus and opened == opened_before then
-      pcall(function()
-        vim.cmd("stopinsert")
-      end)
-    end
     if opts.secret then
       M.scrub_insert_traces()
     end
