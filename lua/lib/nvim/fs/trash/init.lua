@@ -72,7 +72,8 @@ end
 
 ---@internal
 ---Where the fallback moves `path`: a name that is still free in the trash, numbered as `gio trash` does
----(`x.2.txt`). `fs_rename` would silently replace an earlier trashed file of the same name.
+---(`x.2.txt`). `fs_rename` would silently replace an earlier trashed file of the same name. A name with a note in
+---`info/` is taken, too: the note is about another file, and a restore of that one would bring this one.
 ---@param trash_dir string
 ---@param path string
 ---@return string path  without a trailing slash
@@ -81,12 +82,16 @@ local function xdg_trash_target(trash_dir, path)
   path = #path > 1 and path:gsub("/+$", "") or path
   local name = vim.fn.fnamemodify(path, ":t")
   local stem, ext = name:match("^(.+)(%.[^.]*)$")
-  local dest, n = trash_dir .. "/" .. name, 1
-  while uv.fs_lstat(dest) do
+  local info_dir = trash_dir:gsub("files$", "info")
+  local free, n = name, 1
+  while
+    uv.fs_lstat(trash_dir .. "/" .. free)
+    or uv.fs_lstat(info_dir .. "/" .. free .. ".trashinfo")
+  do
     n = n + 1
-    dest = ("%s/%s.%d%s"):format(trash_dir, stem or name, n, ext or "")
+    free = ("%s.%d%s"):format(stem or name, n, ext or "")
   end
-  return path, dest
+  return path, trash_dir .. "/" .. free
 end
 
 ---@internal

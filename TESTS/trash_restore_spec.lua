@@ -208,6 +208,17 @@ return function(H)
     end)
     eq(H.read_lines(orig)[1], "the copy", "... the copy that is there is restored")
     vim.fn.delete(orig)
+
+    -- the fallback does not take the name of a note that is still there
+    local other = make("lost.2.txt", "another file")
+    vim.fn.mkdir(base .. "/none")
+    H.with_patched(vim.env, "XDG_DATA_HOME", base, function()
+      H.with_patched(vim.env, "PATH", base .. "/none", function()
+        ok(trash.trash_blocking(other), "fallback beside a note: trashed")
+        eq(trash.restore_blocking(orig), false, "... and no other file is restored for it")
+      end)
+    end)
+    eq(vim.uv.fs_lstat(orig), nil, "... nothing at the place of the other file")
   end
 
   -- The answer comes on the main loop, where the caller may touch buffers (`vim.notify` as in the README).
