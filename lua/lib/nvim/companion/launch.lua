@@ -40,7 +40,8 @@ function M.rtp_value(path)
   return (p:gsub("[ ,\\]", "\\%0"))
 end
 
----The inner command: the `nvim` that becomes the companion. Pure.
+---The inner command: the `nvim` that becomes the companion. Pure, but for the look at PATH on Windows
+---(`cross.batch_argv`).
 ---@param opts Lib.Companion.InnerOpts
 ---@return string[]|nil argv
 ---@return string|nil err
@@ -64,6 +65,11 @@ function M.inner_argv(opts)
     server,
     opts.id
   )
+  -- `progpath` is an nvim.exe; a batch file in its place would have cmd.exe read all of this
+  local ok, err = batch_argv.check(argv)
+  if not ok then
+    return nil, "cannot start nvim: " .. tostring(err)
+  end
   return argv
 end
 
@@ -169,13 +175,10 @@ local function cmd_safe(argv)
   if name == "cmd" or name == "cmd.exe" then
     return batch_argv.check_cmd(argv)
   end
-  if batch_argv.is_batch(argv[1]) then
-    return batch_argv.check(argv)
-  end
-  return true
+  return batch_argv.check(argv) -- true for a program that is no batch file
 end
 
----Expand `template` around `inner`. Pure.
+---Expand `template` around `inner`. Pure, but for the look at PATH on Windows (`cross.batch_argv`).
 ---
 ---Fails when the template is not a non-empty list of strings, holds no `{cmd}`
 ---/ `{shell}` / `{applescript}`, the inner argv cannot be quoted for a shell

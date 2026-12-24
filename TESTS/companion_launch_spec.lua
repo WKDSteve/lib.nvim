@@ -187,6 +187,46 @@ return function(H)
   )
   ok(launch.expand({ "xterm", "-e", "{cmd}" }, { "a&b" }, "T"), "no cmd.exe: nothing to check")
 
+  -- Windows: a terminal named without its path is looked up, and the direct start is checked too
+  do
+    local names = {
+      "lib.nvim.cross.platform.is_windows",
+      "lib.nvim.cross.batch_argv",
+      "lib.nvim.companion.launch",
+    }
+    local saved = {}
+    for _, name in ipairs(names) do
+      saved[name] = package.loaded[name]
+      package.loaded[name] = nil
+    end
+    package.loaded[names[1]] = function()
+      return true
+    end
+    local saved_exepath = rawget(vim.fn, "exepath")
+    vim.fn.exepath = function(name)
+      return name == "myterm" and "C:\\x\\myterm.CMD" or ""
+    end
+    local done, problem = pcall(function()
+      local win = require("lib.nvim.companion.launch")
+      local got, why = win.expand({ "myterm", "{cmd}" }, { "C:/a&b/nvim.exe" }, "T")
+      eq(got, nil, "a bare name of a batch file: refused")
+      ok(why:find("cannot start the terminal", 1, true), "and says so: " .. why)
+      ok(win.expand({ "myterm", "{cmd}" }, { "C:/a/nvim.exe" }, "T"), "plain words may start it")
+      ok(win.expand({ "wt.exe", "{cmd}" }, { "C:/a&b/nvim.exe" }, "T"), "an .exe gets any word")
+      local direct = vim.tbl_extend("force", inner, { progpath = "C:/x/nvim.cmd" })
+      got, why = win.inner_argv(direct)
+      eq(got, nil, "the direct start of a batch file: refused")
+      ok(why:find("cannot start nvim", 1, true), "and says so: " .. why)
+      direct.progpath = "C:/a&b/nvim.exe"
+      ok(win.inner_argv(direct), "the direct start of an nvim.exe")
+    end)
+    rawset(vim.fn, "exepath", saved_exepath)
+    for _, name in ipairs(names) do
+      package.loaded[name] = saved[name]
+    end
+    assert(done, problem)
+  end
+
   -- the whole argv, default terminal or a template
   local full = launch.argv(inner, nil, env("linux", { "xterm" }), "Mem")
   eq(full[1], "xterm", "argv: default terminal of the env")
