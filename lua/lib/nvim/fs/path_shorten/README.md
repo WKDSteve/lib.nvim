@@ -19,7 +19,7 @@ path_shorten("/home/user/projects/big-repo/src/deep/nested/file.lua", nil, { sty
 
 Preserves the path's start (drive letter or root) and the filename at the
 end, collapsing a variable-length middle section into a single ellipsis
-(`"…"` by default) until the result fits within `max_len` characters. Falls
+(`"…"` by default) until the result fits within `max_len` bytes (never cut inside a character). Falls
 back through several strategies as the budget shrinks: full-middle collapse,
 then progressively fewer trailing segments kept, then finally an ellipsis
 plus as many trailing characters of the raw path as fit. If `path` already

@@ -379,6 +379,7 @@ local specs = {
   "spawn_shell_refusal_spec.lua",
   "hooks_spec.lua",
   "fs_portable_spec.lua",
+  "path_shorten_spec.lua",
   "resolve_lib_nvim_spec.lua",
   "relpath_spec.lua",
   "config_spec.lua",

@@ -179,13 +179,37 @@ local function strlen(s)
   return #s
 end
 
+---@internal
+--- `ell` and as much of the end of `s` as fits into `max_len` bytes; a character that fits only in part is left out.
+--- @param s string
+--- @param ell string
+--- @param max_len integer
+--- @return string
+local function tail(s, ell, max_len)
+  local allowed = max_len - strlen(ell)
+  if allowed <= 0 then
+    return ell
+  end
+  if strlen(s) > allowed then
+    s = s:sub(-allowed)
+    -- (at most three bytes follow the first one of a character: a name that is not UTF-8 is not eaten up)
+    for _ = 1, 3 do
+      if not s:match("^[\128-\191]") then
+        break
+      end
+      s = s:sub(2)
+    end
+  end
+  return ell .. s
+end
+
 --- Shorten a path for display. Default ("fit") style preserves the first
 --- meaningful segment (drive or root marker) and the last segment (filename),
 --- collapsing the middle with an ellipsis until the result fits `max_len`.
 --- "label" style always shows "<root>/<ellipsis>/<parent>/<file>", ignoring
 --- `max_len`.
 --- @param path string full path to shorten
---- @param max_len integer|nil maximum allowed length (characters, >=1); ignored for style "label"
+--- @param max_len integer|nil maximum allowed length (bytes, >=1; a longer ellipsis is shown alone); ignored for style "label"
 --- @param opts? Lib.Fs.PathShortenOpts
 --- @return string shortened path
 return function(path, max_len, opts)
@@ -216,11 +240,7 @@ return function(path, max_len, opts)
   local n = #parts
 
   if n == 0 then
-    if strlen(path) <= max_len then
-      return path
-    else
-      return ell .. path:sub(-math.max(1, max_len - 1))
-    end
+    return tail(path, ell, max_len)
   end
 
   local has_root = parts[1] == ""
@@ -240,13 +260,8 @@ return function(path, max_len, opts)
   -- If even "first + sep + last" does not fit, then show ellipsis + truncated filename (right-aligned)
   local min_needed = strlen(first_part) + strlen(sep) + strlen(last_part)
   if min_needed > max_len then
-    local allowed_for_last = math.max(1, max_len - strlen(ell))
-    local last_visible = last_part
-    if strlen(last_part) > allowed_for_last then
-      -- truncate from left to keep the filename end visible (byte-based)
-      last_visible = last_part:sub(-allowed_for_last)
-    end
-    return ell .. last_visible
+    -- truncate from left to keep the filename end visible (byte-based)
+    return tail(last_part, ell, max_len)
   end
 
   -- 1) Try collapsing entire middle to ellipsis: first + sep + ell + sep + last
@@ -294,10 +309,5 @@ return function(path, max_len, opts)
   end
 
   -- 3) Last resort: show ellipsis + as much of the rightmost characters as fits
-  local allowed = max_len - strlen(ell)
-  if allowed <= 0 then
-    return ell
-  end
-  local tail = path:sub(-allowed)
-  return ell .. tail
+  return tail(path, ell, max_len)
 end
