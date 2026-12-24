@@ -66,7 +66,7 @@ normalize.trim(s)                    -- non-string -> ""
 normalize.clamp(n, min, max)         -- either bound may be nil (unbounded)
 normalize.coalesce(a, b, c)          -- first non-nil argument
 normalize.path_kind(p)               -- "file" | "directory" | "" (via vim.uv.fs_stat)
-normalize.normalize_path(p)          -- ~/$VAR/%VAR% expansion (lib.nvim.cross.fs.expand_path) then vim.fs.normalize
+normalize.normalize_path(p)          -- ~/$VAR/%VAR% expansion (lib.nvim.cross.fs.expand_path) then vim.fs.normalize; { literal = true } for a real file name
 normalize.dedup_strings(list)        -- order-preserving, string entries only
 normalize.normalize_switch_group(v, key)  -- keymaps = false -> { enable = false }, see below
 ```
