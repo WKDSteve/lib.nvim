@@ -5,6 +5,8 @@
 --- names the full path, starts on "No" and ignores keys typed before it was there (`dialog.yesno`,
 --- `unprompted`). For a file the user picked there is nothing to ask: such callers do not come here.
 
+local literal = require("lib.nvim.fs.literal")
+
 local uv = vim.uv or vim.loop
 
 ---@param path string
@@ -34,7 +36,7 @@ return function(path, open, warn)
   local full = absolute(path)
   local names = vim.fn.strtrans(full)
   local real = stat and uv.fs_realpath(path)
-  if real and vim.fs.normalize(real) ~= vim.fs.normalize(full) then
+  if real and literal.normalize(real) ~= literal.normalize(full) then
     names = names .. "\nwhich is\n" .. vim.fn.strtrans(real)
   end
 
