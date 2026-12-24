@@ -186,8 +186,7 @@ return function(H)
     "yaml.encode: a string containing ': ' is quoted so it isn't split"
   )
 
-  -- The shared null sentinel round-trips to "key omitted" -- simple_parse's
-  -- own documented null-as-absence design, not a new asymmetry.
+  -- The shared null sentinel round-trips as the sentinel.
   local null_encoded = yaml.encode({ a = 1, b = yaml_null.NULL })
   ok(
     null_encoded:find("b: null", 1, true) ~= nil,
@@ -195,11 +194,7 @@ return function(H)
   )
   local null_roundtrip = yaml.simple_parse(null_encoded)
   eq(null_roundtrip.a, 1, "yaml.encode: sibling of a null value survives")
-  eq(
-    null_roundtrip.b,
-    nil,
-    "yaml.encode: null value round-trips to an omitted key, per simple_parse's design"
-  )
+  ok(yaml_null.is_null(null_roundtrip.b), "yaml.encode: a null value survives the round trip")
 
   eq(yaml.encode({}), "", "yaml.encode: an empty table encodes to the empty document")
 
