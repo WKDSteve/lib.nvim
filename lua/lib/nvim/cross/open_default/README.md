@@ -37,11 +37,14 @@ or a folder. It is read on every call, in any case.
 
 | `NVIM_MACHINE_ROLE` | file, folder | URL (also `file:`) |
 | --- | --- | --- |
-| `workstation` | `explorer.exe <path>` | `rundll32.exe` |
+| `workstation` | `explorer.exe "<path>"` | `rundll32.exe` |
 | anything else, empty, not set | `rundll32.exe` | `rundll32.exe` |
 
 Both start by their full path, from `%SystemRoot%` (else `%windir%`); on WSL from
 the `system32` folder of Windows on `$PATH`. Without either it is the bare name.
+The path is always quoted for `explorer.exe`, which otherwise cuts it at a comma
+and opens Documents (a drive root, `C:\`, needs no quotes). WSL builds that command
+line itself, so a path with a comma goes to `rundll32.exe` there.
 `explorer.exe` exits 1 also when it opened the path, which `opts.on_exit` reports
 as it is.
 
