@@ -18,6 +18,13 @@ return function(H)
   eq(escape("'\226\128\153'"), "''\226\128\153\226\128\153''", "a mix is doubled quote by quote")
   eq(select("#", escape("x")), 1, "a single return value")
 
+  local inline = require("lib.nvim.cross.powershell").inline
+  eq(
+    inline("param($A, [switch]$B)", { { "A", "it's" }, { "B", true } }),
+    "& {\nparam($A, [switch]$B)\n} -A 'it''s' -B",
+    "inline: values are quoted, a switch has none"
+  )
+
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
     local name = "x\226\128\153; Write-Output INJECTED; \226\128\153"
     local res = vim

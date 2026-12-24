@@ -13,8 +13,8 @@
 ---   Windows → win_reveal.ps1, which runs explorer.exe /select,"<path>" (file,
 ---             reveal) or explorer.exe <dir> and then RAISES the resulting
 ---             window (see below)
----   WSL     → the same script via powershell.exe, after converting both the
----             target and the script path with `wslpath -w`
+---   WSL     → the same script via powershell.exe, after converting the
+---             target with `wslpath -w`
 ---   macOS   → open -R <file> / open <dir>; open -R for a bundle (`X.app`), which `open` would start
 ---   Linux   → the first available manager on PATH. Revealing a FILE only
 ---             uses a manager known to select it (nautilus, nemo, dolphin,
@@ -91,7 +91,7 @@ local function to_win_sep(path)
 end
 
 ---@internal
----Absolute path of win_reveal.ps1, which ships next to this file.
+---The text of win_reveal.ps1, which ships next to this file.
 ---Resolved from this chunk's own source rather than `nvim_get_runtime_file`
 ---so it also works when lib.nvim is loaded from outside 'runtimepath'.
 ---@return string|nil
@@ -101,8 +101,7 @@ local function win_script()
     return nil
   end
   local path = vim.fn.fnamemodify(source:sub(2), ":h") .. "/win_reveal.ps1"
-  local uv = vim.uv or vim.loop
-  return uv.fs_stat(path) and path or nil
+  return (require("lib.nvim.fs.read")(path))
 end
 
 ---@internal
@@ -175,35 +174,17 @@ local function win_reveal_argv(win_path, select, reuse, wsl)
     return nil
   end
 
-  local script_arg ---@type string|nil
-  if wsl then
-    -- powershell.exe is a Windows process: it cannot read the /mnt/... form.
-    script_arg = require("lib.nvim.cross.fs.wslpath").to_win(script)
-    if not script_arg then
-      return nil
-    end
-  else
-    script_arg = to_win_sep(script)
-  end
-
-  local argv = {
-    exe,
-    "-NoProfile",
-    "-NonInteractive",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-File",
-    script_arg,
-    "-Path",
-    win_path,
-  }
+  local params = { { "Path", win_path } } ---@type { [1]: string, [2]: string|true }[]
   if select then
-    argv[#argv + 1] = "-Select"
+    params[#params + 1] = { "Select", true }
   end
   if reuse then
-    argv[#argv + 1] = "-Reuse"
+    params[#params + 1] = { "Reuse", true }
   end
-  return argv
+  -- The text of the script, not its file: a file is refused where the execution policy of the machine allows no
+  -- unsigned script, and Windows would have to reach a file of WSL first.
+  local text = require("lib.nvim.cross.powershell").inline(script, params)
+  return { exe, "-NoProfile", "-NonInteractive", "-Command", text }
 end
 
 ---@internal

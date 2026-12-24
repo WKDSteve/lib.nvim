@@ -27,8 +27,8 @@ and preview paths — are *open with the default app*, i.e.
   and `/select,C:/x/y` in particular opens the wrong folder instead of
   failing. A space after the comma makes explorer.exe drop the path and open
   Documents; without the quotes it splits the path at a comma.
-- **WSL**: the same script through `powershell.exe`, after converting both
-  the target and the script path with `wslpath -w`. When the target has no
+- **WSL**: the same script through `powershell.exe`, after converting the
+  target with `wslpath -w`. When the target has no
   Windows-side equivalent, falls back to the Linux managers below.
 - **macOS**: `open -R <file>` / `open <dir>`. A bundle (`X.app`) is a folder that
   `open` would start: it is selected with `open -R` too.

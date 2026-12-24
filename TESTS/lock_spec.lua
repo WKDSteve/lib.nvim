@@ -155,31 +155,48 @@ return function(H)
     end
   end
 
-  -- The helper script in the cache folder is this version's, whatever lay there before.
+  -- No script file: PowerShell refuses one where the execution policy allows no unsigned script.
   do
-    local cache = dir .. "cache"
-    vim.fn.mkdir(cache, "p")
-    local script = cache .. "/lib_nvim_fs_lock.ps1"
-    write_file(script, "# of an older version")
     local ran
     H.with_patched(vim.fn, "has", function(what)
       return what == "win32" and 1 or 0
     end, function()
-      H.with_patched(vim.fn, "stdpath", function()
-        return cache
+      H.with_patched(vim, "system", function(argv)
+        ran = argv
       end, function()
-        H.with_patched(vim, "system", function(argv)
-          ran = argv
-        end, function()
-          lock.who(dir .. "unlocked.txt", function() end)
-        end)
+        lock.who(dir .. "it's.txt", function() end)
       end)
     end)
-    ok(ran and vim.tbl_contains(ran, script), "who: runs the script of the cache folder")
-    ok(
-      table.concat(vim.fn.readfile(script), "\n"):find("RmStartSession", 1, true) ~= nil,
-      "who: a script of another version is replaced"
-    )
+    eq(#ran, 5, "who: program, switches, text")
+    eq(ran[4], "-Command", "who: the script is handed over as text")
+    for _, word in ipairs({ "-ExecutionPolicy", "Bypass", "-File", "-EncodedCommand" }) do
+      ok(not vim.tbl_contains(ran, word), "who: without " .. word)
+    end
+    ok(ran[5]:find("RmStartSession", 1, true) ~= nil, "who: the text is the lookup")
+    ok(vim.endswith(ran[5], "-Path '" .. dir .. "it''s.txt'"), "who: the path, quoted")
+  end
+
+  -- The real lookup under the strictest policy, set for the started program only. A holder is found, so the lookup ran.
+  if is_windows then
+    local path = dir .. "it\226\128\153s 'held'.txt"
+    write_file(path, "held")
+    local handle = assert(vim.uv.fs_open(path, "r", 420))
+    local before = vim.env.PSExecutionPolicyPreference
+    vim.env.PSExecutionPolicyPreference = "Restricted"
+    local done, holders, werr = false, nil, nil
+    lock.who(path, function(h, e)
+      holders, werr, done = h, e, true
+    end)
+    vim.env.PSExecutionPolicyPreference = before
+    vim.wait(90000, function()
+      return done
+    end, 20)
+    vim.uv.fs_close(handle)
+    eq(werr, nil, "who: runs under the policy Restricted: " .. tostring(werr))
+    local pids = vim.tbl_map(function(h)
+      return h.pid
+    end, holders or {})
+    ok(vim.tbl_contains(pids, vim.uv.os_getpid()), "who: this Neovim holds the file")
   end
 
   -- A PowerShell that cannot be started is an answer, not an error out of `who`; a folder exists.

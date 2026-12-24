@@ -18,9 +18,7 @@
 local M = {}
 
 local uv, fn = vim.uv or vim.loop, vim.fn
-local atomic = require("lib.nvim.fs.write.atomic")
-local mkdirp = require("lib.nvim.fs.mkdirp")
-local read = require("lib.nvim.fs.read")
+local inline = require("lib.nvim.cross.powershell").inline
 
 ---@internal
 ---@return boolean
@@ -29,8 +27,8 @@ local function is_windows()
 end
 
 -- P/Invoke shim for the Restart Manager, compiled per call by `Add-Type`.
--- Shipped as a file rather than a `-Command` string: the C# is full of quotes
--- that would otherwise need escaping through two layers.
+-- Handed over as the text of `-Command`, not as a file: a file is refused where
+-- the execution policy of the machine allows no unsigned script.
 local PS_SCRIPT = [==[
 param([Parameter(Mandatory=$true)][string]$Path)
 
@@ -106,37 +104,6 @@ function M.supported()
   return is_windows()
 end
 
----@internal
----Materialize the helper script under `stdpath("cache")`. A file that is there is only taken when it
----holds this very text: it can be the one of an older lib.nvim, or one cut short while it was written.
----
----`stdpath("cache")` is where Neovim *would* keep its cache, not a directory
----it promises already exists: nothing creates it until something writes
----there, so on a fresh machine -- a CI runner, a first run after a clean
----install -- it is simply absent. `writefile` does not create parents, so it
----failed with `E482: Can't open file ... no such file or directory`, and
----`who`/`report` then reported "cannot write helper script" on a perfectly
----healthy Windows box. Creating the directory first is the whole fix.
----@return string|nil path
----@return string|nil err
-local function ensure_script()
-  local dir = fn.stdpath("cache")
-  local path = dir .. "/lib_nvim_fs_lock.ps1"
-  if read(path) == PS_SCRIPT then
-    return path, nil
-  end
-  local made, mkerr = mkdirp(dir)
-  if not made then
-    return nil, tostring(mkerr)
-  end
-  -- atomic: another Neovim's PowerShell may be reading it
-  local ok, err = atomic(path, PS_SCRIPT)
-  if not ok then
-    return nil, tostring(err)
-  end
-  return path, nil
-end
-
 ---Attempt the very operation that fails in the wild — a rename — and undo it
 ---when it unexpectedly succeeds.
 ---
@@ -202,22 +169,16 @@ function M.who(path, cb, opts)
     return
   end
 
-  local script, serr = ensure_script()
-  if not script then
-    cb(nil, "cannot write helper script: " .. tostring(serr))
-    return
-  end
-
   local exe = (fn.executable("pwsh") == 1) and "pwsh" or "powershell"
   local timeout = (opts and opts.timeout) or 60000
   local started, why = pcall(
     vim.system,
-    { exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", path },
+    { exe, "-NoProfile", "-NonInteractive", "-Command", inline(PS_SCRIPT, { { "Path", path } }) },
     -- Its own working directory, not Neovim's: on Windows a process's cwd
     -- holds that folder, and the folder asked about is usually the one Neovim
     -- stands in (a move of it just failed). Inheriting it, the lookup itself
     -- held the folder for its whole run and made the user's retry fail too.
-    { text = true, timeout = timeout, cwd = vim.fs.dirname(script) },
+    { text = true, timeout = timeout, cwd = vim.env.SystemRoot or uv.os_tmpdir() },
     vim.schedule_wrap(function(res)
       if res.code == 124 then -- vim.system reports its own timeout kill as 124
         cb(nil, ("holder lookup timed out after %d ms"):format(timeout))
