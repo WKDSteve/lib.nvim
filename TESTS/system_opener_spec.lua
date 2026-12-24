@@ -116,6 +116,35 @@ return function(H)
     on("linux")
     open(urls[1], { prefer_ui_open = false })
     eq(argvs[1], { "xdg-open", urls[1] }, "linux: xdg-open as before")
+
+    -- the configured command is a setting: it stays as it is, for the next target
+    on("linux")
+    local cfg = { prefer_ui_open = false, open_cmd_unix = { "my-open", "<url>" } }
+    open(urls[1], cfg)
+    open(urls[2], cfg)
+    eq(argvs[2], { "my-open", urls[2] }, "linux: the second target is opened, not the first again")
+    eq(cfg.open_cmd_unix, { "my-open", "<url>" }, "... and the setting is unchanged")
+
+    -- a file whose name starts with a dash is a file, not an option of the program
+    on("linux")
+    open("-n.pdf", { prefer_ui_open = false })
+    eq(argvs[1], { "xdg-open", "./-n.pdf" }, "linux: a name with a dash in front")
+    on("linux")
+    open("-n.pdf")
+    eq(argvs[1], { "ui.open", "./-n.pdf" }, "linux: ... also for vim.ui.open")
+
+    -- a program that is not there: an answer, not an error out of the call
+    on("linux")
+    H.with_patched(vim.fn, "jobstart", function()
+      error("Vim:E475: Invalid value for argument cmd: 'my-open' is not executable")
+    end, function()
+      for _, on_exit in ipairs({ false, function() end }) do
+        cfg.on_exit = on_exit or nil
+        local opened, why = open(urls[1], cfg)
+        eq(opened, false, "linux: a missing program is reported")
+        eq(why, "could not start my-open", "... by name")
+      end
+    end)
   end)
 
   vim.env.NVIM_MACHINE_ROLE = role

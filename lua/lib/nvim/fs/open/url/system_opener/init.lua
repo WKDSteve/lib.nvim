@@ -32,6 +32,26 @@ local M = {}
 ---@type string[]
 M.SCHEMES = { "http", "https", "mailto", "file" }
 
+---`target` as a program argument that cannot be one of its options: a relative path may start with a dash.
+---@param target string
+---@return string
+local function as_operand(target)
+  return target:sub(1, 1) == "-" and "./" .. target or target
+end
+
+---@param argv string[]
+---@param opts table
+---@return integer|nil job
+---@return string|nil err
+local function start(argv, opts)
+  -- a program that is not there raises
+  local ok, job = pcall(vim.fn.jobstart, argv, opts)
+  if ok and job > 0 then
+    return job, nil
+  end
+  return nil, ("could not start %s"):format(tostring(argv[1]))
+end
+
 ---Why `target` is not opened, or nil. One letter before the colon is a drive.
 ---@param target any
 ---@return string|nil
@@ -100,6 +120,8 @@ function M.open(url, cfg)
     end
   end
 
+  url = as_operand(url)
+
   if not is_wsl and cfg.prefer_ui_open ~= false and not cfg.on_exit and vim.ui and vim.ui.open then
     local ok, handle = pcall(vim.ui.open, url)
     if ok and handle then
@@ -111,31 +133,27 @@ function M.open(url, cfg)
 
   local opener = resolve_opener(url, cfg)
   if not opener then
-    return false
+    return false, "no opener for this system"
   end
 
-  -- Replace placeholder if custom arrays were provided like {"open", "<url>"}.
-  for i, v in ipairs(opener) do
-    if v == "<url>" then
-      opener[i] = url
-    end
-  end
+  -- Replace placeholder if custom arrays were provided like {"open", "<url>"}; in a list of its own, the
+  -- caller's is a setting that has to hold for the next target, too.
+  opener = vim.tbl_map(function(v)
+    return v == "<url>" and url or v
+  end, opener)
 
   if cfg.on_exit then
     -- Exit-code reporting requires keeping the job attached.
-    local jid = vim.fn.jobstart(opener, {
+    local attached, attach_err = start(opener, {
       on_exit = function(_, code)
         cfg.on_exit(code)
       end,
     })
-    if jid <= 0 then
-      return false
-    end
-    return true
+    return attached ~= nil, attach_err
   end
 
-  vim.fn.jobstart(opener, { detach = true })
-  return true
+  local job, err = start(opener, { detach = true })
+  return job ~= nil, err
 end
 
 --- Quick predicate: looks like a web/URI target.
