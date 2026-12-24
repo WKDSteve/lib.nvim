@@ -74,7 +74,9 @@ return function(H)
     ---@param path string
     ---@return string name of the buffer that `path` opens
     local function buffer_of(path)
-      eq(normal_buffer.edit_in_window(target, path), true, "ok for " .. path)
+      local ok, why = normal_buffer.edit_in_window(target, path)
+      eq(why, nil, "no error for " .. path)
+      eq(ok, true, "ok for " .. path)
       local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(target))
       return (name:gsub("\\", "/"))
     end
