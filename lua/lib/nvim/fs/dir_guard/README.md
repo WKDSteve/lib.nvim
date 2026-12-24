@@ -15,7 +15,9 @@ This module is that watcher, built on [`chdir`](../chdir/README.md):
 - `hold(path)` changes into `path` and keeps it there via `DirChanged`.
 - Changes the guard makes itself are ignored, so re-asserting cannot loop.
 - The guard watches **exactly the scope it holds** — a global hold ignores a
-  window-local `:lcd`, because that does not change the global cwd.
+  window-local `:lcd`, because that does not change the global cwd. A tab or
+  window hold is about the tabpage or window that was current when it was made
+  (or `opts.tab` / `opts.win`), leaves all others alone, and ends with it.
 - Releasing does *not* restore the previous directory. The guard holds a
   position; it is not an undo stack.
 

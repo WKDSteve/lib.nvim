@@ -249,4 +249,54 @@ return function(H)
   end
 
   vim.cmd("noautocmd cd " .. vim.fn.fnameescape(original_cwd))
+
+  -- A window or tab hold is about the window or tabpage it was made in, wherever the user goes from there.
+  do
+    local guard = require("lib.nvim.fs.dir_guard")
+    local here = vim.fn.getcwd(-1, -1)
+    local base = vim.fn.tempname()
+    for _, name in ipairs({ "held", "other", "third" }) do
+      vim.fn.mkdir(base .. "/" .. name, "p")
+    end
+    ---@param win? integer
+    ---@return string
+    local function leaf(win)
+      return vim.fs.basename((vim.fn.getcwd(win or 0):gsub("\\", "/")))
+    end
+
+    vim.cmd("tabnew")
+    local win = vim.api.nvim_get_current_win()
+    local held = assert(guard.hold(base .. "/held", { scope = "win" }))
+    vim.cmd("new")
+    local second = vim.api.nvim_get_current_win()
+    vim.cmd.lcd(vim.fn.fnameescape(base .. "/other"))
+    H.eq(leaf(), "other", "dir_guard win: another window keeps its own directory")
+    vim.api.nvim_set_current_win(win)
+    vim.api.nvim_set_current_win(second)
+    H.eq(leaf(), "other", "dir_guard win: ... also when it is entered again")
+    -- (a third one: Neovim reports no change to the directory the process is in already)
+    vim.api.nvim_win_call(win, function()
+      vim.cmd.lcd(vim.fn.fnameescape(base .. "/third"))
+    end)
+    H.eq(leaf(win), "held", "dir_guard win: the held window is put back from another one")
+    vim.api.nvim_win_close(win, true)
+    vim.cmd.lcd(vim.fn.fnameescape(base .. "/held"))
+    H.eq(held.is_held(), false, "dir_guard win: the hold ends with its window")
+    vim.cmd("tabclose")
+
+    vim.cmd("tabnew")
+    held = assert(guard.hold(base .. "/held", { scope = "tab" }))
+    vim.cmd("tabnew")
+    vim.cmd.tcd(vim.fn.fnameescape(base .. "/other"))
+    H.eq(leaf(), "other", "dir_guard tab: another tabpage keeps its own directory")
+    vim.cmd("tabprevious")
+    vim.cmd.tcd(vim.fn.fnameescape(base .. "/other"))
+    H.eq(leaf(), "held", "dir_guard tab: the held one is put back")
+    held.release()
+    vim.cmd("tabnext")
+    vim.cmd("tabclose")
+    vim.cmd("tabclose")
+    vim.cmd.cd(vim.fn.fnameescape(here))
+    vim.fn.delete(base, "rf")
+  end
 end
