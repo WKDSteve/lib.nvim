@@ -171,6 +171,27 @@ return function(H)
       "copy_image_to_clipboard: answers"
     )
     ok(message:find(real .. "/a.txt", 1, true), "copy_image_to_clipboard: the file: " .. message)
+
+    -- ── require.dir: the config folder is listed, not its namesake ──────
+    write(real .. "/lua/lib_real_mods/only_real.lua", "return {}")
+    write(other .. "/lua/lib_real_mods/only_other.lua", "return {}")
+    local loaded = {}
+    for _, name in ipairs({ "only_real", "only_other" }) do
+      package.preload["lib_real_mods." .. name] = function()
+        loaded[#loaded + 1] = name
+        return {}
+      end
+    end
+    H.with_patched(vim.fn, "stdpath", function()
+      return real
+    end, function()
+      require("lib.nvim.require").dir("lib_real_mods", "")
+    end)
+    for _, name in ipairs({ "only_real", "only_other" }) do
+      package.preload["lib_real_mods." .. name] = nil
+      package.loaded["lib_real_mods." .. name] = nil
+    end
+    eq(table.concat(loaded, " "), "only_real", "require.dir: the modules of the config folder")
   end
 
   vim.env.LIB_REAL_SPEC = "val"

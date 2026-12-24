@@ -67,17 +67,22 @@ function M.dir(dir, calls)
     call_list = calls
   end
 
-  -- Find all .lua files within that directory (non-recursive). `vim.fs.dir`
-  -- reads its argument as a path; `vim.fn.glob` would read it as a pattern
-  -- and silently list nothing for a config directory whose spelling contains
-  -- `~` (an 8.3 short name), `[`, `*` or `?`.
+  -- Find all .lua files within that directory (non-recursive). libuv takes the
+  -- path as it is: `vim.fn.glob` would read it as a pattern (`~` of an 8.3 short
+  -- name, `[`, `*`, `?`), and `vim.fs.dir` expands `$NAME` in it.
   if vim.fn.isdirectory(full_dir) ~= 1 then
     notify.warn("[lib.require_dir] No such directory: " .. full_dir)
     return
   end
   ---@type string[]
   local files = {}
-  for name, kind in vim.fs.dir(full_dir) do
+  local uv = vim.uv or vim.loop
+  local handle = uv.fs_scandir(full_dir)
+  while handle do
+    local name, kind = uv.fs_scandir_next(handle)
+    if not name then
+      break
+    end
     if (kind == "file" or kind == "link") and name:sub(-4) == ".lua" then
       files[#files + 1] = full_dir .. "/" .. name
     end
