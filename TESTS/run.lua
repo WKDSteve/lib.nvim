@@ -126,6 +126,7 @@ local specs = {
   "keymap_tap_spec.lua",
   "keymap_runtime_spec.lua",
   "dev_duplicates_spec.lua",
+  "dev_missing_folder_spec.lua",
   "dev_notify_scan_spec.lua",
   "dev_handrolled_scan_spec.lua",
   "dev_handrolled_scan_restart_spec.lua",

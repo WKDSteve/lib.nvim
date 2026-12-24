@@ -33,30 +33,12 @@ local RANK = { portable = 1, common = 2, fragile = 3 }
 
 -- Lib.Bindings.Audit.{KeyAction,CmdRoute,KeyTier,KeyRisk}: see @types/audit.lua.
 
----@internal
---- The plugin name a root resolves to: the single subdirectory under its
---- `lua/`, when there is exactly one — same fallback
---- `bindings.usercmd.docs`'s `defaults()` uses when it cannot derive a name
---- from a caller's file. Ambiguous (0 or >1 candidates) returns `nil`, which
---- callers treat as "do not filter by plugin name".
----@param root string
----@return string|nil
-local function plugin_of(root)
-  local dirs = {}
-  for _, e in ipairs(vim.fn.readdir(root .. "/lua") or {}) do
-    if vim.fn.isdirectory(root .. "/lua/" .. e) == 1 then
-      dirs[#dirs + 1] = e
-    end
-  end
-  return #dirs == 1 and dirs[1] or nil
-end
-
 ---Every keymap action currently registered, deduplicated by `surface.name`.
 ---@param root string|nil  scope to one repo's registered plugin name
 ---@return Lib.Bindings.Audit.KeyAction[]
 function M.keymap_actions(root)
   local keymap = require("lib.nvim.bindings.keymap")
-  local plugin = root and plugin_of(root) or nil
+  local plugin = root and util.only_plugin(root) or nil
   local buckets = plugin and { [plugin] = keymap.registered(plugin) } or keymap.registered()
 
   local seen, actions = {}, {}
@@ -250,7 +232,7 @@ end
 ---@return table<string, { surface: string, name: string, desc: string|nil, lhs: string[] }>
 local function actions_with_keys(root)
   local keymap = require("lib.nvim.bindings.keymap")
-  local plugin = root and plugin_of(root) or nil
+  local plugin = root and util.only_plugin(root) or nil
   local buckets = plugin and { [plugin] = keymap.registered(plugin) } or keymap.registered()
 
   local out = {}

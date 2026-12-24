@@ -311,16 +311,7 @@ local function defaults(opts)
   if not plugin and opts.root then
     -- One directory under `<root>/lua` is the plugin; more than one and we
     -- cannot pick, so the caller has to say.
-    local entries = vim.fn.readdir(opts.root .. "/lua") or {}
-    local dirs = {}
-    for _, e in ipairs(entries) do
-      if vim.fn.isdirectory(opts.root .. "/lua/" .. e) == 1 then
-        dirs[#dirs + 1] = e
-      end
-    end
-    if #dirs == 1 then
-      plugin = dirs[1]
-    end
+    plugin = util.only_plugin(opts.root)
   end
 
   if not opts.dir and opts.root and plugin then
