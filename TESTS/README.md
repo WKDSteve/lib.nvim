@@ -287,6 +287,11 @@ is the init of the child.
 | --- | --- |
 | `lib.copy-to-clipboard` | `copy_to_clipboard` with a callback and no provider, with slow stand-ins for the clipboard tools: no freeze, `true`, the last of two copies wins, text unchanged, nothing lost by `:qa` right after. Skipped on Windows and WSL. |
 | `lib.copy-to-clipboard-x11` | The same through the real `xclip`, on an Xvfb display of its own (never the clipboard of the session). Skipped without Linux, `Xvfb` or `xclip`. |
+| `lib.menu-color-my-ascii`, `lib.menu-paths`, `lib.menu-markdown`, `lib.menu-lsp` | A real right click opens ui.nvim's menu with the plugin's fly-out: its entries, an icon each, labels in one column and rows of one width, and one entry that works. |
+
+The menu sheets need ui.nvim and the plugin whose entries they show, in `.deps/`
+or beside this checkout, and are skipped with a reason otherwise; `sheets/_menu.lua`
+has their clicks and the check of the rows.
 
 ## Adding a spec
 
