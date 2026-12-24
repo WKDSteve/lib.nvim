@@ -381,6 +381,7 @@ local function close_window(entry)
   entry.surf = nil
   entry.win = nil
   entry.buf = nil
+  entry.lost = false
 end
 
 ---@internal
@@ -418,8 +419,10 @@ local function open_window(entry)
   entry.applied_width = entry.width
   entry.applied_height = entry.height
   entry.applied_zindex = entry.zindex
+  entry.lost = false
   surf:on_close(function()
     if chips[entry.id] == entry then
+      entry.lost = not entry.busy -- not closed from here: with its tabpage, say
       entry.surf = nil
       entry.win = nil
       entry.buf = nil
@@ -449,7 +452,8 @@ end
 ---@internal
 ---Re-open on the active tabpage any visible chip whose window belongs to a
 ---different one -- a floating window never appears outside the tabpage it was
----created in, so "follow the user across tabs" means recreating it there.
+---created in, so "follow the user across tabs" means recreating it there. The same
+---for one whose window went away with the tabpage it was on (`:tabclose`).
 local function ensure_current_tab()
   local current = api.nvim_get_current_tabpage()
   for _, entry in pairs(chips) do
@@ -459,6 +463,8 @@ local function ensure_current_tab()
         close_window(entry)
         open_window(entry)
       end
+    elseif entry.lost then
+      open_window(entry)
     end
   end
 end
