@@ -235,6 +235,20 @@ return function(H)
     "frecency: a permanently broken file stops retrying after a bounded number of attempts"
   )
 
+  -- The default directory is a real one: a `$` in its name is no variable.
+  vim.env.LIB_FRECENCY_SPEC = "expanded"
+  H.with_patched(vim.fn, "stdpath", function()
+    return dir .. "/$LIB_FRECENCY_SPEC"
+  end, function()
+    local default = frecency.store({ namespace = "literal", autoflush = false })
+    default:record("/a.lua")
+    eq(default:flush(), true, "frecency: the default directory is written to")
+  end)
+  vim.env.LIB_FRECENCY_SPEC = nil
+  local stored = "/lib.nvim/frecency/literal.json"
+  ok(vim.uv.fs_stat(dir .. "/$LIB_FRECENCY_SPEC" .. stored), "frecency: under its own name")
+  eq(vim.uv.fs_stat(dir .. "/expanded" .. stored), nil, "frecency: ... not an expanded one")
+
   vim.notify = real_notify
 
   frecency._reset_handles()
