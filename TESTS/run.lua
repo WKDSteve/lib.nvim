@@ -313,6 +313,7 @@ local specs = {
   "git_remote_spec.lua",
   "git_commit_ref_spec.lua",
   "git_safe_spec.lua",
+  "git_safe_calls_spec.lua",
   "curl_spec.lua",
   "curl_cached_spec.lua",
   "net_github_spec.lua",
