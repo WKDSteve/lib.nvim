@@ -10,6 +10,7 @@
 ---@field src_end integer  last original line
 ---@field head string  the start line
 ---@field cont string[]  the continuation lines
+---@field cont_src? integer[]  a format with `stream`: the original line of each continuation line
 ---@field orphan? boolean  a line before the first start (no format applies)
 
 ---@alias Lib.Logview.Level "trace"|"debug"|"info"|"warn"|"error"|"fatal"
@@ -62,9 +63,10 @@
 ---@field label string  the row that stands for the part (`request {…}`, `response · page source`)
 ---@field src integer  original line of this part (the response of a request/response pair has its own)
 ---@field value any  `json`: the decoded value; `pagesource`: the XML text; `lines`: string[];
----  `stack`: `{ lines = string[], one_line?: boolean }`, the message and its continuation
----  (`lines[k]` is original line `src + k - 1`; `one_line`: all of it stands on line `src`,
----  a JSON event's exception), parsed into a tree by `core.stack` on unfold
+---  `stack`: `{ lines = string[], one_line?: boolean, srcs?: integer[] }`, the message and
+---  its continuation (`lines[k]` is original line `srcs[k]` when `srcs` is set, else
+---  `src + k - 1`; `one_line`: all of it stands on line `src`, a JSON event's exception),
+---  parsed into a tree by `core.stack` on unfold
 ---@field srcs? integer[]  `lines`: the original line of each line (else every line is at `src`)
 
 --- A row of a `tree` body (a report section's grouped list): label, original line,
@@ -88,6 +90,7 @@
 ---@field detect fun(head: string[], filename: string): number  confidence 0..1
 ---@field is_start fun(line: string): boolean
 ---@field parse fun(raw: Lib.Logview.RawEntry, ctx?: Lib.Logview.ParseCtx): Lib.Logview.Entry
+---@field stream? fun(line: string): string|nil  interleaved writers: who wrote the line (`core.entries.cut`)
 ---@field has_levels? boolean  entries carry a level; without, `]e`/`]w` fall back to `core.tier`
 ---@field media? boolean  screenshots or a transcript of a merge (`core.media`), not a log
 ---@field finish? fun(entries: Lib.Logview.Entry[]): Lib.Logview.Entry[]  pairs, merges

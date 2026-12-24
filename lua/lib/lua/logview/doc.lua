@@ -46,7 +46,7 @@ function M.build(text, path, opts)
     -- claiming a header of the format that failed.
     format, known, file_header = formats.raw, false, nil
   end
-  for _, raw in ipairs(entries.cut(lines, format.is_start)) do
+  for _, raw in ipairs(entries.cut(lines, format.is_start, format.stream)) do
     if raw.orphan then
       out[#out + 1] = formats.raw.parse(raw, ctx)
     else

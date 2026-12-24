@@ -205,6 +205,7 @@ local specs = {
   "lua_helpers_spec.lua",
   "time_parse_spec.lua",
   "logview_spec.lua",
+  "logview_docker_spec.lua",
   "logview_views_spec.lua",
   "time_presets_spec.lua",
   "memo_spec.lua",
