@@ -198,6 +198,7 @@ return function(H)
     ["a folder path"] = { dir .. "/", "x" },
     ["a backslash folder path"] = { dir .. "\\", "x" },
     ["a NUL in the path"] = { dir .. "/a\000b", "x" },
+    ["opts not a table"] = { path, "x", 3 },
     ["max_copies 0"] = { path, "x", { max_copies = 0 } },
     ["max_copies inf"] = { path, "x", { max_copies = math.huge } },
     ["max_copies text"] = { path, "x", { max_copies = "3" } },
