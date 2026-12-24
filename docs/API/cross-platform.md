@@ -353,8 +353,9 @@ runs through `cmd.exe /c`, which reads the command line again, and libuv quotes
 only for the C runtime: a file called `a&b.ts` would start a second command.
 Words cmd.exe would read are refused, never quoted. Call it before `uv.spawn`,
 `spawn_capture`, `vim.system` or `jobstart` when the program is a batch file and
-an argument carries a file or folder name. Always `true` off native Windows and
-for other programs.
+an argument carries a file or folder name. A bare program name is looked up on
+PATH, as `vim.system` does it. Always `true` off native Windows and for other
+programs.
 
 ```
 check(argv: string[]): boolean ok, string|nil err

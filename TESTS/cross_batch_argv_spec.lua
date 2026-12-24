@@ -14,6 +14,13 @@ return function(H)
   end
   package.loaded["lib.nvim.cross.batch_argv"] = nil
 
+  -- what is on PATH: made up as well
+  local on_path = {}
+  local saved_exepath = rawget(vim.fn, "exepath")
+  vim.fn.exepath = function(name)
+    return on_path[name] or ""
+  end
+
   local okrun, err = pcall(function()
     local batch = require("lib.nvim.cross.batch_argv")
     local SHIM = "C:/x/bin/tool.cmd"
@@ -143,13 +150,73 @@ return function(H)
       eq(batch.check_cmd(case[1]), false, case[2])
     end
 
+    -- switches: what hangs on one is part of the command, `/c` ends them
+    ok(batch.check_cmd({ "cmd.exe", "/d/c", "dir" }), "two switches in one word")
+    ok(batch.check_cmd({ "cmd.exe", "/V:OFF", "/C", "dir" }), "a switch with a value")
+    ok(
+      batch.check_cmd({ "cmd.exe", "/v:off/c", "/x", "a;b" }),
+      "`/c` behind a value ends the switches too: `/x` is the program"
+    )
+    for _, case in ipairs({
+      { { "cmd.exe", "/ca&b" }, "a command that hangs on /c" },
+      { { "cmd.exe", "/d/ca&b" }, "and behind another switch" },
+      { { "cmd.exe", "/c", "/a&b" }, "a word behind /c that looks like a switch" },
+      { { "cmd.exe", "/c", "/a", "a&b" }, "and the word after that" },
+    }) do
+      eq(batch.check_cmd(case[1]), false, case[2])
+    end
+
+    -- `start`: options stand on both sides of the title, which is the first word in quotes
+    for _, before in ipairs({
+      { "/wait" },
+      { "/wait", "" },
+      { "", "/b", "/wait" },
+      { "a title" },
+      { "/d", "C:/x", "" },
+      { "/d", "C:/my dir", "a title", "/min" },
+      { "/NODE", "1", "" },
+    }) do
+      local words = vim.list_extend({ "cmd.exe", "/c", "start" }, before)
+      local label = "start " .. vim.inspect(before)
+      local good = vim.list_extend(vim.deepcopy(words), { "C:/x/e.exe", "a;b" })
+      ok(batch.check_cmd(good), label .. ": a plain program, delimiters behind it")
+      local bad = vim.list_extend(vim.deepcopy(words), { "C:/x;y/e.exe" })
+      eq(batch.check_cmd(bad), false, label .. ": a semicolon in the program path")
+    end
+    eq(
+      batch.check_cmd({ "cmd.exe", "/c", "start", "/d", "C:/x;y", "", "e.exe" }),
+      false,
+      "a semicolon in the value of an option"
+    )
+
+    -- a name that is looked up: vim.system and jobstart start what exepath() finds
+    on_path = {
+      tool = "C:\\x\\bin\\tool.CMD",
+      ["C:/x/bin/tool"] = "C:\\x\\bin\\tool.cmd",
+      blank = "C:\\my tools\\blank.cmd",
+      ["blank.cmd"] = "C:\\my tools\\blank.cmd",
+      amp = "C:\\a&b\\amp.cmd",
+      node = "C:\\x\\node.exe",
+    }
+    passes({ "tool", "C:/x/a.ts" }, "a bare name of a batch file, a plain word")
+    passes({ "node", "C:/x/a&b.ts" }, "a bare name of an .exe")
+    passes({ "blank", "C:/x/a.ts" }, "a batch file in a folder with a blank")
+    refused({ "tool", "C:/x/a&b.ts" }, "a bare name of a batch file")
+    refused({ "C:/x/bin/tool", "C:/x/a&b.ts" }, "a path without the extension")
+    refused({ "blank", "a b" }, "blanks in the path found and in an argument")
+    refused({ "blank.cmd", "a b" }, "the same for a name with its extension")
+    refused({ "amp" }, "a character of the path found")
+    refused({ SHIM, "a&b" }, "a batch file that is not found is judged by its name")
+
     -- no batch file, or no Windows: nothing to say
     passes({ "C:/x/node.exe", "C:/x/a&b.ts" }, "a program that is no batch file")
-    passes({ "prettier", "C:/x/a&b.ts" }, "a bare name")
+    passes({ "prettier", "C:/x/a&b.ts" }, "a bare name that is not found")
     windows = false
     passes({ SHIM, "/x/a&b.ts" }, "not on Windows")
+    passes({ "tool", "/x/a&b.ts" }, "nor for a bare name")
   end)
 
+  rawset(vim.fn, "exepath", saved_exepath)
   package.loaded[key] = saved_platform
   package.loaded["lib.nvim.cross.batch_argv"] = saved_module
   assert(okrun, err)

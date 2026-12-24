@@ -21,8 +21,9 @@
 ---   - white space in the program path AND in an argument: with more than two quotes on the line
 ---     cmd.exe removes the first and the last, and the words are no longer quoted.
 ---
---- The program path has to be the one that is started (a resolved path, `...\tool.cmd`): a bare
---- name is not looked up here.
+--- A program named without its folder or its extension is looked up as `vim.system` and `jobstart`
+--- do it (`exepath`): `tool` starts the `tool.cmd` on PATH, so its words are held to the same rules.
+--- In a fast event, where neither of the two can start anything, the name is taken as it is.
 ---
 ---   local ok, err = require("lib.nvim.cross.batch_argv").check(argv)
 ---   if not ok then
@@ -141,21 +142,69 @@ function M.check_words(words)
   return true
 end
 
+--- Where the command begins in a command line of cmd.exe: behind `/c` or `/k` and the switches
+--- before it (`/d /s /c`, `/d/c`, `/v:off`). What hangs on a switch (`/cfoo`) is part of the command,
+--- so such a word is the first one looked at.
+---@param argv string[]
+---@return integer
+local function command_start(argv)
+  local i = 2
+  while type(argv[i]) == "string" and argv[i]:find("^/%a") do
+    local rest, last = argv[i]:lower(), nil
+    while rest:find("^/%a") do
+      last = rest:sub(2, 2)
+      rest = rest:sub(#(rest:match("^/%a:%w+") or "/x") + 1)
+      if last == "c" or last == "k" then
+        break
+      end
+    end
+    if rest ~= "" then
+      return i
+    end
+    i = i + 1
+    if last == "c" or last == "k" then
+      break
+    end
+  end
+  return i
+end
+
+--- Options of `start` that take the next word.
+local START_VALUE = { ["/d"] = true, ["/node"] = true, ["/affinity"] = true }
+
+--- The word cmd.exe takes for the program. Behind `start` that is the first word that is neither an
+--- option, the value of one, nor the title (the first word in quotes); options may stand on both
+--- sides of the title.
+---@param argv string[]
+---@param first integer where the command begins
+---@return integer
+local function program_index(argv, first)
+  if type(argv[first]) ~= "string" or argv[first]:lower() ~= "start" then
+    return first
+  end
+  local i, titled = first + 1, false
+  while type(argv[i]) == "string" do
+    if argv[i]:find("^/%a") then
+      i = i + (START_VALUE[argv[i]:lower()] and 2 or 1)
+    elseif not titled and quoted_by_libuv(argv[i]) then
+      titled = true
+      i = i + 1
+    else
+      break
+    end
+  end
+  return i
+end
+
 --- May `argv`, a command line for cmd.exe itself (`cmd.exe /c <word> ...`), be started? libuv puts
 --- a word with white space in quotes; every other word is read as it is. Looks at strings only.
 ---@param argv string[] `cmd.exe`, its switches, then the words
 ---@return boolean ok
 ---@return string|nil err  # why it must not be started
 function M.check_cmd(argv)
-  local first = 2
-  while type(argv[first]) == "string" and argv[first]:find("^/%a") do
-    first = first + 1
-  end
-  -- `start "" program ...`: the program is the word behind the title, and cmd splits it at `,;=`
-  local program = first
-  if type(argv[first]) == "string" and argv[first]:lower() == "start" then
-    program = argv[first + 1] == "" and first + 2 or first + 1
-  end
+  local first = command_start(argv)
+  -- cmd.exe splits the words up to the program at `,;=`
+  local program = program_index(argv, first)
   for i = first, #argv do
     local word = argv[i]
     if type(word) ~= "string" then
@@ -168,7 +217,7 @@ function M.check_cmd(argv)
     local found = word:match('[%z\1-\31\127%%!"]')
     if not found and not quoted then
       found = word:match("[&|<>^()]")
-      if not found and i == program then
+      if not found and i <= program then
         found = word:match("[,;=]") or word:match("^@")
       end
     end
@@ -178,16 +227,28 @@ function M.check_cmd(argv)
     if is_overlong(word) then
       return refuse(i, word, "an overlong UTF-8 form")
     end
-    if i == program and not quoted and has_wide_blank(word) then
+    if i <= program and not quoted and has_wide_blank(word) then
       return refuse(i, word, "a blank that is no ASCII space")
     end
   end
   return true
 end
 
+--- The path `vim.system` and `jobstart` start for `program`, or `program` itself.
+---@param program string
+---@return string
+local function resolved(program)
+  if program == "" or vim.in_fast_event() then
+    return program
+  end
+  local ok, path = pcall(vim.fn.exepath, program)
+  return ok and type(path) == "string" and path ~= "" and path or program
+end
+
 --- May `argv` be started as it is?
 ---
---- `true` for everything that is no batch file, and everywhere but on native Windows.
+--- `true` for everything that is no batch file, and everywhere but on native Windows. Says nothing
+--- about the length: beyond about 8000 characters cmd.exe refuses the line itself (exit code 1).
 ---@param argv string[] Program first, every element a string
 ---@return boolean ok
 ---@return string|nil err  # why it must not be started
@@ -195,8 +256,15 @@ function M.check(argv)
   if type(argv) ~= "table" or type(argv[1]) ~= "string" then
     return false, "argv must be a list of strings"
   end
-  if not is_windows() or not M.is_batch(argv[1]) then
+  if not is_windows() then
     return true
+  end
+  local program = resolved(argv[1])
+  if not M.is_batch(program) then
+    if not M.is_batch(argv[1]) then
+      return true
+    end
+    program = argv[1]
   end
   -- not `#argv`: it may stop at a hole and leave the words behind it unchecked
   local count = 0
@@ -206,9 +274,9 @@ function M.check(argv)
     end
   end
 
-  local program_quoted = quoted_by_libuv(argv[1])
+  local program_quoted = quoted_by_libuv(program)
   for i = 1, count do
-    local word = argv[i]
+    local word = i == 1 and program or argv[i]
     if type(word) ~= "string" then
       return false, ("argv[%d] is not a string"):format(i)
     end
