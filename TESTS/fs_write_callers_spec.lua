@@ -122,7 +122,11 @@ return function(H)
     put(path, "changed")
     uv.fs_chmod(path, 420) -- 0644
     local done, errors
-    on_a_full_disk(function()
+    H.with_patched(uv, "fs_copyfile", function(_, to)
+      put(to, "bef")
+      uv.fs_unlink(to) -- as libuv does with a copy that fails
+      return nil, "ENOSPC: no space left on device", "ENOSPC"
+    end, function()
       done, errors = checkpoint.restore(cp)
     end)
     eq(done, false, "checkpoint, full disk: reported")
