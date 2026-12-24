@@ -14,9 +14,10 @@
 ---   * At most `max_copies` names are tried (default 100). When all are taken by other data the call fails: nothing
 ---     is deleted to make room.
 ---   * A failed write leaves no half backup.
+---   * A backup is no more open than the original: the bytes of a `0600` file are not put into a `0644` one.
 ---
---- It copies, it does not move: `path` itself is never read, written, renamed or removed, so whatever goes wrong the
---- original stays where it is. Replacing it is the caller's step, and only after `ok` is `true`.
+--- It copies, it does not move: `path` itself is never read, written, renamed or removed (only its mode is looked
+--- up), so whatever goes wrong the original stays where it is. Replacing it is the caller's step, and only after `ok` is `true`.
 ---
 --- It never raises; bad arguments are answered as a failure.
 ---
@@ -48,6 +49,18 @@ local function holds(backup_path, content)
   return read_bounded(backup_path, #content, { follow_symlinks = false }) == content
 end
 
+---Permission bits for a backup of `path`: group and others get what the original gives them at most. The owner can
+---always read and write it (Windows would make a file without the write bit read-only).
+---@param path string
+---@return integer|nil  # `nil` when there is no original: the default of `create_exclusive`
+local function backup_mode(path)
+  local stat = uv.fs_stat(path)
+  if not stat then
+    return nil
+  end
+  return bit.bor(bit.band(stat.mode, 438), 384) -- at most 0666, at least 0600
+end
+
 ---@param path string  # the broken file; the backups are named after it
 ---@param content string  # its bytes, as read in binary mode
 ---@param opts? Lib.Fs.QuarantineOpts
@@ -70,10 +83,11 @@ return function(path, content, opts)
     return nil, false, "invalid arguments: max_copies must be a number of at least 1"
   end
 
+  local create_opts = { mode = backup_mode(path) }
   for n = 1, math.floor(max_copies) do
     local backup_path = path .. ".corrupt" .. (n > 1 and ("." .. n) or "")
     if not uv.fs_lstat(backup_path) then
-      local made, err = create(backup_path, content)
+      local made, err = create(backup_path, content, create_opts)
       if made then
         return backup_path, true, nil
       end

@@ -4,7 +4,10 @@
 ---@class Lib.Fs.CreateExclusive
 ---@field EXISTS string                       The error answered when the file was already there (`"exists"`).
 ---@field is_exists fun(err: any): boolean    Whether an error is `EXISTS`.
----@overload fun(path: string, content: string): boolean, string|nil
+---@overload fun(path: string, content: string, opts?: Lib.Fs.CreateExclusiveOpts): boolean, string|nil
 local CreateExclusive = {}
+
+---@class Lib.Fs.CreateExclusiveOpts
+---@field mode? integer  Permission bits of the new file, less the umask (default 420, `0644`).
 
 return CreateExclusive

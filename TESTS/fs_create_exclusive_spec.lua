@@ -214,6 +214,9 @@ return function(H)
     { "number path", 12, "x" },
     -- libuv cuts the path at the NUL: without the check this would create `bad` itself
     { "NUL in path", bad .. "\0.tail", "x" },
+    { "opts not a table", bad, "x", 3 },
+    { "mode not a number", bad, "x", { mode = "0600" } },
+    { "mode out of range", bad, "x", { mode = -1 } },
   }
   local opens, closes = 0, 0
   local real_fs_open, real_fs_close = uv.fs_open, uv.fs_close
@@ -228,7 +231,7 @@ return function(H)
       return real_fs_close(...)
     end, function()
       for i, case in ipairs(cases) do
-        local called, bok, berr2 = pcall(create, case[2], case[3])
+        local called, bok, berr2 = pcall(create, case[2], case[3], case[4])
         results[i] = { called = called, ok = bok, err = berr2, stat = uv.fs_stat(bad) }
       end
     end)

@@ -26,8 +26,10 @@ Returns `backup_path, ok, err`. On a failure `backup_path` is the file that coul
 not be written, or `nil` when none was tried (bad arguments, every name taken).
 It never raises.
 
-- **Copy, not move.** `path` is never read, written, renamed or removed. Replace
-  it only after `ok` is `true`.
+- **Copy, not move.** `path` is never read, written, renamed or removed (only its
+  mode is looked up). Replace it only after `ok` is `true`.
+- **No more open than the original.** Group and others get at most what `path`
+  gives them: the bytes of a `0600` file do not end up in a `0644` backup.
 - **Never overwrites.** Each backup is made with an exclusive open
   (`lib.nvim.fs.create_exclusive`), so two instances cannot take the same name.
   Nothing is renamed, so the platform's rename-over-existing rules do not matter.
