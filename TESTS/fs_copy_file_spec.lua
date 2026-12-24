@@ -9,7 +9,8 @@ return function(H)
   local uv = vim.uv or vim.loop
   local copy = require("lib.nvim.cross.fs.mutate").copy_file
   local posix = vim.fn.has("win32") == 0
-  local root = (uv.fs_realpath(vim.fn.fnamemodify(vim.fn.tempname(), ":h")) or "") .. "/copy-file"
+  local tmp = uv.fs_realpath(vim.fn.fnamemodify(vim.fn.tempname(), ":h")) or ""
+  local root = tmp:gsub("\\", "/") .. "/copy-file"
   local state = root .. "/state"
   local copies = state .. "/lib.nvim/in_place"
   vim.fn.mkdir(state, "p")
