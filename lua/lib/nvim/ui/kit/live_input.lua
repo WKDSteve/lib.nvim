@@ -88,17 +88,26 @@ function M.open(opts)
     done = true
     stop_timer()
     local line = query()
-    -- Leave insert mode before closing to avoid a lingering mode state.
-    pcall(function()
-      vim.cmd("stopinsert")
-    end)
+    local opened_before = input.opened_count()
     surf:close()
-    if submit then
-      if opts.on_submit then
-        opts.on_submit(line)
+    local ok, err = pcall(function()
+      if submit then
+        if opts.on_submit then
+          opts.on_submit(line)
+        end
+      elseif opts.on_cancel then
+        opts.on_cancel()
       end
-    elseif opts.on_cancel then
-      opts.on_cancel()
+    end)
+    -- Leave insert mode, as `kit.input` does, unless a callback opened the next prompt, whose
+    -- `:startinsert` a `:stopinsert` pending from here would undo.
+    if input.opened_count() == opened_before then
+      pcall(function()
+        vim.cmd("stopinsert")
+      end)
+    end
+    if not ok then
+      error(err, 0)
     end
   end
 
