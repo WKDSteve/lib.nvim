@@ -12,7 +12,8 @@
 --- microseconds, tells the others to wait; it is itself judged stale after `stale_s`). The release deletes the lock
 --- only while it still holds the token of THIS call: a holder that overran `stale_s` and was taken over from must not
 --- delete the lock of its successor. That is a best-effort compare-then-delete, not an atomic one, so keep `fn` well
---- below `stale_s`. Waiting is bounded (`opts.wait_ms`, 2 s), then `nil, err, info`.
+--- below `stale_s`. A lock dated more than `stale_s` ahead (the clock was set back) is given the present time by the
+--- first waiter and gets old from there. Waiting is bounded (`opts.wait_ms`, 2 s), then `nil, err, info`.
 ---
 --- Limits of the lock:
 --- - It is keyed by the file the path RESOLVES to (`fs_realpath`): a symlink to the file, a symlinked folder, `..`
@@ -87,23 +88,37 @@ end
 ---(a `.takeover` file beside the lock, made exclusively), and the age is read again inside it: a lock that is no
 ---longer stale is somebody's and stays. The guard is made with the real `create_exclusive`, not the `opts` seam,
 ---which simulates failures of the lock file itself.
+---
+---A lock from the future (the clock was set back) never gets old, so it is not deleted but dated anew: from then on it
+---ages like one made at that moment, and a live holder keeps the full `stale_s`. Its pid would not tell: on a network
+---drive it can be a process of another machine. "Now" is the time the file system gave the guard, which is not this
+---machine's clock there: a lock that only looks early from here is left as it is.
 ---@param lock string
 ---@param stale_s number
-local function take_over(lock, stale_s)
+---@param future boolean  The lock was seen with a date ahead of the clock, not with an old one.
+---@return boolean done  false when somebody else holds the guard
+local function take_over(lock, stale_s, future)
   local guard = lock .. ".takeover"
   if create_exclusive(guard, tostring(uv.os_getpid())) then
     local now = uv.fs_lstat(lock)
-    if now and now.type == "file" and os.time() - now.mtime.sec > stale_s then
-      pcall(uv.fs_unlink, lock)
+    if now and now.type == "file" then
+      local made = future and uv.fs_lstat(guard)
+      local clock = made and made.mtime.sec or os.time()
+      if clock - now.mtime.sec > stale_s then
+        pcall(uv.fs_unlink, lock)
+      elseif future and now.mtime.sec - clock > stale_s then
+        pcall(uv.fs_utime, lock, clock, clock)
+      end
     end
     pcall(uv.fs_unlink, guard)
-    return
+    return true
   end
   -- somebody else is taking over (wait), or a taker died inside the microseconds it holds the guard: same age rule
   local held = uv.fs_lstat(guard)
   if held and os.time() - held.mtime.sec > stale_s then
     pcall(uv.fs_unlink, guard)
   end
+  return false
 end
 
 ---Release the lock of this acquisition. A holder that overran `stale_s` was taken over from, and the file now at the
@@ -184,6 +199,7 @@ return function(path, fn, opts)
   local stale_s = opts.stale_s or 10
   -- the pid, then a token no other acquisition has: what the release looks for before it deletes the file
   local token = ("%d\n%.0f"):format(uv.os_getpid(), uv.hrtime())
+  local dated = false -- a lock from the future was looked at; once per call is enough
   while true do
     local ok, err = create(lock, token)
     if ok then
@@ -206,7 +222,9 @@ return function(path, fn, opts)
         return nil, stuck, { code = "lock_stuck", retryable = false, lock = lock }
       end
       if st and os.time() - st.mtime.sec > stale_s then
-        take_over(lock, stale_s)
+        take_over(lock, stale_s, false)
+      elseif st and not dated and st.mtime.sec - os.time() > stale_s then
+        dated = take_over(lock, stale_s, true)
       end
     end
     -- the deadline applies on EVERY turn: a stale lock that cannot be deleted must not spin the editor
