@@ -129,6 +129,24 @@ return function(H)
     "parse_status: malformed short fields are skipped, not misread"
   )
 
+  -- `git rm --cached f` lists `f` twice; the second entry used to replace the first.
+  local twice = git.parse_status(table.concat({
+    "D  kept.txt",
+    "D  now ignored.log",
+    "D  gone.txt",
+    "?? kept.txt",
+    "?? new.txt",
+    "!! now ignored.log",
+    "",
+  }, nul))
+  H.eq(vim.tbl_count(twice), 4, "parse_status: a path listed twice is one key")
+  H.eq(twice["kept.txt"].code, "??", "parse_status: ...`code` is the file on disk")
+  H.eq(twice["kept.txt"].index_code, "D ", "parse_status: ...`index_code` the staged removal")
+  H.eq(twice["now ignored.log"].code, "!!", "parse_status: ...the same for an ignored file")
+  H.eq(twice["now ignored.log"].index_code, "D ", "parse_status: ...with its staged removal")
+  H.eq(twice["gone.txt"].index_code, nil, "parse_status: a path listed once has no index_code")
+  H.eq(twice["new.txt"].index_code, nil, "parse_status: a plain untracked path has none either")
+
   -- ── a real repository: quoting, nesting, renames ─────────────────────
   local repo = tmpdir("-git-status-repo")
   git_run(repo, { "init", "-q", "-b", "main" })
@@ -311,6 +329,25 @@ return function(H)
   local conflicted = git.status_porcelain({ dir = merge })
   H.ok(conflicted["my file.txt"] ~= nil, "status_porcelain: a conflicted path with a space")
   H.eq(conflicted["my file.txt"].code, "UU", "status_porcelain: both-modified conflict is UU")
+
+  -- ── git rm --cached: one path, two entries ───────────────────────────
+  do
+    local rm = tmpdir("-git-status-rm-cached")
+    git_run(rm, { "init", "-q", "-b", "main" })
+    write(rm, "a b.txt")
+    write(rm, "debug.log")
+    git_run(rm, { "add", "-A" })
+    git_run(rm, { "commit", "-q", "-m", "initial" })
+    git_run(rm, { "rm", "-q", "--cached", "a b.txt", "debug.log" })
+    write(rm, ".gitignore", { "*.log" })
+
+    local map = git.status_porcelain({ dir = rm, ignored = true })
+    H.ok(map ~= nil, "@spawn status_porcelain: git rm --cached yields a map")
+    H.eq(map["a b.txt"].code, "??", "@spawn git rm --cached: the file on disk is untracked")
+    H.eq(map["a b.txt"].index_code, "D ", "@spawn git rm --cached: the staged removal is kept")
+    H.eq(map["debug.log"].code, "!!", "@spawn git rm --cached: an ignored file on disk")
+    H.eq(map["debug.log"].index_code, "D ", "@spawn git rm --cached: ...its staged removal too")
+  end
 
   -- ── opts.ignored ──────────────────────────────────────────────────────
   do
