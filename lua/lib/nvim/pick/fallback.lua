@@ -350,7 +350,7 @@ local function parse_vimgrep(line)
     return nil
   end
   return {
-    file = vim.fs.normalize(file),
+    file = require("lib.nvim.fs.literal").normalize(file),
     lnum = tonumber(lnum),
     col = tonumber(col),
     text = text,

@@ -9,6 +9,8 @@
 --- Only `*` and `?` are supported; that covers every root marker seen in the
 --- wild and keeps the translation to a Lua pattern trivial and total.
 
+local uv = vim.uv or vim.loop
+
 local M = {}
 
 ---True when any marker uses glob syntax.
@@ -63,6 +65,24 @@ function M.build(names)
     end
     return false
   end
+end
+
+---Whether `dir` directly holds an entry `matches` accepts. False for a directory that cannot be read.
+---@param matches fun(name: string): boolean
+---@param dir string
+---@return boolean
+function M.holds(matches, dir)
+  local handle = uv.fs_scandir(dir)
+  while handle do
+    local name = uv.fs_scandir_next(handle)
+    if not name then
+      break
+    end
+    if matches(name) then
+      return true
+    end
+  end
+  return false
 end
 
 return M

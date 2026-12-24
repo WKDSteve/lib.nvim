@@ -297,28 +297,29 @@ end
 ---@param opts? Lib.Dev.Deprecations.Opts
 ---@return Lib.Dev.Deprecations.Finding[] findings, boolean truncated
 function M.scan_roots(roots, opts)
+  local literal = require("lib.nvim.fs.literal")
+  local collect_recursive = require("lib.nvim.fs.collect_recursive")
   local rules = M.active_rules(opts)
   local max_lines = (opts and opts.max_lines) or DEFAULT_MAX_LINES
   local max_files = (opts and opts.max_files) or DEFAULT_MAX_FILES
   local files = {}
   local truncated = false
   for _, root in ipairs(roots) do
-    root = vim.fs.normalize(root)
+    root = literal.normalize(literal.home(root))
     if vim.fn.isdirectory(root) == 1 then
-      for name, kind in
-        vim.fs.dir(root, {
-          depth = 20,
-          skip = function(dir)
-            return not skip_dir(dir)
-          end,
-        })
-      do
-        if kind == "file" and name:sub(-4) == ".lua" then
+      local found = collect_recursive.files(root, {
+        ignore = function(path, is_dir)
+          return is_dir and skip_dir(path)
+        end,
+      })
+      for _, path in ipairs(found) do
+        local st = path:sub(-4) == ".lua" and vim.uv.fs_lstat(path)
+        if st and st.type == "file" then
           if #files >= max_files then
             truncated = true
             break
           end
-          files[#files + 1] = root .. "/" .. name
+          files[#files + 1] = path
         end
       end
     elseif vim.fn.filereadable(root) == 1 then

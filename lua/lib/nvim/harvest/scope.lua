@@ -25,6 +25,8 @@ require("lib.nvim.harvest.@types")
 
 local M = {}
 
+local literal = require("lib.nvim.fs.literal")
+
 local uv = vim.uv or vim.loop
 
 local DEFAULT_MAX_FILES = 2000
@@ -83,7 +85,7 @@ local function read_source(path, max_filesize)
     lines[#lines] = nil
   end
 
-  return { file = vim.fs.normalize(path), lines = lines, first = 1 }
+  return { file = literal.normalize(path), lines = lines, first = 1 }
 end
 
 ---@internal
@@ -95,7 +97,7 @@ local function buffer_source(bufnr)
   end
   local name = vim.api.nvim_buf_get_name(bufnr)
   return {
-    file = name ~= "" and vim.fs.normalize(name) or nil,
+    file = name ~= "" and literal.normalize(name) or nil,
     bufnr = bufnr,
     lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false),
     first = 1,
@@ -192,7 +194,7 @@ function M.resolve(kind, opts)
     local name = vim.api.nvim_buf_get_name(bufnr)
     return {
       {
-        file = name ~= "" and vim.fs.normalize(name) or nil,
+        file = name ~= "" and literal.normalize(name) or nil,
         bufnr = bufnr,
         lines = vim.api.nvim_buf_get_lines(bufnr, l1 - 1, l2, false),
         -- `first` is what lets a caller report real buffer line numbers for a
@@ -218,7 +220,7 @@ function M.resolve(kind, opts)
   end
 
   if kind == "cwd" then
-    local root = vim.fs.normalize(vim.fn.getcwd())
+    local root = literal.normalize(vim.fn.getcwd())
     return dir_sources(root, vim.tbl_extend("keep", opts, { recursive = true }))
   end
 
@@ -230,7 +232,8 @@ function M.resolve(kind, opts)
     -- `raw` is user-command text. `vim.fn.expand` would run a backtick span
     -- through the shell and read `%`/`#` as buffer names; `expand_path` only
     -- resolves `~` and environment variables.
-    local p = vim.fs.normalize(require("lib.nvim.cross.fs.expand_path")(raw))
+    -- The value of a variable may begin with "~/".
+    local p = literal.normalize(literal.home(require("lib.nvim.cross.fs.expand_path")(raw)))
     local st = uv.fs_stat(p)
     if not st then
       return {}, ("no such file or directory: %s"):format(raw)

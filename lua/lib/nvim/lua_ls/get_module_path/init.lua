@@ -8,7 +8,7 @@ local function is_root(dir)
     return true
   end
   for _, entry in ipairs(vim.api.nvim_list_runtime_paths()) do
-    if vim.fs.normalize(entry) == dir then
+    if require("lib.nvim.fs.literal").normalize(entry) == dir then
       return true
     end
   end
