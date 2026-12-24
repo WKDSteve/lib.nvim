@@ -208,7 +208,7 @@ Options ~
     split         string    "above" | "below" | "left" | "right"
                              (default "below")
     size          integer   window height (or width, for "left"/"right")
-    modifiable    boolean   keep buffer writable (default false, read-only)
+    modifiable    boolean   keep buffer writable (default true)
 
 ------------------------------------------------------------------------------
 tag                                                       *lib.nvim-window-tag*
