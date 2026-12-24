@@ -27,7 +27,10 @@ return function(path)
     prefix, expanded = root, rest
   end
 
-  if expanded:sub(1, 1) == "~" then
+  -- Only `~` on its own (bare or before a separator) is the home folder, as in `roots.expand`:
+  -- `~other/x` and Word's lock file `~$doc.docx` are names.
+  local tilde = vim.fn.has("win32") == 1 and "^~[/\\]" or "^~/"
+  if expanded == "~" or expanded:match(tilde) then
     local home = vim.uv and vim.uv.os_homedir() or vim.loop.os_homedir()
     if home then
       expanded = home .. expanded:sub(2)
