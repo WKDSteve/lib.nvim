@@ -175,6 +175,15 @@ function M.open(opts)
     on_change(handle.query())
   end, debounce_ms)
 
+  ---The typed words are applied with a debounce; an action that reads the list (current, marked, submit, a caller
+  ---key) must see the list of what is in the prompt NOW, not of the previous keystroke.
+  local function flush()
+    if pending then
+      stop_timer()
+      on_change(handle.query())
+    end
+  end
+
   ---@return string
   function handle.query()
     if not api.nvim_buf_is_valid(prompt.bufnr) then
@@ -201,6 +210,7 @@ function M.open(opts)
     if not results:is_valid() then
       return
     end
+    flush()
     local idx = api.nvim_win_get_cursor(results.winid)[1]
     local text = api.nvim_buf_get_lines(results.bufnr, idx - 1, idx, false)[1]
     finish_close()
@@ -251,15 +261,6 @@ function M.open(opts)
   end
   local function selectable(item)
     return not opts.selectable or opts.selectable(item) ~= false
-  end
-
-  ---The typed words are applied with a debounce; an action that reads the list (current, marked, submit, a caller
-  ---key) must see the list of what is in the prompt NOW, not of the previous keystroke.
-  local function flush()
-    if pending then
-      stop_timer()
-      on_change(handle.query())
-    end
   end
 
   ---@return any|nil
