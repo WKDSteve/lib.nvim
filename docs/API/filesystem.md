@@ -176,6 +176,11 @@ silently globs to an empty list instead of erroring. Resolves via
 `uv.fs_realpath`; a root with no `~` is returned untouched (no syscall), a
 missing root is returned unchanged.
 
+### `lib.nvim.fs.glob_escape` (see README)
+A directory path as a glob pattern matching exactly that directory:
+`globbable`, then outside Windows a backslash before `[ ] * ? { } , $`, the
+backtick and the backslash. For `glob`/`globpath` only; the result is not a path.
+
 ```
 return function(root: string): string
 ```

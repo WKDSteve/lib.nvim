@@ -333,6 +333,7 @@ local specs = {
   "cross_powershell_spec.lua",
   "cross_bash_spec.lua",
   "globbable_spec.lua",
+  "glob_escape_spec.lua",
   "vregex_spec.lua",
   "range_spec.lua",
   "apply_edits_spec.lua",

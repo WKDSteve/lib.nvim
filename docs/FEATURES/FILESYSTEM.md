@@ -206,6 +206,12 @@ long form.
 
 - **Module:** `lib.nvim.fs.globbable`
 
+The other pattern characters of a folder name (`[x]`, `{a,b}`, `*`, `?`, `$`)
+are escaped by `lib.nvim.fs.glob_escape` outside Windows. Its result is a
+pattern for `glob`/`globpath` only, not a path.
+
+- **Module:** `lib.nvim.fs.glob_escape`
+
 ## Debounced filesystem watching
 
 A generic "watch this path, call me on change" primitive on top of

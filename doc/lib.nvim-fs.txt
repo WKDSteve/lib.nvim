@@ -26,6 +26,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        normkey .................................... |lib.nvim-fs-normkey|
        project_key .............................. |lib.nvim-fs-project_key|
        globbable .................................. |lib.nvim-fs-globbable|
+       glob_escape .............................. |lib.nvim-fs-glob_escape|
   5. Root discovery .................................. |lib.nvim-fs-roots|
        find_root ................................ |lib.nvim-fs-find_root|
        find_upward_dir ....................... |lib.nvim-fs-find_upward_dir|
@@ -232,6 +233,17 @@ handled -- not portably escapable. >lua
     local globbable = require("lib.nvim.fs.globbable")
     local safe_root = globbable(vim.fn.tempname())
     vim.fn.glob(safe_root .. "/*")
+<
+------------------------------------------------------------------------------
+glob_escape({root})                                *lib.nvim-fs-glob_escape*
+
+Function. Returns `root` as a glob pattern that matches exactly that
+directory: |lib.nvim-fs-globbable|, then outside Windows a backslash before
+`[ ] * ? { } , $`, the backtick and the backslash. For `vim.fn.glob` and
+`globpath` only: the result is not a path. >lua
+
+    local glob_escape = require("lib.nvim.fs.glob_escape")
+    vim.fn.globpath(glob_escape(root), "**/*.lua", false, true)
 <
 ==============================================================================
 5. ROOT DISCOVERY                                       *lib.nvim-fs-roots*

@@ -1,0 +1,27 @@
+---@module 'lib.nvim.fs.glob_escape'
+--- A directory path as a glob pattern that matches exactly that directory.
+---
+--- `lib.nvim.fs.globbable` plus the other characters of a folder name that
+--- `vim.fn.glob`/`globpath` read as pattern syntax: `[ ] * ? { }`, the `,`
+--- that separates the directories of `globpath`, `$` and `` ` `` (expanded),
+--- and the backslash. Outside Windows each gets a backslash in front.
+---
+--- The answer is a *pattern*, for glob only: it is not a path any more, and
+--- `uv.fs_*` or `readdir` find nothing under it. `globbable` stays the one to
+--- use where the result also serves as a path.
+---
+--- On Windows it is `globbable` unchanged: the backslash is the separator
+--- there, so an escaped form would name another folder.
+
+local globbable = require("lib.nvim.fs.globbable")
+local is_windows = require("lib.nvim.cross.platform.is_windows")
+
+---@param root string|nil  directory path, taken literally
+---@return string pattern  to put in front of a glob, or to hand to globpath
+return function(root)
+  local path = globbable(root)
+  if is_windows() then
+    return path
+  end
+  return (path:gsub("[\\%[%]*?{},$`]", "\\%0"))
+end

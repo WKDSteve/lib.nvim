@@ -53,6 +53,7 @@ LIB.find_root = require("lib.nvim.fs.find_root")
 LIB.mkdirp = require("lib.nvim.fs.mkdirp")
 LIB.path_shorten = require("lib.nvim.fs.path_shorten")
 LIB.globbable = require("lib.nvim.fs.globbable")
+LIB.glob_escape = require("lib.nvim.fs.glob_escape")
 LIB.write_to_file = require("lib.nvim.fs.write.to_file")
 LIB.write_append = require("lib.nvim.fs.write.append")
 
