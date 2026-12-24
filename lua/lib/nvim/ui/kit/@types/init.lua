@@ -574,6 +574,8 @@
 ---@field is_visible fun(self: Lib.UI.Kit.Foreign): boolean
 ---@field shown fun(self: Lib.UI.Kit.Foreign)    # the panel appeared on its own: displaces the kit sidebars at its position
 ---@field hidden fun(self: Lib.UI.Kit.Foreign)   # the panel went away on its own: what it displaced comes back
+---@field show fun(self: Lib.UI.Kit.Foreign, enter?: boolean): boolean  # bring it up here through its own `show` (what `open`/`toggle` with its name do)
+---@field hide fun(self: Lib.UI.Kit.Foreign): boolean    # take it off the screen through its own `hide`; what it displaced comes back
 ---@field unregister fun(self: Lib.UI.Kit.Foreign)
 
 --- `kit.sidebar` (`lib.nvim.ui.kit.sidebar`): the module.

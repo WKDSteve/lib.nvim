@@ -510,7 +510,7 @@ function Sidebar:fire_close()
 end
 
 --- Open a sidebar, or show the existing one of the same `name` (its content replaced by
---- `lines` when given). Returns the handle, or nil when the split could not be made.
+--- `lines` when given; a foreign panel of that name is shown through its own `show`). Returns the handle, or nil when the split could not be made.
 ---@param opts? Lib.UI.Kit.SidebarOpts
 ---@return Lib.UI.Kit.Sidebar|nil
 function M.open(opts)
@@ -531,7 +531,8 @@ function M.open(opts)
       existing:close()
     end
     if existing and not existing._closed then
-      if opts.lines then
+      -- What a foreign panel shows is its own business.
+      if opts.lines and not existing._foreign then
         existing:set_lines(opts.lines)
       end
       if not existing:show(opts.enter) then
@@ -661,6 +662,34 @@ function Foreign:hidden()
   if target and not closing_all then
     restore(target)
   end
+end
+
+--- Take the panel off the screen through its own `hide`; what it displaced comes back. (`toggle` by name.)
+---@return boolean hidden
+Foreign.hide = Sidebar.hide
+
+--- Bring the panel up in the current tabpage through its own `show`. (`open` and `toggle` by name.)
+---@param enter? boolean  # move the cursor into it (default true)
+---@return boolean shown
+function Foreign:show(enter)
+  if self._closed then
+    return false
+  end
+  if visible_here(self) then
+    if enter ~= false then
+      api.nvim_set_current_win(self.winid)
+    end
+    return true
+  end
+  if self:is_visible() and not self:hide() then
+    return false
+  end
+  pcall(self._spec.show, enter ~= false)
+  if not self:is_visible() then
+    return false
+  end
+  self:shown()
+  return true
 end
 
 --- Forget the panel (what it displaced is forgotten too, not restored).
