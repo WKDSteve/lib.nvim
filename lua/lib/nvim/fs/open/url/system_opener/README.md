@@ -1,21 +1,22 @@
 # `lib.nvim.fs.open.url.system_opener`
 
 Open a path or URL with the OS default handler — the per-OS dispatch
-(`open` / `xdg-open` / `wslview` / `explorer.exe`) that several plugins were
+(`open` / `xdg-open` / `rundll32`) that several plugins were
 reimplementing independently before this module existed as a real shared
 utility.
 
 ## Dispatch order
 
-1. **`vim.ui.open`** (Neovim 0.10+) — the shell-independent, upstream-maintained
-   path. Used unless `cfg.prefer_ui_open == false` or `cfg.on_exit` is set.
-   If it errors or reports no usable opener, dispatch falls through to (2).
-2. **A per-OS argv list**, never a shell string. The list form is deliberate:
+1. **Windows and WSL**: `lib.nvim.cross.open_default` (rundll32 for a URL), not
+   `vim.ui.open`. Its default there is `cmd.exe /c start`, or on WSL `wslview`
+   (PowerShell), and both read the target as command text.
+2. Elsewhere **`vim.ui.open`** (Neovim 0.10+) — the shell-independent,
+   upstream-maintained path. Used unless `cfg.prefer_ui_open == false` or
+   `cfg.on_exit` is set. If it errors or reports no usable opener, dispatch
+   falls through to (3).
+3. **A per-OS argv list**, never a shell string. The list form is deliberate:
    the string form goes through `&shell` + `shellescape`, which quotes paths
    containing spaces incorrectly under `shell=pwsh` on Windows.
-3. **WSL** gets `wslview` (which hands the URL to the Windows host) ahead of
-   `xdg-open`, since a WSL distro usually has no desktop for `xdg-open` to talk
-   to. Only used when `wslview` is actually executable.
 
 `cfg` is entirely optional. Windows support is **on by default**; pass
 `cfg.enable_windows_opener = false` to opt back out.
@@ -55,11 +56,11 @@ In a custom command array, the literal `"<url>"` is substituted with the URL.
 
 | Field                   | Type              | Default              | Meaning                                                        |
 |-------------------------|-------------------|----------------------|----------------------------------------------------------------|
-| `prefer_ui_open`        | `boolean?`        | `true`               | Try `vim.ui.open` first. Ignored when `on_exit` is set.         |
-| `enable_windows_opener` | `boolean?`        | `true`               | Enable the `explorer.exe` opener.                                |
+| `prefer_ui_open`        | `boolean?`        | `true`               | Try `vim.ui.open` first. Ignored on Windows and WSL, and when `on_exit` is set. |
+| `enable_windows_opener` | `boolean?`        | `true`               | Open anything on Windows.                                       |
 | `open_cmd_mac`          | `string[]?`       | `{ "open", url }`    | Override the macOS command.                                     |
 | `open_cmd_unix`         | `string[]?`       | `{ "xdg-open", url }`| Override the Linux command.                                     |
-| `open_cmd_wsl`          | `string[]?`       | `{ "wslview", url }` | Override the WSL command.                                       |
+| `open_cmd_wsl`          | `string[]?`       | `cross.open_default` | Override the WSL command.                                       |
 | `on_exit`               | `fun(code)?`      | none                 | Observe the exit code; runs attached, skips `vim.ui.open`.      |
 
 ## Returns
