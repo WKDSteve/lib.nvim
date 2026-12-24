@@ -30,7 +30,8 @@ and preview paths — are *open with the default app*, i.e.
 - **WSL**: the same script through `powershell.exe`, after converting both
   the target and the script path with `wslpath -w`. When the target has no
   Windows-side equivalent, falls back to the Linux managers below.
-- **macOS**: `open -R <file>` / `open <dir>`.
+- **macOS**: `open -R <file>` / `open <dir>`. A bundle (`X.app`) is a folder that
+  `open` would start: it is selected with `open -R` too.
 - **Linux**: the first manager found on PATH, from `xdg-open`, `nautilus`,
   `nemo`, `dolphin --select`, `thunar`, `caja`, `pcmanfm`. Revealing a file
   skips `xdg-open` and `pcmanfm` — handing `xdg-open` a file would launch
