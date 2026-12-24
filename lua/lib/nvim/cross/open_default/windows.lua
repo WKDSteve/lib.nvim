@@ -58,7 +58,8 @@ end
 ---The path as explorer.exe has to read it on its command line. It wants quotes around every path: without them
 ---`C:\a,b` ends at the comma and Documents opens (measured). Only a drive root goes without: in `"C:\"` the
 ---separator would stand before the closing quote, which the usual rules read as a quote inside the argument, and
----there is nothing in `C:\` that needs quotes.
+---there is nothing in `C:\` that needs quotes. Measured 2026-12-24: a folder `a,b`, `C:\`, a folder called `%TEMP%` and
+---a share with a comma in the path all open.
 ---@param path string
 ---@return string
 local function explorer_argument(path)
@@ -104,6 +105,7 @@ function M.argv(target, is_path, wsl)
     -- rundll32 reads the rest of its command line as the address, where a quote does not survive
     target = target:gsub('"', "%%22")
   end
+  -- Only the comma behind `url.dll` separates. Measured 2026-12-24: folders `a,b` and `a&b,c%20d` open.
   return { program(name, wsl), "url.dll,FileProtocolHandler", target }
 end
 
