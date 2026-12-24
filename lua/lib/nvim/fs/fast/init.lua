@@ -266,6 +266,7 @@ end
 local function spawn(cmd, on_batch, on_done)
   local cancelled = false
   local tail = ""
+  local is_rg, found = cmd[2] == "--files", false
   cmd = vim.list_slice(cmd)
   cmd[1] = program(cmd[1])
   local ok, job = pcall(vim.system, cmd, {
@@ -274,6 +275,7 @@ local function spawn(cmd, on_batch, on_done)
       if cancelled or not data then
         return
       end
+      found = true
       local text = tail .. data
       local batch = {}
       local last = 1
@@ -302,7 +304,9 @@ local function spawn(cmd, on_batch, on_done)
         on_batch({ M.norm(tail) })
       end
       -- killed by a signal: exit status 0, but the listing is cut short
-      on_done(result.code == 0 and (result.signal or 0) == 0)
+      -- `rg` ends with 1 when there is no file to list
+      local none = result.code == 1 and is_rg and not found and vim.trim(result.stderr or "") == ""
+      on_done((result.code == 0 or none) and (result.signal or 0) == 0)
     end)
   end)
   if not ok then
@@ -414,6 +418,15 @@ local function walk(root, o, on_batch, on_done)
     head = head + 1
     local depth = item.depth + 1
     uv.fs_scandir(item.dir, function(_, handle)
+      if not handle and item.depth == 0 then
+        -- the root itself cannot be read: no listing, as from the tools (a folder below it is passed over)
+        vim.schedule(function()
+          if not cancelled then
+            on_done(false)
+          end
+        end)
+        return
+      end
       local batch = {}
       if handle then
         while true do
@@ -634,7 +647,7 @@ end
 ---@param root string
 ---@param opts Lib.Fs.Fast.ListOpts|nil
 ---@param on_batch fun(paths: string[])  Normalized absolute paths, in the order they are found.
----@param on_done fun(ok: boolean)  Called once, after the last batch; false when the tool failed, an option was wrong or the walk hit its limit.
+---@param on_done fun(ok: boolean)  Called once, after the last batch; false when `root` cannot be read, the tool failed, an option was wrong or the walk hit its limit.
 ---@return fun() cancel  After it nothing more is called.
 function M.list(root, opts, on_batch, on_done)
   local o = resolve_opts(opts)

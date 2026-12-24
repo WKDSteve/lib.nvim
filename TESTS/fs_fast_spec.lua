@@ -178,6 +178,34 @@ return function(H)
     H.skipped("links", "no symlink or junction allowed here")
   end
 
+  -- ── a folder without files, and one that is not there ──────────────────────
+  local bare = root .. "_bare"
+  vim.fn.mkdir(bare, "p")
+  for _, tier in ipairs({ "lua", "fd", "rg" }) do
+    if
+      tier == "lua"
+      or vim.fn.executable(tier) == 1
+      or tier == "fd" and vim.fn.executable("fdfind") == 1
+    then
+      for dir, want in pairs({ [bare] = true, [root .. "_missing"] = false }) do
+        local paths, listed_ok
+        fast.list_all(dir, { tier = tier, ignore = "none" }, function(all_paths, all_ok)
+          paths, listed_ok = all_paths, all_ok
+        end)
+        vim.wait(10000, function()
+          return paths ~= nil
+        end, 5)
+        eq(#(paths or { "none" }), 0, tier .. ": no files")
+        eq(
+          listed_ok,
+          want,
+          tier .. (want and ": an empty folder is a listing" or ": no folder is none")
+        )
+      end
+    end
+  end
+  vim.fn.delete(bare, "d")
+
   -- ── the tools give what the walk gives ─────────────────────────────────────
   for _, tier in ipairs({ "fd", "rg" }) do
     local tool = tier == "fd"
