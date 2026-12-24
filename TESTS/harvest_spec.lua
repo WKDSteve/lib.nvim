@@ -247,6 +247,29 @@ return function(H)
   eq(harvest.emit("pct", "file:" .. literal_path), true, "emit: file:<path> with a '%' writes")
   eq(vim.fn.filereadable(literal_path), 1, "emit: to a file of that literal name")
 
+  -- a variable whose value begins with "~/" means the home folder, not a folder called "~"
+  do
+    local home = vim.fn.tempname()
+    vim.fn.mkdir(home, "p")
+    local cwd = vim.uv.cwd()
+    vim.env.LIB_SINK_SPEC = "~/notes"
+    vim.uv.chdir(home) -- a wrong "./~" lands here, not in the checkout
+    local wrote, stray
+    H.with_patched(vim.uv, "os_homedir", function()
+      return home
+    end, function()
+      wrote = require("lib.nvim.harvest.sink").file("x", "$LIB_SINK_SPEC/out.txt")
+    end)
+    stray = vim.uv.fs_stat(home .. "/~")
+    vim.uv.chdir(cwd)
+    vim.env.LIB_SINK_SPEC = nil
+    local there = vim.uv.fs_stat(home .. "/notes/out.txt")
+    vim.fn.delete(home, "rf")
+    eq(wrote, true, "sink.file: writes to a path from a variable")
+    eq(stray, nil, "sink.file: no folder called ~")
+    ok(there ~= nil, "sink.file: the file is in the home folder")
+  end
+
   local ok_unknown, unknown_err = harvest.emit("x", "not-a-real-sink")
   eq(ok_unknown, false, "emit: unrecognized output token fails")
   ok(unknown_err ~= nil, "emit: unrecognized output token reports an error")
