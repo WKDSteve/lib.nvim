@@ -55,7 +55,12 @@ return function(path, content)
     content = content .. "\n"
   end
   if replaceable(path, dir) then
-    return require("lib.nvim.fs.write.atomic")(path, content, { tag = "write-tmp" })
+    local ok, err = require("lib.nvim.fs.write.atomic")(path, content, { tag = "write-tmp" })
+    -- On Windows a file that any program holds open cannot be replaced, but it can be written. The bytes did fit on
+    -- the disk by then, so only a failed rename goes on to the plain write.
+    if ok or not vim.startswith(tostring(err), "rename failed") then
+      return ok, err
+    end
   end
   -- Binary mode: ("w" is text mode, which on Windows silently rewrites
   -- every "\n" in `content` to "\r\n" — Lua's io library, unlike libuv's

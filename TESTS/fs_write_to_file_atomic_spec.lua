@@ -30,6 +30,14 @@ return function(H)
   eq(read(plain), "", "an empty text stays empty")
   eq(names("plain.txt"), 1, "no temp file is left")
 
+  -- Windows refuses to replace a file that is open somewhere (another Neovim reading it); the text must arrive all the same
+  local reader = assert(io.open(plain, "rb"))
+  local held = write(plain, "while it is read")
+  reader:close()
+  ok(held, "writes a file another reader holds open")
+  eq(read(plain), "while it is read\n", "with the new text")
+  eq(names("plain.txt"), 1, "and leaves no temp file")
+
   if vim.fn.has("win32") == 1 then
     H.skipped("fs.write.to_file atomic", "ulimit, modes and hard links are POSIX")
     vim.fn.delete(dir, "rf")
