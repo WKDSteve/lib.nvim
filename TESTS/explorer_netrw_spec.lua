@@ -15,7 +15,13 @@ return function(H)
 
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir .. "/a sub dir", "p")
-  local names = { "a file with spaces.txt", "b.txt", "c long name " .. ("x "):rep(20) .. "end.txt" }
+  local names = {
+    "a file with spaces.txt",
+    "b.txt",
+    "c long name " .. ("x "):rep(20) .. "end.txt",
+    -- the long style separates name and size by two blanks, as this name does
+    "d  two  blanks.txt",
+  }
   for _, name in ipairs(names) do
     vim.fn.writefile({ "x" }, dir .. "/" .. name)
   end
@@ -45,8 +51,11 @@ return function(H)
   local done, err = pcall(function()
     for style, label in pairs({ [0] = "thin", [1] = "long", [2] = "wide", [3] = "tree" }) do
       set("netrw_liststyle", style)
+      -- netrw keeps the style in a window variable: a new tab per style, or all four run the first one
+      vim.cmd("tabnew")
       vim.cmd("silent Explore " .. vim.fn.fnameescape(dir))
       eq(vim.bo.filetype, "netrw", label .. ": a netrw buffer")
+      eq(vim.w.netrw_liststyle, style, label .. ": listed in this style")
       local curdir = vim.b.netrw_curdir:gsub("\\", "/"):gsub("/$", "")
       for _, name in ipairs(names) do
         eq(path_at(name), curdir .. "/" .. name, label .. ": " .. name)
@@ -54,6 +63,9 @@ return function(H)
       end
       eq(path_at("a sub dir/"), curdir .. "/a sub dir/", label .. ": a directory")
       vim.cmd("silent bwipeout!")
+      if #vim.api.nvim_list_tabpages() > 1 then
+        vim.cmd("tabclose")
+      end
     end
 
     -- the decorations netrw takes off a name, and the banner
@@ -79,6 +91,10 @@ return function(H)
       "/x/banner",
       "on the banner the word under the cursor, as before"
     )
+    -- only the tree style indents with bars: elsewhere they are part of the name
+    vim.w.netrw_liststyle = 0
+    vim.api.nvim_win_set_cursor(0, { 4, 0 })
+    eq(explorer.current_path(buf), "/x/│ deeper one", "thin style: a name starting with a bar")
     vim.w.netrw_liststyle, vim.w.netrw_bannercnt = nil, nil
     vim.cmd("enew")
     vim.api.nvim_buf_delete(buf, { force = true })

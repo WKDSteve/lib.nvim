@@ -37,7 +37,7 @@ local function join(path, name)
   return path .. sep .. name
 end
 
-local NETRW_LONG, NETRW_WIDE = 1, 2
+local NETRW_LONG, NETRW_WIDE, NETRW_TREE = 1, 2, 3
 
 ---The part of `line` in the display cells `from` .. `from + width - 1`.
 ---@param line string
@@ -55,11 +55,35 @@ local function cells(line, from, width)
   return table.concat(out)
 end
 
+---A long listing line is `name  size time`, and a name may hold two blanks itself: the longest leading part
+---that is an entry of `dir` wins over the cut at the first two blanks, which is all netrw does.
+---@param line string
+---@param dir string
+---@return string
+local function long_entry(line, dir)
+  local uv = vim.uv or vim.loop
+  local found
+  local from = 1
+  while true do
+    local first, last = line:find("  +", from)
+    if not first then
+      break
+    end
+    local name = line:sub(1, first - 1)
+    if uv.fs_lstat(join(dir, (name:gsub("[@*]$", "")))) then
+      found = name
+    end
+    from = last + 1
+  end
+  return found or (line:gsub("  .*$", ""))
+end
+
 ---The entry the cursor names in a netrw listing, read the way netrw reads it itself (`s:NetrwGetWord`):
 ---`<cfile>` stops at a space. Nil on the banner, where the line is no entry.
 ---@param buf integer
+---@param dir string
 ---@return string|nil
-local function netrw_entry(buf)
+local function netrw_entry(buf, dir)
   local banner = vim.w.netrw_bannercnt
   if type(banner) == "number" and vim.fn.line(".") < banner then
     return nil
@@ -74,10 +98,10 @@ local function netrw_entry(buf)
     end
     line = cells(line, math.floor(vim.fn.virtcol(".") / width) * width, width)
   elseif style == NETRW_LONG then
-    line = line:gsub("  .*$", "") -- size and time follow at least two blanks
+    line = long_entry(line, dir)
   else
     -- the tree style indents with one bar per level
-    local found = 1
+    local found = style == NETRW_TREE and 1 or 0
     while found > 0 do
       line, found = line:gsub("^| ", "")
       if found == 0 then
@@ -134,7 +158,7 @@ local BUILTIN = {
       if type(dir) ~= "string" or dir == "" then
         return nil
       end
-      local file = netrw_entry(buf) or vim.fn.expand("<cfile>")
+      local file = netrw_entry(buf, dir) or vim.fn.expand("<cfile>")
       if file ~= "" then
         return join(dir, file)
       end
