@@ -38,7 +38,8 @@ bin.send(paths, function(results)
 end)
 ```
 
-After a yes:
+After a yes: compare the item with what it was when the question came
+(`fs.trash.identity`, `is_same`), then
 
 - `no_trash == "put back"`: a file, delete it (`uv.fs_unlink`);
 - `no_trash == "unsure"`: `bin.send({ path }, cb, { unchecked = true })`. There

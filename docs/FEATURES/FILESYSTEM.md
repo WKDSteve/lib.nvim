@@ -186,8 +186,8 @@ Windows deletes for good, and calls it a success, on a drive without a Recycle B
 Such an item stays where it is, and the result says so (`no_trash`), so a plugin
 can ask before anything is gone.
 
-- **Module:** `lib.nvim.fs.trash` (`trash`, `trash_blocking`, `trash_many`),
-  `lib.nvim.fs.trash.recycle_bin`
+- **Module:** `lib.nvim.fs.trash` (`trash`, `trash_blocking`, `trash_many`,
+  `identity`, `is_same`), `lib.nvim.fs.trash.recycle_bin`
 
 ## File/directory creation with validation
 

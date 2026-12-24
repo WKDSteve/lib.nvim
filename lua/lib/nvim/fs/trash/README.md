@@ -53,6 +53,8 @@ trash, which refuses what it cannot take; for the Recycle Bin of a file below
 | `M.trash(path, cb)`           | —, calls `cb(ok, err, result)` | Async send-to-trash; `result` on Windows |
 | `M.trash_blocking(path)`      | `boolean, string\|nil, result\|nil` | Synchronous send-to-trash     |
 | `M.trash_many(paths, cb)`     | —, calls `cb(results)`    | Several, async; on Windows with one program. One `{ ok, err?, no_trash?, path? }` per path |
+| `M.identity(path)`            | table\|nil                | What lies there, to be compared later      |
+| `M.is_same(path, identity)`   | `boolean`                 | Whether it is still that: ask before deleting what a question was about |
 
 ## Restore
 

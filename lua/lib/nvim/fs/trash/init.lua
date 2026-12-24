@@ -237,6 +237,30 @@ function M.trash_many(paths, cb)
   vim.schedule(step)
 end
 
+---What lies at `path`, to be compared later with `is_same`: something else may take its place while a question is open.
+---nil when there is nothing.
+---@param path string
+---@return Lib.Fs.Trash.Identity?
+function M.identity(path)
+  local stat = uv.fs_lstat(path)
+  if not stat then
+    return nil
+  end
+  local id = { type = stat.type, dev = stat.dev, ino = stat.ino }
+  if stat.type ~= "directory" then
+    id.size, id.mtime = stat.size, stat.mtime
+  end
+  return id
+end
+
+---Whether `path` is still what `identity` saw: the same item, a file also not written to. false for no identity.
+---@param path string
+---@param id Lib.Fs.Trash.Identity?
+---@return boolean
+function M.is_same(path, id)
+  return id ~= nil and vim.deep_equal(M.identity(path), id)
+end
+
 ---@internal
 ---PowerShell that puts the newest recycle-bin entry deleted from `path` back.
 ---
