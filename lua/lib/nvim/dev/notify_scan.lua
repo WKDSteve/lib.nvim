@@ -191,9 +191,9 @@ function M.scan(root, opts)
   end
 
   local all = {}
-  for _, name in ipairs(vim.fn.readdir(root) or {}) do
+  for _, name in ipairs(require("lib.nvim.dev._repos").names(root)) do
     local dir = root .. "/" .. name
-    if not skip[name] and vim.fn.isdirectory(dir .. "/lua") == 1 then
+    if not skip[name] then
       vim.list_extend(all, scan_repo(dir, name))
     end
   end
@@ -294,8 +294,11 @@ end
 function M.create_usercmd(name)
   local base = name or "LibNotifyScan"
   require("lib.nvim.bindings.usercmd").create(base, function(cmd_opts)
-    local root = cmd_opts.args ~= "" and vim.fn.fnamemodify(cmd_opts.args, ":p"):gsub("[/\\]$", "")
-      or nil
+    local root, err = require("lib.nvim.dev._repos").from_args(cmd_opts.args)
+    if err then
+      require("lib.nvim.notify").create(("[%s]"):format(base)).warn(err)
+      return
+    end
     local lines = M.lines(root)
     local ok, kit = pcall(require, "lib.nvim.ui.kit")
     if ok then

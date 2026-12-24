@@ -45,19 +45,13 @@ local MIN_LINES = 4
 ---@field create_usercmd fun(name?: string)
 
 ---@internal
---- Immediate subdirectories of `root` that look like a plugin (have a
---- `lua/` folder), excluding `lib.nvim` itself.
+--- The plugins under `root`, without `lib.nvim` itself.
 ---@param root string
 ---@return string[]
 local function candidate_repos(root)
-  local out = {}
-  for _, name in ipairs(vim.fn.readdir(root) or {}) do
-    if name ~= "lib.nvim" and vim.fn.isdirectory(root .. "/" .. name .. "/lua") == 1 then
-      out[#out + 1] = name
-    end
-  end
-  table.sort(out)
-  return out
+  return vim.tbl_filter(function(name)
+    return name ~= "lib.nvim"
+  end, require("lib.nvim.dev._repos").names(root))
 end
 
 ---@internal
@@ -208,7 +202,11 @@ function M.create_usercmd(name)
   local usercmd = require("lib.nvim.bindings.usercmd")
 
   usercmd.create(base, function(opts)
-    local root = opts.args ~= "" and vim.fn.fnamemodify(opts.args, ":p"):gsub("/$", "") or nil
+    local root, err = require("lib.nvim.dev._repos").from_args(opts.args)
+    if err then
+      require("lib.nvim.notify").create(("[%s]"):format(base)).warn(err)
+      return
+    end
     local lines = M.lines(root)
     local ok, kit = pcall(require, "lib.nvim.ui.kit")
     if ok then

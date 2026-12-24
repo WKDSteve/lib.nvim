@@ -49,15 +49,7 @@ local function defaults(opts)
   opts.root = (opts.root or root):gsub("\\", "/")
 
   if not plugin and opts.root then
-    local dirs = {}
-    for _, e in ipairs(vim.fn.readdir(opts.root .. "/lua") or {}) do
-      if vim.fn.isdirectory(opts.root .. "/lua/" .. e) == 1 then
-        dirs[#dirs + 1] = e
-      end
-    end
-    if #dirs == 1 then
-      plugin = dirs[1]
-    end
+    plugin = util.only_plugin(opts.root)
   end
 
   if not opts.dir and opts.root and plugin then

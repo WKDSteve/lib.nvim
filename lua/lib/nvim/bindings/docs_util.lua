@@ -63,6 +63,28 @@ function M.repo_of(path)
   return root, rest:match("^([^/]+)")
 end
 
+---The plugin a repository holds: the one folder under its `lua/`. nil when there is none or more than one, and when
+---there is no `lua/` at all -- asked for a folder that is not there, `vim.fn.readdir` does not raise but writes `E484`
+---into `:messages`.
+---@param root string
+---@return string|nil plugin
+function M.only_plugin(root)
+  local lua = root .. "/lua"
+  if vim.fn.isdirectory(lua) == 0 then
+    return nil
+  end
+  local found
+  for _, name in ipairs(vim.fn.readdir(lua)) do
+    if vim.fn.isdirectory(lua .. "/" .. name) == 1 then
+      if found then
+        return nil
+      end
+      found = name
+    end
+  end
+  return found
+end
+
 ---The source file `level` frames up the stack, with no `@` prefix.
 ---@param level integer
 ---@return string
