@@ -22,6 +22,7 @@
 require("lib.nvim.fs.trash.@types")
 
 local run = require("lib.nvim.cross.run")
+local run_argv = require("lib.nvim.cross.run_argv")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
 local is_macos = require("lib.nvim.cross.platform.is_macos")
 local is_linux = require("lib.nvim.cross.platform.is_linux")
@@ -34,14 +35,6 @@ local uv = vim.uv or vim.loop
 local M = {}
 
 local sh_quote = require("lib.nvim.cross.shell_quote.single")
-
----@internal
----Escape `str` for embedding in a double-quoted AppleScript string literal.
----@param str string
----@return string
-local function osa_quote(str)
-  return (str:gsub("\\", "\\\\"):gsub('"', '\\"'))
-end
 
 ---@internal
 ---@param path string
@@ -57,13 +50,22 @@ local function windows_cmd(path)
     .. "','OnlyErrorDialogs','SendToRecycleBin')"
 end
 
+-- The path is an argument of the script, never part of its text.
+local MACOS_SCRIPT = [[
+on run argv
+  set thePath to POSIX file (item 1 of argv)
+  tell application "Finder" to delete thePath
+end run]]
+
 ---@internal
 ---@param path string
----@return string
-local function macos_cmd(path)
-  return 'osascript -e \'tell application "Finder" to delete POSIX file "'
-    .. osa_quote(path)
-    .. "\"'"
+---@return string[] argv
+local function macos_argv(path)
+  -- absolute, so that a name with a leading "-" is no option of osascript
+  if path:sub(1, 1) ~= "/" then
+    path = uv.cwd() .. "/" .. path
+  end
+  return { "osascript", "-e", MACOS_SCRIPT, path }
 end
 
 ---@internal
@@ -165,8 +167,10 @@ function M.trash(path, cb)
   end
 
   if is_macos() then
-    run.run(macos_cmd(path), function(ok, res)
-      cb(ok, ok and nil or (res.stderr ~= "" and res.stderr or "trash failed"))
+    run_argv.run_async_captured(macos_argv(path), function(ok, output, _, stderr)
+      -- a program that could not be started is reported as the output
+      local err = (stderr or "") ~= "" and stderr or output
+      cb(ok, not ok and (err ~= "" and err or "trash failed") or nil)
     end)
     return
   end
@@ -200,11 +204,7 @@ function M.trash_blocking(path)
   end
 
   if is_macos() then
-    local res = run.run_blocking(macos_cmd(path))
-    if res.code == 0 then
-      return true, nil
-    end
-    return false, (res.stderr ~= "" and res.stderr) or "trash failed"
+    return run_argv.run_blocking(macos_argv(path))
   end
 
   if is_linux() or is_wsl() then
