@@ -73,9 +73,13 @@ function M.render(plugin_name, result, opts, ui)
   ---@param s string
   ---@param tool Lib.Deps.Tool|nil
   local function add(s, tool)
-    n = n + 1
-    out[n] = s
-    line_tools[n] = tool
+    -- A `why` or an error message may span lines; a buffer line may not.
+    local indent = s:match("^%s*")
+    for i, line in ipairs(vim.split(s, "\r?\n")) do
+      n = n + 1
+      out[n] = i == 1 and line or (indent .. line)
+      line_tools[n] = tool
+    end
   end
 
   add("# " .. plugin_name .. " — external tools", nil)
