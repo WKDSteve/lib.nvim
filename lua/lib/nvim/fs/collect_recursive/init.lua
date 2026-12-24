@@ -412,15 +412,31 @@ function M.collect_async(root, opts, on_done)
     return cancelled
   end
 
-  async.run(function()
-    local out, errors = {}, {}
-    walk_async(root, opts, out, errors, is_cancelled, opts.follow and {} or nil)
-    return out, (#errors > 0) and errors or nil
-  end, function(out, errors)
+  local out, errors = {}, {}
+  local function finish()
     if not cancelled then
-      on_done(out, errors)
+      on_done(out, (#errors > 0) and errors or nil)
     end
-  end, { tag = "lib.nvim.fs.collect_recursive" })
+  end
+
+  async.run(
+    function()
+      walk_async(root, opts, out, errors, is_cancelled, opts.follow and {} or nil)
+    end,
+    finish,
+    {
+      tag = "lib.nvim.fs.collect_recursive",
+      -- A walk that raises (an `ignore` predicate with a bug) still has to end with `on_done`,
+      -- or the caller waits for good: what was listed so far, with the error in `errors`.
+      on_error = function(err)
+        errors[#errors + 1] = tostring(root) .. ": " .. tostring(err)
+        vim.schedule(function()
+          vim.notify("[lib.nvim.fs.collect_recursive] " .. tostring(err), vim.log.levels.ERROR)
+          finish()
+        end)
+      end,
+    }
+  )
 
   return function()
     cancelled = true
