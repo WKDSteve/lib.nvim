@@ -97,6 +97,36 @@ function M.filetree_available()
 end
 
 ---@internal
+--- `path` as an absolute, normalized path. It names a file, so `$` is an ordinary character in it
+--- ("$HOME.md"); only a leading "~" that stands for the home folder is resolved ("~/x", not Word's
+--- "~$doc.docx"). `fnamemodify(":p")` and `vim.fs.normalize` both expand more than that in a path
+--- that begins with "~", hence the "./" in front of such a name.
+---@param path string
+---@return string
+local function absolute(path)
+  if path == "~" or path:match(vim.fn.has("win32") == 1 and "^~[/\\]" or "^~/") then
+    path = (vim.uv.os_homedir() or "~") .. path:sub(2)
+  elseif path:sub(1, 1) == "~" then
+    path = "./" .. path
+  end
+  return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"), { expand_env = false })
+end
+
+---@internal
+--- `:edit` for a real file name. On Windows `:edit` expands `$NAME` even when it is escaped, so a
+--- name with a `$` goes through `bufadd`, which takes it as it is.
+---@param path string
+local function edit(path)
+  if not path:find("$", 1, true) then
+    vim.cmd.edit(vim.fn.fnameescape(path))
+    return
+  end
+  local bufnr = vim.fn.bufadd(path)
+  vim.bo[bufnr].buflisted = true
+  vim.cmd.buffer(bufnr)
+end
+
+---@internal
 --- Open `path` the way `opts.open` asks. Returns an error message when opening failed.
 ---@param open boolean|fun(path: string, kind: "file"|"directory")|nil
 ---@param path string
@@ -110,7 +140,7 @@ local function open_path(open, path, kind)
   if type(open) == "function" then
     ok, err = pcall(open, path, kind)
   elseif kind == "file" then
-    ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(path))
+    ok, err = pcall(edit, path)
   else
     return nil
   end
@@ -129,7 +159,7 @@ function M.open(opts)
   end
   local on_done = opts.on_done or function() end
   local want_dir = opts.path:match("[/\\]$") ~= nil
-  local abs = vim.fs.normalize(vim.fn.fnamemodify(opts.path, ":p"))
+  local abs = absolute(opts.path)
 
   local stat = vim.uv.fs_stat(abs)
   if stat then

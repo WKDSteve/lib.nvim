@@ -103,6 +103,32 @@ return function(H)
     eq(seen[1].title, "Create file?", "default title")
     vim.cmd("enew!")
 
+    -- `$NAME` in a file name is no variable, and only a leading "~/" is the home folder
+    vim.env.LIB_COM_SPEC = "expanded"
+    vim.fn.mkdir(root .. "/names", "p")
+    local names = root .. "/names"
+    res = run(names .. "/$LIB_COM_SPEC.md", com.CREATE)
+    eq(res.path, names .. "/$LIB_COM_SPEC.md", "a name with a $ is reported as it is")
+    eq(vim.fn.filereadable(names .. "/$LIB_COM_SPEC.md"), 1, "and created under that name")
+    eq(vim.fn.filereadable(names .. "/expanded.md"), 0, "not under the variable's value")
+    eq(current_file(), real(names .. "/$LIB_COM_SPEC.md"), "and that file is open")
+    ok(vim.bo.buflisted, "in a listed buffer")
+    ok(seen[1].question:find("$LIB_COM_SPEC.md", 1, true), "the question names it")
+    vim.cmd("enew!")
+    H.with_patched(vim.uv, "os_homedir", function()
+      return names
+    end, function()
+      res = run("~/$LIB_COM_SPEC.txt", com.CREATE, { open = false })
+    end)
+    eq(res.path, names .. "/$LIB_COM_SPEC.txt", "below ~ only the ~ is resolved")
+    eq(vim.fn.filereadable(names .. "/$LIB_COM_SPEC.txt"), 1, "and the file is made there")
+    vim.cmd("lcd " .. vim.fn.fnameescape(names))
+    res = run("~$LIB_COM_SPEC.docx", com.CREATE, { open = false })
+    vim.cmd("lcd -")
+    eq(res.action, "created", "a relative name that begins with ~: " .. tostring(res.err))
+    eq(vim.fn.filereadable(names .. "/~$LIB_COM_SPEC.docx"), 1, "is a name in the cwd")
+    vim.env.LIB_COM_SPEC = nil
+
     -- open = false: created, not opened; a missing file in an existing directory names no directories
     local buf_before = vim.api.nvim_get_current_buf()
     res = run(root .. "/plain.txt", com.CREATE, { open = false })

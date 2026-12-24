@@ -495,7 +495,7 @@
 
 --- Options for `kit.create_on_missing`.
 ---@class Lib.UI.Kit.CreateOnMissingOpts
----@field path string  # the path that was not found (relative to the cwd or absolute); a trailing `/` or `\` asks for a directory
+---@field path string  # the path that was not found (relative to the cwd or absolute; `$` is an ordinary character, only a leading `~/` is resolved); a trailing `/` or `\` asks for a directory
 ---@field on_done? fun(result: Lib.UI.Kit.CreateOnMissingResult)  # called exactly once, however the dialog ends
 ---@field open? boolean|fun(path: string, kind: "file"|"directory")  # after Create (or for a path that exists): true (default) `:edit`s a file, false opens nothing, a function is called instead
 ---@field filetree? boolean|fun(path: string): boolean  # nil/true: filetree.nvim when loaded and set up; false: no such button; a function reveals the existing ancestor itself (false = failed)
