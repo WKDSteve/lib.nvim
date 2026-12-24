@@ -79,6 +79,15 @@ return function(H)
     -- the same lead bytes in their proper use
     passes({ SHIM, "C:/x/\224\164\185\240\159\152\128.ts" }, "Devanagari and an emoji")
 
+    -- words that go unquoted onto a `cmd /c` line
+    ok(batch.check_words({ "run", "dev:server", "--port=3000", 5 }), "plain words")
+    ok(batch.check_words({}), "no words")
+    for _, word in ipairs({ "a&b", "a b & c", "%x%", '"a"', "a(1)", "a\nb", "x" .. overlong3 }) do
+      local allowed, why = batch.check_words({ "ok", word })
+      eq(allowed, false, ("%q as a word of a shell line"):format(word))
+      ok(why:find("argument 2", 1, true), "the word is named: " .. tostring(why))
+    end
+
     -- no batch file, or no Windows: nothing to say
     passes({ "C:/x/node.exe", "C:/x/a&b.ts" }, "a program that is no batch file")
     passes({ "prettier", "C:/x/a&b.ts" }, "a bare name")

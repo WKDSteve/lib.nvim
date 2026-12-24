@@ -358,6 +358,7 @@ local specs = {
   "json_sanitize_spec.lua",
   "diff_word_ranges_spec.lua",
   "spawn_shell_spec.lua",
+  "spawn_shell_refusal_spec.lua",
   "hooks_spec.lua",
   "fs_portable_spec.lua",
   "resolve_lib_nvim_spec.lua",
