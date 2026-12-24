@@ -32,10 +32,10 @@ local M = {}
 ---@field is_windows fun(): boolean
 ---@field getenv fun(name: string): string|nil
 ---@field is_file fun(path: string): boolean
----@field git_exec_path fun(): string|nil  `git --exec-path`, nil when git is missing or fails
+---@field git_exec_path fun(git?: string): string|nil  `git --exec-path` of the git that was found, nil when git is missing or fails
 ---@field exepath fun(name: string): string|nil  PATH lookup, nil when not found
 ---@field realpath? fun(path: string): string|nil  resolve 8.3 names and links (the launcher check)
----@field cwd? fun(): string  the current directory (a `bash.exe` there is never taken)
+---@field cwd? fun(): string  the current directory (a `bash.exe` or `git.exe` there is never taken)
 
 ---@param path string
 ---@return string
@@ -77,6 +77,15 @@ function M.locate(io)
     return nil, "bash is not on PATH"
   end
 
+  -- Up to Neovim 0.11 the lookup starts in the current directory: a program there is the project's, not the tool.
+  local cwd = io.cwd and slashes(io.cwd() or ""):gsub("/+$", ""):lower() or ""
+  ---@param p string  with forward slashes
+  ---@return boolean
+  local function in_cwd(p)
+    local dir = p:match("^(.+)/[^/]+$")
+    return dir ~= nil and dir:lower() == cwd
+  end
+
   local tried, seen = {}, {}
   ---@param candidate string|nil
   ---@return string|nil
@@ -116,7 +125,11 @@ function M.locate(io)
   -- 2. beside the git on PATH (`<root>/cmd/git.exe`, `<root>/bin/git.exe`, `<root>/mingw64/bin/git.exe`):
   -- portable and custom installs, still without starting a process
   local git = io.exepath("git")
-  local git_dir = git and slashes(git):match("^(%a:/.+)/[^/]+$")
+  local foreign_git = git ~= nil and in_cwd(slashes(git))
+  if foreign_git then
+    tried[#tried + 1] = slashes(git) .. " (in the current directory, skipped)"
+  end
+  local git_dir = git and not foreign_git and slashes(git):match("^(%a:/.+)/[^/]+$")
   local root = git_dir
     and (
       git_dir:match("^(.+)/cmd$")
@@ -129,7 +142,7 @@ function M.locate(io)
   end
 
   -- 3. `git --exec-path` (a scoop shim on PATH points nowhere useful): one process
-  local exec_path = io.git_exec_path()
+  local exec_path = not foreign_git and io.git_exec_path(git) or nil
   root = exec_path and git_root(exec_path)
   hit = root and try(root .. "/bin/bash.exe")
   if hit then
@@ -141,13 +154,11 @@ function M.locate(io)
   local on_path = io.exepath("bash")
   if on_path then
     local p = slashes(on_path)
-    local cwd = io.cwd and io.cwd()
-    local dir = p:match("^(.+)/[^/]+$")
     if M.is_wsl_launcher(slashes(realpath(p) or p)) then
       tried[#tried + 1] = p .. " (WSL launcher, skipped)"
     elseif not p:lower():match("%.exe$") or not p:match("^%a:/") then
       tried[#tried + 1] = p .. " (not an absolute .exe, skipped)"
-    elseif cwd and dir and dir:lower() == slashes(cwd):gsub("/+$", ""):lower() then
+    elseif in_cwd(p) then
       tried[#tried + 1] = p .. " (in the current directory, skipped)"
     else
       hit = try(p)
@@ -177,12 +188,14 @@ local system_io = {
   cwd = function()
     return (vim.uv or vim.loop).cwd()
   end,
-  git_exec_path = function()
+  git_exec_path = function(git)
     if not executable.exists("git") then
       return nil
     end
+    -- the program that was looked at, not a second lookup by name (a `.cmd` cannot be started by its path)
+    local program = git and git:lower():match("%.exe$") and git or "git"
     local ok, res = pcall(function()
-      return vim.system({ "git", "--exec-path" }, { text = true }):wait(5000)
+      return vim.system({ program, "--exec-path" }, { text = true }):wait(5000)
     end)
     if not ok or not res or res.code ~= 0 then
       return nil
