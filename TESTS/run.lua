@@ -116,6 +116,7 @@ local specs = {
   "progress_fanout_spec.lua",
   "dev_deprecations_spec.lua",
   "dev_reload_spec.lua",
+  "dev_registration_audit_spec.lua",
   "markdown_table_spec.lua",
   "strings_trim_spec.lua",
   "strings_nul_safe_spec.lua",
