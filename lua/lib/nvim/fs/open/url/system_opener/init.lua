@@ -4,7 +4,8 @@
 --- independently (see the `lib_NEW_MODULES.md`/`replace_moduls.md` survey).
 ---
 --- Dispatch order:
----   1. Windows and WSL: `lib.nvim.cross.open_default` (rundll32 for a URL).
+---   1. Windows and WSL: `lib.nvim.cross.open_default` (rundll32 for a URL,
+---      explorer.exe for a path).
 ---      Not `vim.ui.open`: its default there is `cmd.exe /c start`, or on WSL
 ---      `wslview` (PowerShell), and both read the target as command text.
 ---   2. Elsewhere `vim.ui.open` (Neovim 0.10+) unless `cfg.prefer_ui_open ==
@@ -14,6 +15,9 @@
 ---      the string form goes through `&shell` + `shellescape`, which quotes
 ---      paths containing spaces incorrectly under `shell=pwsh` on Windows.
 ---
+--- Only `http`, `https`, `mailto` and `file` addresses are opened, and paths;
+--- any other scheme is refused with a message as the second return value.
+---
 --- `cfg` is entirely optional. Windows support is enabled by default; pass
 --- `cfg.enable_windows_opener = false` to opt back out.
 --- `cfg.open_cmd_mac`/`open_cmd_unix`/`open_cmd_wsl` override the respective
@@ -22,6 +26,28 @@
 require("lib.nvim.fs.open.url.system_opener.@types")
 
 local M = {}
+
+---The URI schemes `M.open` opens. Callers pass links out of documents, and a
+---registered handler of any other scheme is a program of the system.
+---@type string[]
+M.SCHEMES = { "http", "https", "mailto", "file" }
+
+---Why `target` is not opened, or nil. One letter before the colon is a drive.
+---@param target any
+---@return string|nil
+local function refuse(target)
+  if type(target) ~= "string" or target == "" then
+    return "empty target"
+  end
+  if target:find("^[%s%c]") then
+    return "the target starts with a space or a control character"
+  end
+  local scheme = target:match("^(%a[%w+.-]+):")
+  if scheme and not vim.tbl_contains(M.SCHEMES, scheme:lower()) then
+    return "URI scheme not allowed: " .. scheme:lower()
+  end
+  return nil
+end
 
 ---Resolve the argv list for the current platform.
 ---@param url string
@@ -52,16 +78,25 @@ end
 ---@param url string
 ---@param cfg? AutoCmds.General.MD.GotoFile.Cfg
 ---@return boolean opened
+---@return string|nil err  why it was not
 function M.open(url, cfg)
   cfg = cfg or {}
+
+  local why = refuse(url)
+  if why then
+    return false, why
+  end
 
   local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
   if is_wsl or require("lib.nvim.cross.platform.is_windows")() then
     if not is_wsl and cfg.enable_windows_opener == false then
-      return false
+      return false, "the Windows opener is switched off"
     end
     if not (is_wsl and cfg.open_cmd_wsl) then
-      return (require("lib.nvim.cross.open_default")(url, { on_exit = cfg.on_exit }))
+      return require("lib.nvim.cross.open_default")(
+        url,
+        { on_exit = cfg.on_exit, schemes = M.SCHEMES }
+      )
     end
   end
 

@@ -73,8 +73,33 @@ return function(H)
       end
     end
 
+    for _, os_name in ipairs({ "windows", "wsl", "linux" }) do
+      for _, url in ipairs({ "mailto:a@example.com", "HTTPS://example.com", "file:///C:/a%20b.pdf" }) do
+        on(os_name)
+        ok(open(url), os_name .. ": opens " .. url)
+        eq(argvs[1][#argvs[1]], url, os_name .. ": unchanged")
+      end
+      local refused = { "ssh://host", "Foo-Bar:x", "vscode://file/x", " https://example.com" }
+      vim.list_extend(refused, { "\nhttps://example.com", "\1foo:x", "" })
+      for _, url in ipairs(refused) do
+        for _, cfg in ipairs({ {}, { prefer_ui_open = false, open_cmd_wsl = { "x", "<url>" } } }) do
+          on(os_name)
+          local opened, why = open(url, cfg)
+          eq(opened, false, os_name .. ": refuses " .. vim.inspect(url))
+          ok(type(why) == "string" and why ~= "", "and says why")
+          eq(#argvs, 0, "nothing is started")
+        end
+      end
+    end
+
+    -- a drive is no scheme, and a path goes the way of a path
     on("windows")
-    eq(open(urls[1], { enable_windows_opener = false }), false, "windows: switched off")
+    ok(open("C:\\dir\\a & b.pdf"), "a path is opened")
+    eq(argvs[1][1], "explorer.exe", "not as a URL")
+    eq(#argvs[1], 2, "as one argument")
+
+    on("windows")
+    eq((open(urls[1], { enable_windows_opener = false })), false, "windows: switched off")
     eq(#argvs, 0, "and nothing is started")
 
     on("wsl")
