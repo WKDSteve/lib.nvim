@@ -135,9 +135,9 @@ branch.
   until you switch to an argv runner for a good reason (no shell
   interpolation) and lose the auto-wiring silently.
 - **Opening a path or revealing it in a file manager are different
-  actions** (`cross.open_default` vs. `cross.reveal_in_fm`). Always call
-  `cross.open_default` directly — the older, less complete
-  `fs.open.url.system_opener` module was removed 2026-09-06.
+  actions** (`cross.open_default` vs. `cross.reveal_in_fm`). Call
+  `cross.open_default` directly; `fs.open.url.system_opener` is for an address
+  from foreign text, it opens `http`, `https`, `mailto` and `file` only.
 - **File mutation on an untrusted/user-controlled path**: use
   `cross.fs.mutate` (delete/copy/rename/mkdir), not `os.remove`/`io.open`
   directly — it retries transient `EPERM`/`EACCES`/`EBUSY` errors (a file
