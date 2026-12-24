@@ -27,6 +27,28 @@ return function(H)
     end)
   end
 
+  -- The query of a list: the whole of it filters, and stays in sight.
+  for _, component in ipairs({ "picker", "compare" }) do
+    typed.with(function(child)
+      child.lua(
+        [[local component = ...
+          handle = kit[component]({
+            items = { "one", "one two", "two" },
+            render = function(item, surf) surf:set_lines({ item }) end,
+          })
+          slots = component == "compare" and handle.slots() or handle.slots
+          function results()
+            return vim.trim(table.concat(vim.api.nvim_buf_get_lines(slots.results.bufnr, 0, -1, false), "|"))
+          end]],
+        component
+      )
+      child.paste("one\ntwo\n")
+      eq(child.wait("results() == 'one two'"), true, component .. ": all of the paste filters")
+      eq(child.lua("return vim.api.nvim_buf_line_count(slots.prompt.bufnr)"), 1, component)
+      eq(child.lua("return vim.api.nvim_get_current_line()"), "one two", component)
+    end)
+  end
+
   -- A secret: every character of the joined line is masked, with a button row under it as well.
   for _, buttons in ipairs({ false, true }) do
     typed.with(function(child)

@@ -339,7 +339,7 @@ function M.open(opts)
     if not api.nvim_buf_is_valid(prompt_buf) then
       return
     end
-    on_query_change(api.nvim_buf_get_lines(prompt_buf, 0, 1, false)[1] or "")
+    on_query_change(input.read_line(prompt_buf))
   end
 
   query_debounce = debounce.new(apply_query, 80)
@@ -357,6 +357,9 @@ function M.open(opts)
   ---@internal
   ---@param prompt_buf integer
   local function schedule_change(prompt_buf)
+    if surfaces.prompt and surfaces.prompt.bufnr == prompt_buf then
+      input.keep_one_line(prompt_buf, surfaces.prompt.winid)
+    end
     pending_buf = prompt_buf
     query_debounce.call(prompt_buf)
   end
