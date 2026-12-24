@@ -106,7 +106,7 @@ function M.create(prefix, create_opts)
 
     if min_level.active() then
       local name = min_level.name(source, prefix, msg)
-      min_level.note(name)
+      min_level.note_covered(name)
       if min_level.suppressed(name, level) then
         require("lib.nvim.notify.popup").record(prefix .. msg, level, name)
         return

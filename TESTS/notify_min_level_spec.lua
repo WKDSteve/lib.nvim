@@ -163,6 +163,43 @@ return function(H)
     notify.create("[cascade]").warn("w2")
     eq(#shown, 3, vim.inspect(texts()))
 
+    -- A hidden message is not "the last one": `:Lib notify last` opens the last delivered one.
+    notify.setup({ min_level = { gitsuite = "warn", rules = "warn" } })
+    reset()
+    local opened
+    local saved_viewer = package.loaded["lib.nvim.ui.kit.viewer"]
+    package.loaded["lib.nvim.ui.kit.viewer"] = {
+      open = function(o)
+        opened = table.concat(o.lines, "\n")
+      end,
+    }
+    popup.deliver("[other] delivered", L.WARN)
+    plain.debug("hidden, plain path")
+    popup.expand_last()
+    local after_plain = opened
+    popup.deliver("hidden, popup path", L.INFO, { source = "rules" })
+    popup.expand_last()
+    package.loaded["lib.nvim.ui.kit.viewer"] = saved_viewer
+    eq(after_plain, "[other] delivered", "a hidden plain message does not become the last one")
+    eq(opened, "[other] delivered", "nor a hidden popup delivery")
+
+    -- A leading "[..]" of a message is a name only while a setting covers it: progress counters
+    -- and the like are not collected for the whole session.
+    local bare = notify.create("")
+    bare.info("[17/500] copying")
+    popup.deliver("[18/500] copying", L.INFO)
+    bare.info("[covered.by.segment] x")
+    notify.setup({ min_level = { covered = "warn" } })
+    bare.info("[covered.by.segment] x")
+    notify.setup({ min_level = { ["17/500"] = "warn", ["18/500"] = "warn", covered = "warn" } })
+    local known = {}
+    for _, entry in ipairs(require("lib.nvim.notify.internal.min_level").report().levels) do
+      known[entry.key] = entry.known
+    end
+    eq(known["17/500"], false, "a name from a message is not kept unless an entry covers it")
+    eq(known["18/500"], false, "also not from a popup delivery")
+    eq(known.covered, true, "a covered one is kept for :checkhealth")
+
     -- :checkhealth
     notify.setup({ min_level = { gitsuite = "warn", gitsiute = "warn", lsp = "info", x = "off" } })
     local out = {}
