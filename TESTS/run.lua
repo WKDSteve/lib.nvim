@@ -433,6 +433,7 @@ local specs = {
   "json_canonical_spec.lua",
   "contract_errors_spec.lua",
   "fs_create_exclusive_spec.lua",
+  "fs_quarantine_spec.lua",
   "fs_json_write_spec.lua",
   "fs_write_to_file_atomic_spec.lua",
   "fs_write_atomic_cases_spec.lua",
