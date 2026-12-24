@@ -97,6 +97,19 @@ local function validate_entry(data, index)
       field = "pkg",
       message = "missing 'pkg' — at least one package-manager entry is required",
     }
+  else
+    -- A package name is typed into a terminal (`deps.install`): a newline in it would submit the
+    -- command without the user, and `pm.render` cannot take anything but a string.
+    for _, name in pairs(data.pkg) do
+      if type(name) ~= "string" or name == "" or name:find("%c") then
+        errors[#errors + 1] = {
+          index = index,
+          field = "pkg",
+          message = "'pkg' values must be non-empty strings without control characters",
+        }
+        break
+      end
+    end
   end
 
   if data.required ~= nil and type(data.required) ~= "boolean" then
