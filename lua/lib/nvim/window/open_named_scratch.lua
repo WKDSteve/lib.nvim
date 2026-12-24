@@ -63,6 +63,37 @@ local function find_buf(name)
   return nil
 end
 
+-- The buffers made here. Numbers are never reused within a session, so an
+-- entry stays true for as long as its buffer exists. (A `vim.b` mark would
+-- not do: `:bdelete` drops the buffer's variables along with its options.)
+local created = {} ---@type table<integer, true>
+
+---@param bufnr integer
+local function set_scratch_options(bufnr)
+  local bo = vim.bo[bufnr]
+  bo.buftype = "nofile"
+  bo.bufhidden = "hide"
+  bo.swapfile = false
+  bo.modeline = false -- as `nvim_create_buf(_, true)` has it
+  bo.buflisted = false
+end
+
+-- `:bdelete` keeps the buffer's number and name but resets its options, so the
+-- buffer comes back as an ordinary file buffer: "modified" after the first
+-- content, which blocks `:qa`, and `:w` would write it to disk. An empty
+-- 'buftype' is the sign of that. A loaded buffer that was not made here is
+-- someone's open file with the same name and keeps its options.
+---@param bufnr integer
+local function restore_scratch(bufnr)
+  local loaded = api.nvim_buf_is_loaded(bufnr)
+  if vim.bo[bufnr].buftype ~= "" or (loaded and not created[bufnr]) then
+    return
+  end
+  -- Before the load, so that a plain name does not read the file of that name.
+  set_scratch_options(bufnr)
+  created[bufnr] = true
+end
+
 ---@param name string Unique buffer name (e.g. "MyPlugin://log")
 ---@param lines? string[] Initial buffer content
 ---@param opts? { filetype?: string, split?: "above"|"below"|"left"|"right", size?: integer, modifiable?: boolean }
@@ -75,7 +106,9 @@ return function(name, lines, opts)
   opts = opts or {}
 
   local bufnr = find_buf(name)
-  if not bufnr then
+  if bufnr then
+    restore_scratch(bufnr)
+  else
     bufnr = api.nvim_create_buf(false, true)
     -- E95 here would mean `bufexists()` and the name check of
     -- `nvim_buf_set_name` disagree. Fail loudly rather than hand back, and
@@ -85,9 +118,8 @@ return function(name, lines, opts)
       pcall(api.nvim_buf_delete, bufnr, { force = true })
       error(("open_named_scratch: cannot name a buffer %q: %s"):format(name, err), 2)
     end
-    vim.bo[bufnr].buftype = "nofile"
-    vim.bo[bufnr].bufhidden = "hide"
-    vim.bo[bufnr].swapfile = false
+    set_scratch_options(bufnr)
+    created[bufnr] = true
   end
 
   if opts.filetype then
