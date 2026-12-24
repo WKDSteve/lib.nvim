@@ -42,6 +42,19 @@ return function(H)
     ok(is_subpath("C:" .. bs .. "foo" .. bs .. "bar", "C:/foo"), "is_subpath: mixed separators")
   end
 
+  -- `$NAME` is part of a folder's name, not a variable, with and without `opts`.
+  vim.env.LIB_SUBPATH_SPEC = "val"
+  local in_val = is_subpath("/a/$LIB_SUBPATH_SPEC/x", "/a/val")
+  local val_in = is_subpath("/a/val/x", "/a/$LIB_SUBPATH_SPEC")
+  local in_real = is_subpath("/a/$LIB_SUBPATH_SPEC/x", "/a/$LIB_SUBPATH_SPEC")
+  local same = is_subpath("/a/$LIB_SUBPATH_SPEC/x", "/a/val", { realpath = false })
+  vim.env.LIB_SUBPATH_SPEC = nil
+  eq(in_val, false, "is_subpath: a folder called $NAME is not the one the variable names")
+  eq(val_in, false, "is_subpath: nor the other way round")
+  ok(in_real, "is_subpath: a child of a folder called $NAME")
+  eq(same, false, "is_subpath: the same answer with opts")
+  ok(is_subpath("~/x", vim.uv.os_homedir()), "is_subpath: ~/ is still the home folder")
+
   -- ------------------------------------------------------------------ opts
 
   -- Cheap mode: no filesystem access at all, so a path that does not exist is

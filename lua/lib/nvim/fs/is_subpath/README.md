@@ -1,6 +1,6 @@
 The function checks whether `path` lies within `base` (equality included). Step by step:
 
-1. Both paths are normalized via `vim.fs.normalize`, which always yields forward-slash paths — on every OS, including Windows.
+1. Both paths are normalized via `vim.fs.normalize`, which always yields forward-slash paths — on every OS, including Windows. A leading `~/` is the home folder; `$NAME` is part of the name, not a variable.
 2. If the normalized strings are exactly equal, `path` counts as a subpath (same directory → `true`).
 3. If the length of `path` is shorter than or equal to the length of `base` (but not equal, since the check above would already have returned false), `path` cannot lie within `base` → `false`.
 4. `/` is used as the separator (matching what `vim.fs.normalize` produces). If `base` does not end with `/`, one is appended — this ensures that only whole directory names count as a prefix (e.g. `/foo/bar` ≠ `/foo/b`, because `/foo/b` + `/` becomes `/foo/b/`).
