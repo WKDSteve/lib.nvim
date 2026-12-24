@@ -25,6 +25,12 @@ local uv = vim.uv or vim.loop
 local M = {}
 
 ---@internal
+---Cache files that could be neither decoded nor backed up, by path. Such a file is the only copy of its bytes,
+---and not every caller looks at the error of `load` before it saves: `save` refuses these.
+---@type table<string, true>
+local unkept = {}
+
+---@internal
 ---@param opts Lib.Cache.Opts|nil
 ---@return string
 local function cache_dir(opts)
@@ -99,6 +105,7 @@ local function read_entry(namespace, opts)
   local path = cache_path(namespace, opts)
 
   if uv.fs_stat(path) == nil then
+    unkept[path] = nil
     return nil, nil
   end
 
@@ -127,12 +134,15 @@ local function read_entry(namespace, opts)
     -- path) must not be swallowed into a false "kept at ..." claim -- a
     -- caller like frecency forwards this string verbatim to `vim.notify`.
     if content == "" then
+      unkept[path] = nil
       return nil, "invalid json: file is empty, nothing to back up"
     end
     local backup_path, backed_up = require("lib.nvim.fs.quarantine")(path, content)
     if backed_up then
+      unkept[path] = nil
       return nil, "invalid json: original kept at " .. backup_path
     end
+    unkept[path] = true
     -- no path when every backup name is taken
     return nil,
       "invalid json: backup to "
@@ -141,10 +151,14 @@ local function read_entry(namespace, opts)
         .. path
   end
 
+  unkept[path] = nil
   return decoded, nil
 end
 
 ---Persist `data` under `namespace`.
+---
+---Refused while the file on disk is one that `load` could neither decode nor back up: it stays until a backup
+---works, it reads again, or `clear` removes it.
 ---@param namespace string
 ---@param data any
 ---@param opts? Lib.Cache.SaveOpts
@@ -153,6 +167,14 @@ end
 function M.save(namespace, data, opts)
   opts = opts or {}
   local path = cache_path(namespace, opts)
+
+  if unkept[path] then
+    -- look again: a backup may work by now, or the file was repaired
+    local _, err = read_entry(namespace, opts)
+    if unkept[path] then
+      return false, "refusing to overwrite: " .. tostring(err)
+    end
+  end
 
   -- The parent of the *file*, not the cache root. A namespace may contain
   -- slashes to group related entries ("myplugin/anchors" — the form this
@@ -222,6 +244,9 @@ function M.clear(namespace, opts)
     return true
   end
   local ok = os.remove(path)
+  if ok then
+    unkept[path] = nil
+  end
   return ok ~= nil
 end
 

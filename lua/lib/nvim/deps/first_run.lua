@@ -41,10 +41,10 @@ local M = {}
 --- like an ordinary first run, and the very next `mark_seen`/`reset` call
 --- then overwrites the file with that near-empty table, silently resetting
 --- every plugin's "seen" flag (so all their popups return) with no trace of
---- why. `cache.disk` has already backed the original bytes up next to it
---- before returning here, so proceeding with an empty set below does not
---- lose anything -- but staying silent about it would, since nothing else
---- ever surfaces the cause. A warning (not a hard refusal) keeps this from
+--- why. `cache.disk` backs the original bytes up next to it before
+--- returning here (and refuses the later save when it could not), so
+--- proceeding with an empty set below does not lose anything -- but staying
+--- silent about it would, since nothing else ever surfaces the cause. A warning (not a hard refusal) keeps this from
 --- blocking every future `mark_seen` behind one broken file.
 ---@param cache_opts Lib.Cache.Opts|nil
 ---@return table<string, boolean>
