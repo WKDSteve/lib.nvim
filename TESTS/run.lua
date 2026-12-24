@@ -189,6 +189,7 @@ local specs = {
   "ui_kit_oneline_spec.lua",
   "ui_kit_split_field_spec.lua",
   "ui_kit_close_mode_spec.lua",
+  "ui_kit_picker_close_mode_spec.lua",
   "ui_kit_live_input_popup_spec.lua",
   "ui_kit_nul_spec.lua",
   "ui_kit_chip_scheme_retint_spec.lua",

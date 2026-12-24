@@ -14,6 +14,7 @@ local api = vim.api
 ---@field border string|string[]  # the resolved theme's border, so a caller doesn't have to theme.resolve() again to learn it
 ---@field package _on_close function[]
 ---@field package _closed boolean
+---@field package _had_focus boolean|nil  # the window was the current one when it closed
 ---@field package _augroup integer|nil
 local Surface = {}
 Surface.__index = Surface
@@ -114,6 +115,8 @@ function Surface:fire_close()
     return
   end
   self._closed = true
+  -- For a close callback that runs after another one has moved the focus (a picker's slots close each other).
+  self._had_focus = api.nvim_get_current_win() == self.winid
   -- Window ids are never reused within a session, so leaving this augroup
   -- behind (its own `once = true` autocmd already gone) would otherwise
   -- accumulate one empty group per surface ever opened.
