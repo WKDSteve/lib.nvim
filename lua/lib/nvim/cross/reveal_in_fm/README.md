@@ -69,7 +69,8 @@ If PowerShell or the script cannot be found, the module falls back to the
 plain `explorer.exe` spawn: a window behind other windows still beats no
 window. For a file that is [`explorer.lua`](explorer.lua), which hands over
 `/select,"<path>"` as it is: libuv would put the quotes around the whole
-argument. `select_args(path)` builds that text without starting anything. WSL
+argument. `select_args(path)` builds that text without starting anything. A folder
+gets its own quotes the same way (`open(path)`). WSL
 quotes the argument itself, so there a path with a comma opens its folder.
 
 ## Usage

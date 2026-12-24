@@ -294,10 +294,11 @@ return function(target, opts)
     if not cmd then
       -- No PowerShell: the window will open behind other windows, but it
       -- opens.
+      local explorer = require("lib.nvim.cross.reveal_in_fm.explorer")
       if select then
-        return require("lib.nvim.cross.reveal_in_fm.explorer").select(win)
+        return explorer.select(win)
       end
-      cmd = { "explorer.exe", win }
+      return explorer.open(win)
     end
   elseif is_wsl then
     local unix_target = (file and not reveal) and parent_of(path) or path

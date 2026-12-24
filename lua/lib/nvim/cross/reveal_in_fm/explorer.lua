@@ -1,5 +1,5 @@
 ---@module 'lib.nvim.cross.reveal_in_fm.explorer'
---- Windows: select a file in Explorer with `explorer.exe` itself, without the PowerShell helper.
+--- Windows: select a file or open a folder in Explorer with `explorer.exe` itself, without the PowerShell helper.
 ---
 --- Explorer reads its command line by its own rules. It wants the quotes around the path only,
 --- `/select,"C:\a, b\c.txt"`: without them it splits the path at a comma and opens another folder.
@@ -30,6 +30,18 @@ function M.select(path)
     return false, why
   end
   return require("lib.nvim.cross.open_default.windows").start({ "explorer.exe", args[1] })
+end
+
+---Open the folder `path`. Native Windows only, as `select`.
+---@param path string  Absolute Windows path; `/` becomes `\`
+---@return boolean ok
+---@return string|nil err
+function M.open(path)
+  if path:find('[%c"]') then
+    return false, "the path contains a double quote or a control character"
+  end
+  local windows = require("lib.nvim.cross.open_default.windows")
+  return windows.start({ "explorer.exe", windows.explorer_argument((path:gsub("/", "\\"))) })
 end
 
 return M
