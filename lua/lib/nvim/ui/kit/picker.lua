@@ -672,7 +672,7 @@ function M.open(opts)
   prompt:focus()
   -- A prompt that closes while its callback opens this picker must leave Insert mode on.
   input.mark_opened()
-  vim.cmd("startinsert")
+  input.start_insert(prompt.winid)
 
   return handle
 end
