@@ -32,6 +32,10 @@ return function(H)
   eq(on_windows("`a b`/c"), "[`]a b[`]/c", "glob_escape: ... and the backtick")
   eq(on_windows("C:\\a\\{b,c}"), "C:\\a\\{b,c}", "glob_escape: ... the rest stays as it is")
 
+  eq(on_windows("%A%/b"), "[%]A%/b", "glob_escape: ... a leading % becomes a class")
+  eq(on_windows("#1/b"), "[#]1/b", "glob_escape: ... and a leading #")
+  eq(on_windows("C:/%A%/#1"), "C:/%A%/#1", "glob_escape: ... elsewhere they are plain")
+
   local windows = vim.fn.has("win32") == 1
 
   -- --------------------------------------------- real folders, side by side
@@ -57,10 +61,14 @@ return function(H)
     "x$LIB_GLOB_ESCAPE",
     "other",
     "a`b",
+    "%LIB_GLOB_ESCAPE%",
+    "%",
+    "#1",
+    "<cfile>",
   }
   if windows then -- no such names there
     names = vim.tbl_filter(function(name)
-      return not name:find("[*?\\]")
+      return not name:find("[*?\\<>]")
     end, names)
   end
   vim.env.LIB_GLOB_ESCAPE = "other"
@@ -97,6 +105,33 @@ return function(H)
         found(vim.fn.globpath(glob_escape(root), "**/*.txt", false, true)),
         want,
         "glob_escape: globpath in " .. name
+      )
+    end
+  end
+
+  -- a relative root: a name may begin with what stands for the current file
+  local before = vim.fn.getcwd()
+  vim.fn.chdir(base)
+  local previous, current = vim.api.nvim_get_current_buf(), vim.api.nvim_create_buf(false, false)
+  vim.api.nvim_buf_set_name(current, base .. "/other/f.txt")
+  vim.api.nvim_set_current_buf(current)
+  local relative = {}
+  for _, name in ipairs({ "%LIB_GLOB_ESCAPE%", "%", "#1", "<cfile>", "x" }) do
+    if vim.tbl_contains(names, name) then
+      local by_glob = vim.fn.glob(glob_escape(name) .. "/*.txt", false, true)
+      local by_globpath = vim.fn.globpath(glob_escape(name), "*.txt", false, true)
+      relative[#relative + 1] = { name, by_glob, by_globpath }
+    end
+  end
+  vim.api.nvim_set_current_buf(previous)
+  vim.api.nvim_buf_delete(current, { force = true })
+  vim.fn.chdir(before)
+  for _, r in ipairs(relative) do
+    for _, list in ipairs({ r[2], r[3] }) do
+      eq(
+        (table.concat(list, "\n"):gsub("\\", "/")),
+        r[1] .. "/f.txt",
+        "glob_escape: the relative root " .. r[1]
       )
     end
   end

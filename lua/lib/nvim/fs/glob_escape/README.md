@@ -20,7 +20,8 @@ which splits its first argument at every comma.
 
 [`globbable`](../globbable/README.md) first (the `~` of a Windows short name),
 then, outside Windows, a backslash in front of each of
-`` \ [ ] * ? { } , $ ` ``.
+`` \ [ ] * ? { } , $ ` ``, and in front of a `%`, `#` or `<` that the path begins
+with (the current or alternate file for `glob`).
 
 - The path is taken literally: `$HOME/x` is a folder called `$HOME`. Expand
   variables before. A leading `~/` is left alone, as `globbable` does.
@@ -37,13 +38,14 @@ value has to serve as both, use `globbable`.
 
 The backslash is the path separator there, so the escaped form would name
 another folder. A class of one character works instead: `[` becomes `[[]`, `$`
-becomes `[$]` and the backtick is written the same way. `*` and `?` cannot occur
-in a name on Windows.
+becomes `[$]`, and the backtick and a leading `%` or `#` are written the same
+way. `%NAME%` is not expanded by `glob` or `globpath`, so a `%` further on
+stays. `*` and `?` cannot occur in a name on Windows.
 
 `{`, `}` and `,` have no spelling that both functions read as the character:
 
 - `globpath` splits its first argument at a `,`, in a class too.
 - `{a,b}` is a plain name for `glob`, except in a folder whose name also holds
-  `[`, `$` or a backtick: a part of the path with a class is read as a pattern.
+  one of the characters above: a part of the path with a class is read as a pattern.
 
 Use `uv.fs_scandir` / `lib.nvim.fs.collect_recursive` where any name must work.
