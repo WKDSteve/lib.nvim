@@ -469,6 +469,12 @@ per subdirectory).
 ## Opening files / URLs
 
 See [`lib.nvim.cross.open_default`](cross-platform.md) — open a path or URL
-with the OS default handler. This used to live under `lib.nvim.fs` as
-`open.url.system_opener`; that module was removed 2026-09-06 once every
-caller had migrated to `cross.open_default` directly.
+with the OS default handler.
+
+[`lib.nvim.fs.open.url.system_opener`](../../lua/lib/nvim/fs/open/url/system_opener/README.md)
+opens `http`, `https`, `mailto` and `file` addresses only; on Windows and WSL it
+goes through `cross.open_default`.
+
+[`lib.nvim.fs.open.is_program`](../../lua/lib/nvim/fs/open/is_program/README.md)
+says whether opening a file would run it, and why a `file:` link from a document
+should not be opened.

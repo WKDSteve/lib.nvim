@@ -234,8 +234,8 @@ and WSL `wslpath` translation so a Linux path actually opens on the Windows
 host. Detached by default; pass `opts.on_exit` to run it attached and see the
 exit code.
 
-`fs.open.url.system_opener` was a second, less complete take on the same
-problem (no `expand_path`, no `wslpath`). It was removed 2026-09-06 once
-every caller had migrated to `cross.open_default` directly.
+`fs.open.url.system_opener` opens `http`, `https`, `mailto` and `file` addresses
+only. On Windows and WSL it goes through `cross.open_default`, elsewhere through
+`vim.ui.open` first.
 
-- **Module:** `lib.nvim.cross.open_default`
+- **Module:** `lib.nvim.cross.open_default`, `lib.nvim.fs.open.url.system_opener`
