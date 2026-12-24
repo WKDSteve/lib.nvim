@@ -378,6 +378,20 @@ return function(H)
       eq(#starts, 3, "cancel: the next caller does not join the stopped walk")
       starts[3].on_done(walk_result())
       eq(fired, false, "cancel: the cancelled caller is not answered by the next walk")
+
+      -- the same callback twice, and one of them cancelled twice: the other still gets its answer
+      project.forget()
+      local answers = 0
+      local function shared()
+        answers = answers + 1
+      end
+      local cancel_one = project.scan(root, nil, shared)
+      project.scan(root, nil, shared)
+      cancel_one()
+      cancel_one()
+      eq(starts[4].cancelled, 0, "cancel: a second call takes nobody else's place")
+      starts[4].on_done(walk_result())
+      eq(answers, 1, "cancel: the other caller with the same callback is answered")
     end)
 
     -- A walk that throws (here: the caller's ignore function) still answers,
