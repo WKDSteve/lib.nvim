@@ -750,6 +750,8 @@ kit.create_on_missing({
   says whether the default would show it.
 - `open = false` creates without opening; `open = function(path, kind) end` replaces `:edit`
   (a directory is opened only by such a function).
+- `path` is a real name: `$HOME.md` is a file called that, no variable. Only a leading `~/` is
+  resolved. Expand what a user typed before the call (`lib.nvim.cross.fs.expand_path`).
 - A path that **exists** asks nothing: it is opened and reported as `"exists"`.
 - A refused name (`create_entry` rejects `\/:*?"<>|` in a segment) or a failed reveal is reported
   with `notify` and as `"error"`; a refused name creates nothing (it is checked before any
