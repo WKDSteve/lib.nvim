@@ -145,6 +145,7 @@ local specs = {
   "async_walk_spec.lua",
   "collect_skip_spec.lua",
   "collect_opts_spec.lua",
+  "collect_async_error_spec.lua",
   "collect_follow_spec.lua",
   "fs_fast_spec.lua",
   "fs_helper_ping_spec.lua",
