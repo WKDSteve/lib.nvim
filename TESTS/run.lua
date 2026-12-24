@@ -270,6 +270,7 @@ local specs = {
   "composer_spec.lua",
   "composer_help_spec.lua",
   "composer_quotes_spec.lua",
+  "composer_modifiers_spec.lua",
   "usrcmds_help_spec.lua",
   "telemetry_wrap_spec.lua",
   "git_spec.lua",

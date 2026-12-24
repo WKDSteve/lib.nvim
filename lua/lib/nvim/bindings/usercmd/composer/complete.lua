@@ -64,6 +64,61 @@ function M.child_visible(node)
   return true
 end
 
+--- The command modifiers that can stand before a user command, each with the shortest
+--- abbreviation Vim accepts. All lowercase, so none can be a user command.
+---@type { [1]: string, [2]: integer }[]
+local MODIFIERS = {
+  { "aboveleft", 3 },
+  { "belowright", 3 },
+  { "botright", 2 },
+  { "browse", 3 },
+  { "confirm", 4 },
+  { "hide", 3 },
+  { "horizontal", 3 },
+  { "keepalt", 5 },
+  { "keepjumps", 5 },
+  { "keepmarks", 3 },
+  { "keeppatterns", 5 },
+  { "leftabove", 5 },
+  { "lockmarks", 3 },
+  { "noautocmd", 3 },
+  { "noswapfile", 3 },
+  { "rightbelow", 6 },
+  { "sandbox", 3 },
+  { "silent", 3 },
+  { "tab", 3 },
+  { "topleft", 2 },
+  { "unsilent", 3 },
+  { "verbose", 4 },
+  { "vertical", 4 },
+}
+
+---@internal
+---@param word string
+---@return boolean
+local function is_modifier(word)
+  for _, m in ipairs(MODIFIERS) do
+    if #word >= m[2] and m[1]:sub(1, #word) == word then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
+--- `cmd_line` without its leading command modifiers (`silent!`, `tab`, `3verbose`, …).
+---@param cmd_line string
+---@return string
+local function drop_modifiers(cmd_line)
+  while true do
+    local word, rest = cmd_line:match("^%s*%d*(%l+)!?%s+(.*)$")
+    if not word or not is_modifier(word) then
+      return cmd_line
+    end
+    cmd_line = rest
+  end
+end
+
 ---@internal
 --- The committed tokens of a command line, and whether the line ends inside a
 --- quote that is still open (only ever true with `quotes`).
@@ -76,7 +131,7 @@ local function split_committed(cmd_line, arg_lead, quotes)
   -- Drop everything up to and including the first whitespace run: that first
   -- token is the command word (with any range/bang prefix, which contain no
   -- spaces), leaving only the argument portion.
-  local rest = cmd_line:gsub("^%s*%S+%s*", "", 1)
+  local rest = drop_modifiers(cmd_line):gsub("^%s*%S+%s*", "", 1)
   local toks = {}
   if quotes then
     -- The verb reads quotes itself (`spec.quotes`), so `"foo bar"` is ONE
