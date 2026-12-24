@@ -75,7 +75,9 @@ local function keep(path, text, dir)
   bases[#bases + 1] = uv.os_tmpdir() .. "/lib.nvim.kept"
   local first_err
   for _, base in ipairs(bases) do
-    local fd, copy, err = fd_io.create(base, 384) -- 0600
+    local fd, copy, err = fd_io.create(function()
+      return fd_io.name(base)
+    end, 384) -- 0600
     if fd and copy then
       local ok
       ok, err = fd_io.write(fd, text, 0)

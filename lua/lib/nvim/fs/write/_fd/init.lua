@@ -6,18 +6,25 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
----Create a file `<base>.<pid>.<hrtime>`. The open is exclusive, so a file or link that sits at the name already is
----never written through; another name is taken then.
+---`<base>.<pid>.<hrtime>`: a name no other call or process has.
 ---@param base string
+---@return string
+function M.name(base)
+  return ("%s.%d.%d"):format(base, uv.os_getpid(), uv.hrtime())
+end
+
+---Create a new file. The open is exclusive, so a file or link that sits at the name already is never written
+---through; another name is taken then.
+---@param next_name fun(): string  # asked again when a name is taken
 ---@param mode integer  # less the umask
 ---@return integer|nil fd
 ---@return string|nil name
 ---@return string|nil err
 ---@return string|nil code  # libuv's word for the error, "ENOSPC"
-function M.create(base, mode)
+function M.create(next_name, mode)
   local err, code
   for _ = 1, 8 do
-    local name = ("%s.%d.%d"):format(base, uv.os_getpid(), uv.hrtime())
+    local name = next_name()
     -- Looked at first: on Windows the exclusive open follows a link that points to nothing.
     if uv.fs_lstat(name) then
       err, code = "EEXIST: file already exists: " .. name, "EEXIST"
@@ -32,7 +39,7 @@ function M.create(base, mode)
       end
     end
   end
-  return nil, nil, tostring(err or base), code
+  return nil, nil, tostring(err), code
 end
 
 ---Write all of `text`. One call may take less than it was given (a disk that fills up, a file size limit, 2 GiB at
