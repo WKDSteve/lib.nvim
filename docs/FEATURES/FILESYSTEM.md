@@ -215,6 +215,12 @@ pattern for `glob`/`globpath` only, not a path.
 
 - **Module:** `lib.nvim.fs.glob_escape`
 
+`<Tab>` on a path argument needs no pattern at all: `lib.nvim.fs.complete_path`
+lists the directory and compares the names as plain text. The composer's
+`PATH`/`DIR`/`FILE` use it.
+
+- **Module:** `lib.nvim.fs.complete_path`
+
 ## Debounced filesystem watching
 
 A generic "watch this path, call me on change" primitive on top of

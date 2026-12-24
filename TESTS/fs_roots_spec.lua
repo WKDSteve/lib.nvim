@@ -798,47 +798,26 @@ return function(H)
     eq(roots.relative(nil, "REPOS_DIR"), nil, "relative: nil")
   end)
 
-  -- Completion on Windows: `getcompletion` answers in its own spelling (backslashes, the case it
-  -- found on disk). A plain prefix test against the root dropped every such candidate.
-  with_roots({
-    windows = true,
-    nvim_config = false,
-    vars = { "REPOS_DIR" },
-    source = { REPOS_DIR = "D:/Repos" },
-  }, function()
-    local dir_t = argtypes.get("DIR")
-    H.with_patched(vim.fn, "getcompletion", function()
-      return { "d:\\repos\\proj\\", "D:/Repos/other/" }
-    end, function()
+  -- Completion below a root whose own path is spelled with special characters: read literally, and
+  -- handed back in the typed spelling.
+  do
+    local base = tmp()
+    local odd = base .. "/x [a] `b`"
+    vim.fn.mkdir(odd .. "/proj", "p")
+    with_roots({
+      windows = false,
+      nvim_config = false,
+      vars = {},
+      extra = { ODD = odd },
+    }, function()
       eq(
-        table.concat(dir_t.complete("${REPOS_DIR}/p"), "|"),
-        "${REPOS_DIR}/proj/|${REPOS_DIR}/other/",
-        "DIR completion (win): candidates in another separator/case come back in the typed spelling"
+        table.concat(argtypes.get("DIR").complete("${ODD}/p"), "|"),
+        "${ODD}/proj/",
+        "completion: the root's own path is taken literally"
       )
     end)
-  end)
-
-  -- A backtick in the ROOT's path is as dangerous as one in the lead: it is what getcompletion
-  -- is handed after expansion.
-  with_roots({
-    windows = false,
-    nvim_config = false,
-    vars = {},
-    extra = { EVIL = "/tmp/x`touch marker`" },
-  }, function()
-    local asked = 0
-    H.with_patched(vim.fn, "getcompletion", function()
-      asked = asked + 1
-      return {}
-    end, function()
-      eq(
-        #argtypes.get("DIR").complete("$EVIL/a"),
-        0,
-        "completion: a backtick in the root completes to nothing"
-      )
-    end)
-    eq(asked, 0, "completion: getcompletion never saw the expanded backtick path")
-  end)
+    vim.fn.delete(base, "rf")
+  end
 
   -- ══ second review round ═══════════════════════════════════════════════════════════════════
   --

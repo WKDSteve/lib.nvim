@@ -70,10 +70,9 @@ function M.create(name, callback, opts)
     or (complete ~= nil and "<function>" or nil)
 
   -- Neovim's own `complete = "dir"` lists files as well on Windows (measured, nvim 0.12.2), while
-  -- getcompletion(lead, "dir") answers directories only. The composer's DIR type completes through the
-  -- latter on every system, completes a lead with a backtick (a command substitution to the wildcard
-  -- expansion) to nothing and knows the named roots, so a "dir" command gets that one. The record keeps
-  -- "dir": it describes what the command completes, not how.
+  -- the composer's DIR type answers directories only on every system, takes names literally and knows the
+  -- named roots, so a "dir" command gets that one. The record keeps "dir": it describes what the command
+  -- completes, not how.
   if complete == "dir" then
     ---@type Lib.UserCmd.Composer.ArgSpec
     local spec = { name = "dir", type = "DIR" }
