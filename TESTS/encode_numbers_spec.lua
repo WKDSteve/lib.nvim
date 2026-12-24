@@ -34,5 +34,14 @@ return function(H)
       eq(text, nil, name .. " refuses " .. ("%.17g"):format(big))
       ok(tostring(err):find("2^53", 1, true) ~= nil, name .. " says why, got " .. tostring(err))
     end
+
+    -- number keys keep their digits too: two keys must not become one
+    local text = encode({ [1234567890123456] = "a", [1234567890123457] = "b" })
+    for _, key in ipairs({ "1234567890123456", "1234567890123457" }) do
+      ok(text:find(key, 1, true) ~= nil, name .. " keeps the key " .. key .. ", got " .. text)
+    end
+    local refused, err = encode({ [2 ^ 53 + 2] = 1 })
+    eq(refused, nil, name .. " refuses a key that lost digits")
+    ok(tostring(err):find("2^53", 1, true) ~= nil, name .. " says why, got " .. tostring(err))
   end
 end

@@ -105,6 +105,19 @@ local function encode_number(n)
   return text, nil
 end
 
+---@internal
+---The text of a map key. A number is spelled like a number value, so that two
+---keys do not become one by rounding (`tostring` keeps 14 digits).
+---@param k string|number
+---@return string|nil name
+---@return string|nil err
+local function key_name(k)
+  if type(k) == "number" and k ~= math.huge and k ~= -math.huge then
+    return encode_number(k)
+  end
+  return tostring(k), nil
+end
+
 -- =========================================================
 -- Table shape helpers
 -- =========================================================
@@ -226,7 +239,11 @@ local function encode_value(value, opts, indent, level, seen)
       if not enc then
         return nil, err
       end
-      parts[i] = encode_string(tostring(k)) .. colon .. enc
+      local name, key_err = key_name(k)
+      if not name then
+        return nil, key_err
+      end
+      parts[i] = encode_string(name) .. colon .. enc
     end
     out = "{" .. open_pad .. table.concat(parts, "," .. item_pad) .. close_pad .. "}"
   end

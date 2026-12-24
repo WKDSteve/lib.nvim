@@ -235,7 +235,17 @@ emit_map = function(tbl, width, level, seen, out)
   end)
 
   for _, k in ipairs(keys) do
-    local err = emit_value(tbl[k], tostring(k), width, level, seen, out)
+    -- A number key is spelled like a number value: `tostring` keeps 14 digits
+    -- and would turn two keys into one.
+    local name = tostring(k)
+    if type(k) == "number" and k ~= math.huge and k ~= -math.huge then
+      local key_err
+      name, key_err = encode_number(k)
+      if not name then
+        return key_err
+      end
+    end
+    local err = emit_value(tbl[k], name, width, level, seen, out)
     if err then
       return err
     end
