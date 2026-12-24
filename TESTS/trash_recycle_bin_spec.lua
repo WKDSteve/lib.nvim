@@ -447,7 +447,7 @@ return function(H)
     ok(text:find("-or -not $e.LinkType", 1, true), "a linked folder is not followed")
     ok(text:find("if ($sum -ge $max) { return $false }", 1, true), "it stops at the limit")
 
-    -- ── trash_many elsewhere ───────────────────────────────────────────────
+    -- ── trash_many elsewhere, what lies at a place ──────────────────────────
     system = "linux"
     vim.fn.executable = function()
       return 0
@@ -471,6 +471,22 @@ return function(H)
       )
       same(ls("xdg/Trash/files"), { "a", "b" }, "trash_many: both are in the trash")
     end)
+
+    put("i/x", "X")
+    local id = trash.identity(at("i/x"))
+    eq(trash.is_same(at("i/x"), id), true, "identity: the same file")
+    put("i/y", "X")
+    assert(uv.fs_rename(at("i/y"), at("i/x")))
+    eq(trash.is_same(at("i/x"), id), false, "identity: another file")
+    id = trash.identity(at("i/x"))
+    assert(uv.fs_utime(at("i/x"), 1000, 1000))
+    eq(trash.is_same(at("i/x"), id), false, "identity: written to")
+    id = trash.identity(at("i"))
+    put("i/z", "")
+    assert(uv.fs_utime(at("i"), 1000, 1000))
+    eq(trash.is_same(at("i"), id), true, "identity: a folder with something new in it")
+    eq(trash.identity(at("none")), nil, "identity: nothing there")
+    eq(trash.is_same(at("none"), nil), false, "identity: nothing is not the same as nothing")
   end)
 
   run_argv.run_blocking_result, run_argv.run_async_captured = real.blocking, real.async
