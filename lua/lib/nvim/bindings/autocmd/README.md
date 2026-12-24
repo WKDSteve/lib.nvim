@@ -105,7 +105,8 @@ end, { group = "my-plugin", pattern = "*.lua", desc = "No empty modules" })
 of `create`, without `raw`. It works through Vimscript's `interrupt()`, which cancels
 `:w`, `:wq`, `:silent! w` (a `throw` does not) and a write from Lua, whose error
 names the reason. `:wall` ends at the first buffer that is refused, and keys typed
-ahead are dropped. `:noautocmd w` gets past it.
+ahead are dropped. `:noautocmd w` gets past it. A guard stays in force when lib.nvim
+is reloaded, and registering it again after that replaces it.
 
 ## `'modified'` changes
 

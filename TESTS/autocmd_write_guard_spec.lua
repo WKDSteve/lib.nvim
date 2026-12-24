@@ -127,4 +127,64 @@ return function(H)
   ok(record.src:find("autocmd_write_guard_spec.lua", 1, true), "and the caller: " .. record.src)
   eq(autocmd.delete(id), true, "and can be deleted")
   vim.api.nvim_del_augroup_by_name("guard-spec")
+
+  -- a reload of the module (`package.loaded` cleared): the guard stays, once
+  local NAME = "lib.nvim.bindings.autocmd"
+  local original = package.loaded[NAME]
+  local file = vim.fn.tempname()
+  vim.fn.writefile({ "old" }, file)
+  local buf = vim.fn.bufadd(file)
+  vim.fn.bufload(buf)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "new" })
+
+  local ran = {}
+  local group = vim.api.nvim_create_augroup("guard-reload", { clear = true })
+  local function register(name, desc, by_id)
+    require(NAME).write_guard(function()
+      ran[#ran + 1] = name
+      return name
+    end, { group = by_id and group or "guard-reload", buffer = buf, desc = desc })
+  end
+  ---@return string which guards ran
+  local function write()
+    ran = {}
+    vim.api.nvim_buf_call(buf, function()
+      pcall(vim.cmd, "write")
+    end)
+    eq(vim.fn.readfile(file)[1], "old", "the write is refused")
+    return table.concat(ran, " ")
+  end
+  local function count()
+    return #vim.api.nvim_get_autocmds({ group = "guard-reload" })
+  end
+
+  local reload_ok, reload_err = pcall(function()
+    register("first", "one")
+    register("second", "two")
+    eq(write(), "first", "the first guard refuses")
+    package.loaded[NAME] = nil
+    eq(write(), "first", "it still does after a reload")
+    register("first-again", "one")
+    eq(count(), 2, "registered again, it is there once")
+    eq(write(), "second", "the other one was left alone")
+    register("second-again", "two", true)
+    eq(count(), 2, "and is replaced by its own successor")
+    eq(write(), "first-again", "the new functions are the ones that run")
+    register("third", "one")
+    eq(count(), 3, "without a reload, two registrations are two guards")
+    vim.api.nvim_del_augroup_by_name("guard-reload")
+    register("alone", "one")
+    local kept = 0
+    for _, entry in pairs(_G.__lib_nvim_write_guards.by_number) do
+      kept = kept + (entry.key:find("autocmd_write_guard_spec", 1, true) and 1 or 0)
+    end
+    eq(kept, 1, "the functions of deleted autocmds are let go")
+  end)
+  package.loaded[NAME] = original
+  pcall(vim.api.nvim_del_augroup_by_name, "guard-reload")
+  vim.api.nvim_buf_delete(buf, { force = true })
+  vim.fn.delete(file)
+  if not reload_ok then
+    error(reload_err, 0)
+  end
 end
