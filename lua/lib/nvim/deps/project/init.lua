@@ -229,7 +229,10 @@ function M.scan(root, opts, on_done)
     end)
   end
 
-  local mine = on_done
+  -- a function of its own: two callers may hand in the same one, and each cancel is for one of them
+  local function mine(scan)
+    on_done(scan)
+  end
   flight.waiters[#flight.waiters + 1] = mine
   return function()
     for i, waiter in ipairs(flight.waiters) do
