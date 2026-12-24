@@ -18,11 +18,12 @@
 --- The repository is not trusted: `repo@hash` leads into any clone on the disk, and the configuration a repository
 --- brings itself can name programs for git to run. `lines_async` switches them off, `fetch_async` runs without hooks
 --- and refuses where a setting of the repository itself would start one. What the user configured (global, system)
---- stays in force.
+--- stays in force. The switches are the ones of `lib.nvim.git.safe`.
 ---@brief ]]
 
 local git = require("lib.nvim.git")
 local remote = require("lib.nvim.git.remote")
+local safe = require("lib.nvim.git.safe")
 
 local M = {}
 
@@ -171,7 +172,7 @@ end
 local function run_opts(opts, ropts)
   return vim.tbl_extend(
     "force",
-    { timeout_ms = opts.timeout_ms or 5000, read_only = true },
+    { timeout_ms = opts.timeout_ms or 5000, read_only = true, untrusted = true },
     ropts or {}
   )
 end
@@ -343,55 +344,6 @@ function M.url_async(res, opts, on_done)
   end)
 end
 
---- Settings that make a fetch start a program, by the name git lists them under.
-local FETCH_PROGRAMS = {
-  "^core%.sshcommand$",
-  "^core%.askpass$",
-  "^core%.gitproxy$",
-  "^core%.alternaterefscommand$",
-  "^credential%..*helper$",
-  "^remote%..*%.uploadpack$",
-  "^remote%..*%.vcs$",
-  "^fetch%.bundleuri$",
-}
-
---- Whether a fetch from `name` may run: the remote exists, and the repository itself (scope `local` or `worktree`,
---- files it includes among them) sets no program for it. Reading the names starts nothing. `--show-scope` needs git
---- 2.26; an answer that cannot be read is a no.
----@param dir string
----@param name string
----@param opts Lib.Git.CommitRefOpts
----@param on_done fun(err: string|nil)
-local function check_fetch(dir, name, opts, on_done)
-  git.run_async(
-    { "config", "--list", "--show-scope", "--name-only", "-z" },
-    { dir = dir, read_only = true, timeout_ms = 5000 },
-    function(res)
-      if not res.ok then
-        return on_done("the configuration of the repository could not be read")
-      end
-      local has_remote = false
-      for scope, key in res.stdout:gmatch("(%Z*)%z(%Z*)%z") do
-        has_remote = has_remote or key == "remote." .. name .. ".url"
-        if scope == "local" or scope == "worktree" then
-          for _, pattern in ipairs(FETCH_PROGRAMS) do
-            if key:lower():match(pattern) then
-              return on_done(
-                ("not fetched: the configuration of the repository sets %s, which starts a program"):format(
-                  key
-                )
-              )
-            end
-          end
-        end
-      end
-      -- without the remote git would read its name as a path
-      on_done(not has_remote and ("the repository has no remote %s"):format(name) or nil)
-    end,
-    opts.git_cmd
-  )
-end
-
 --- Fetch a missing commit from the remote, only on request. A full hash is fetched by
 --- itself (`git fetch <remote> <hash>`; a server may refuse that). A short hash cannot be
 --- named to a server, so the remote's branches are fetched instead (`git fetch <remote>`);
@@ -412,47 +364,42 @@ function M.fetch_async(res, opts, on_done)
   if type(res.sha) ~= "string" or not res.sha:match("^%x+$") then
     return on_done(false, "not a hash")
   end
-  local args = {
-    "-c",
-    "core.hooksPath=/dev/null",
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "gc.auto=0",
-    "-c",
-    "maintenance.auto=false",
-    "-c",
-    "protocol.ext.allow=never",
-    "fetch",
-    "--no-tags",
-    "--no-recurse-submodules",
-    "--quiet",
-    "--",
-    name,
-  }
+  local args = { "fetch", "--no-tags", "--quiet", "--", name }
   if #res.sha == 40 then
     args[#args + 1] = res.sha
   end
-  check_fetch(res.dir, name, opts, function(refused)
-    if refused then
-      return on_done(false, refused)
-    end
-    git.run_async(args, {
-      dir = res.dir,
-      timeout_ms = opts.timeout_ms or 60000,
-      env = { GIT_TERMINAL_PROMPT = "0" },
-    }, function(r)
-      if not r.ok then
-        local why = r.timed_out and "git fetch timed out" or vim.trim(r.stderr or "")
-        return on_done(
-          false,
-          why ~= "" and why or ("git fetch failed (exit code %d)"):format(r.code)
-        )
+  safe.check_fetch(
+    function(check, done)
+      return git.run_async(
+        check,
+        { dir = res.dir, read_only = true, timeout_ms = 5000 },
+        done,
+        opts.git_cmd
+      )
+    end,
+    name,
+    function(refused)
+      if refused then
+        return on_done(false, refused)
       end
-      cache[cache_key(res, res.dir, opts)] = nil
-      on_done(true, nil)
-    end, opts.git_cmd)
-  end)
+      git.run_async(args, {
+        dir = res.dir,
+        untrusted = true,
+        timeout_ms = opts.timeout_ms or 60000,
+        env = { GIT_TERMINAL_PROMPT = "0" },
+      }, function(r)
+        if not r.ok then
+          local why = r.timed_out and "git fetch timed out" or vim.trim(r.stderr or "")
+          return on_done(
+            false,
+            why ~= "" and why or ("git fetch failed (exit code %d)"):format(r.code)
+          )
+        end
+        cache[cache_key(res, res.dir, opts)] = nil
+        on_done(true, nil)
+      end, opts.git_cmd)
+    end
+  )
 end
 
 --- The lines of a commit: a summary with stat, or (`opts.patch`) the whole `git show`.
@@ -464,19 +411,7 @@ function M.lines_async(res, opts, on_done)
   if res.status ~= "local" or not res.dir or not res.full then
     return on_done(nil, res.err or "commit is not local")
   end
-  local args = {
-    -- nothing the repository's configuration names may run: a textconv, an external diff, `gpg.program`, fsmonitor
-    "-c",
-    "core.fsmonitor=false",
-    "-c",
-    "log.showSignature=false",
-    "show",
-    "--no-color",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-show-signature",
-    "--date=short",
-  }
+  local args = { "show", "--no-color", "--date=short" }
   if opts.patch then
     vim.list_extend(args, { "--format=commit %H%nAuthor: %an <%ae>%nDate:   %ad%n%n%B", res.full })
   else
