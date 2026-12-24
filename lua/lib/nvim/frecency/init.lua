@@ -102,6 +102,14 @@ function M.store(opts)
   local cached = nil
   local dirty = false
 
+  ---What this session added since the last flush, by key: other Neovims write the same file, so `flush` adds this to
+  ---what the file holds by then instead of writing `cached` over it.
+  ---@type table<string, Lib.Frecency.Entry>
+  local added = {}
+  ---Seeded entries not written yet; they go to a file that is still empty only, like `seed` itself.
+  ---@type table<string, Lib.Frecency.Entry>
+  local seeded = {}
+
   ---Why the last load came back empty although a file exists. These counts
   ---cannot be regenerated, so an empty in-memory table must not be written
   ---over a file that merely could not be read this time (a sharing
@@ -173,6 +181,10 @@ function M.store(opts)
       entry.count = entry.count + 1
       entry.last = os.time()
       all[key] = entry
+      local new = added[key] or { count = 0, last = 0 }
+      new.count = new.count + 1
+      new.last = entry.last
+      added[key] = new
       dirty = true
     end,
 
@@ -234,6 +246,7 @@ function M.store(opts)
           -- table came from somewhere this module does not control, and a
           -- stray extra field would end up serialised into the store.
           all[key] = { count = entry.count, last = entry.last }
+          seeded[key] = { count = entry.count, last = entry.last }
           taken = taken + 1
         end
       end
@@ -249,21 +262,33 @@ function M.store(opts)
       if not dirty then
         return true, nil
       end
-      -- A file that exists but could not be read holds the only copy of the
+      -- A file that exists but cannot be read holds the only copy of the
       -- history; writing this session's handful of visits over it would be
-      -- the data loss. Stay dirty so a later flush retries once the file is
-      -- readable again. A decode failure is not refused: the original bytes
-      -- are already backed up by `cache.disk`, and refusing forever would
-      -- block every future save behind one broken file.
-      if load_err and not load_err:match("^invalid json") then
-        return false, ("refusing to overwrite '%s': %s"):format(namespace, load_err)
+      -- the data loss. Stay dirty: a later flush reads it again. A decode
+      -- failure is not refused: the original bytes are already backed up by
+      -- `cache.disk`, and refusing forever would block every future save
+      -- behind one broken file.
+      local loaded, read_err = disk.load(namespace, disk_opts)
+      if read_err and not read_err:match("^invalid json") then
+        load_err = read_err
+        return false, ("refusing to overwrite '%s': %s"):format(namespace, read_err)
       end
-      -- An empty table is worth writing: it is the state after `clear`, and
-      -- skipping it would resurrect the old file on the next load.
-      local ok, err = disk.save(namespace, entries(), disk_opts)
+      local merged = type(loaded) == "table" and loaded or {}
+      if next(merged) == nil then
+        merged = vim.deepcopy(seeded)
+      end
+      for key, new in pairs(added) do
+        local old = type(merged[key]) == "table" and merged[key] or {}
+        merged[key] = {
+          count = (tonumber(old.count) or 0) + new.count,
+          last = math.max(tonumber(old.last) or 0, new.last),
+        }
+      end
+      local ok, err = disk.save(namespace, merged, disk_opts)
       if not ok then
         return false, err
       end
+      cached, added, seeded = merged, {}, {}
       dirty = false
       load_err = nil
       return true, nil
@@ -272,6 +297,7 @@ function M.store(opts)
     clear = function()
       cached = {}
       dirty = false
+      added, seeded = {}, {}
       load_err = nil
       disk.clear(namespace, disk_opts)
     end,
@@ -279,6 +305,7 @@ function M.store(opts)
     reset = function()
       cached = nil
       dirty = false
+      added, seeded = {}, {}
       load_err = nil
     end,
   }
