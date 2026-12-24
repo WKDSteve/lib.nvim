@@ -184,3 +184,15 @@ scanner plus a few lines of autocmd and health wiring, and every config and
 plugin already has lib.nvim on the runtime path — a separate plugin would add
 an install step for the same code.
 
+
+## `registration_audit.lua` — declared in the files against registered now
+
+`audit(root, kind)` scans the Lua files under `root` for registrations and compares them with the editor. Kinds:
+`usercmd`, `keymap`, `diagnostic` (handlers). The result has `matched`, `missing` (declared, not registered now),
+`dynamic` (the name is not a literal) and `unknown` (registered, declared nowhere under `root`). Autocmds are the
+`autocmds` audit of debugging.nvim.
+
+```lua
+local audit = require("lib.nvim.dev.registration_audit")
+vim.print(audit.audit(vim.fn.stdpath("config"), "usercmd").missing)
+```
