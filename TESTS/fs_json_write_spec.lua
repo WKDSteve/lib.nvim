@@ -138,6 +138,15 @@ return function(H)
     eq(#temps(wfail_dir), 0, "write failure: the partial temp file is removed")
   end)
 
+  -- The mode of the replaced file is kept: a private file does not become readable for others.
+  if vim.fn.has("win32") == 0 then
+    local private = dir .. "/private.json"
+    ok(json.write(private, { v = 1 }), "mode: first write")
+    uv.fs_chmod(private, 384) -- 0600
+    ok(json.write(private, { v = 2 }), "mode: second write")
+    eq(uv.fs_stat(private).mode % 512, 384, "mode: 0600 survives a rewrite")
+  end
+
   vim.fn.delete(dir, "rf")
   vim.fn.delete(fail_dir, "rf")
   vim.fn.delete(wfail_dir, "rf")

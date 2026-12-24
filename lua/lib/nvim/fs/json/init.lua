@@ -89,6 +89,13 @@ function M.write(path, tbl)
     return false, "write failed: " .. tostring(write_err)
   end
 
+  -- The new file takes over the mode of the one it replaces: a private `0600` file stays private.
+  -- (Not on Windows, where the mode is only the read-only flag.)
+  local old = vim.fn.has("win32") == 0 and uv.fs_stat(path) or nil
+  if old then
+    pcall(uv.fs_chmod, tmp_path, old.mode % 4096)
+  end
+
   local ok_rename, rename_err = uv.fs_rename(tmp_path, path)
   if not ok_rename then
     pcall(os.remove, tmp_path)
