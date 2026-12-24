@@ -239,8 +239,9 @@ handled -- not portably escapable. >lua
 glob_escape({root})                                *lib.nvim-fs-glob_escape*
 
 Function. Returns `root` as a glob pattern that matches exactly that
-directory: |lib.nvim-fs-globbable|, then outside Windows a backslash before
-`[ ] * ? { } , $`, the backtick and the backslash. For `vim.fn.glob` and
+directory: |lib.nvim-fs-globbable|, then a backslash before `[ ] * ? { } , $`,
+the backtick and the backslash; on Windows `[`, `$` and the backtick as a class
+of one character, the others stay. For `vim.fn.glob` and
 `globpath` only: the result is not a path. >lua
 
     local glob_escape = require("lib.nvim.fs.glob_escape")

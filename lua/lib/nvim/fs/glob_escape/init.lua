@@ -10,8 +10,11 @@
 --- `uv.fs_*` or `readdir` find nothing under it. `globbable` stays the one to
 --- use where the result also serves as a path.
 ---
---- On Windows it is `globbable` unchanged: the backslash is the separator
---- there, so an escaped form would name another folder.
+--- On Windows the backslash is the separator, so an escaped form would name
+--- another folder. There `[`, `$` and `` ` `` are written as a class of one
+--- character (`[[]`, `[$]`), which Neovim matches and does not expand. `{`, `}`
+--- and `,` have no such spelling; the README says where that matters. Take
+--- `lib.nvim.fs.collect_recursive` where any name must work.
 
 local globbable = require("lib.nvim.fs.globbable")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
@@ -21,7 +24,7 @@ local is_windows = require("lib.nvim.cross.platform.is_windows")
 return function(root)
   local path = globbable(root)
   if is_windows() then
-    return path
+    return (path:gsub("[%[$`]", "[%0]"))
   end
   return (path:gsub("[\\%[%]*?{},$`]", "\\%0"))
 end
