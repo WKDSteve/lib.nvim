@@ -31,8 +31,8 @@ local EVERYWHERE = set([[
 ]])
 
 local WINDOWS = set([[
-  appinstaller appx appxbundle chm diagcab jnlp library-ms msh msix msixbundle mst ps1xml psc1 psd1 psm1 py pyc pyw pyz
-  pyzw search-ms settingcontent-ms shb shs theme themepack website xbap xll
+  appinstaller appx appxbundle chm diagcab diagpkg jnlp library-ms msh msix msixbundle mst msu ps1xml psc1 psd1 psm1 py
+  pyc pyw pyz pyzw search-ms settingcontent-ms shb shs theme themepack website wsb xbap xll
 ]])
 
 --- Types a viewer opens, whatever the executable bit says.
