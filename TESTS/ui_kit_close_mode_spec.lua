@@ -25,4 +25,21 @@ return function(H)
       end)
     end
   end
+
+  -- A prompt that is closed from elsewhere leaves the user's own Insert mode alone.
+  for _, component in ipairs({ "input", "live_input" }) do
+    typed.with(function(child)
+      child.lua(
+        [[local file_win = vim.api.nvim_get_current_win()
+          surf = kit[...]({})
+          vim.api.nvim_set_current_win(file_win)]],
+        component
+      )
+      child.type("<Esc>itext")
+      eq(child.mode().mode, "i", component .. ": typing in the file")
+      child.lua("surf:close()")
+      child.type("dd")
+      eq(child.lua("return vim.api.nvim_get_current_line()"), "textdd", component .. ": still text")
+    end)
+  end
 end

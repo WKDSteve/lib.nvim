@@ -823,6 +823,7 @@ function M.open(opts)
     end
     done = true
     local line = get_line()
+    local had_focus = api.nvim_get_current_win() == surf.winid
     local opened_before = opened
     surf:close()
     local ok, err = pcall(function()
@@ -847,8 +848,9 @@ function M.open(opts)
     -- anything that counts itself with `mark_opened`). That prompt is waiting for
     -- Insert mode, and `:startinsert` is ignored while this one's is still on:
     -- stopping here as well would strand it in Normal mode, where the first
-    -- thing typed is a command.
-    if opened == opened_before then
+    -- thing typed is a command. Nor when the prompt did not have the focus (closed by
+    -- a timer, say): then the mode is that of the window the user is typing in.
+    if had_focus and opened == opened_before then
       pcall(function()
         vim.cmd("stopinsert")
       end)
