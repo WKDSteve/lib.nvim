@@ -172,6 +172,7 @@ its `run.lua` entry. `run.lua` is the authority for what runs.
 | `frecency_spec.lua` | `lib.nvim.frecency`: one handle per namespace (two handles on one file overwriting each other on flush is the kind of bug that surfaces months later), scoring, and persistence. |
 | `fs_literal_spec.lua` | `lib.nvim.fs.literal` and the `literal` option of `to_absolute` and `normalize_path`: `$NAME` in a real name stays, only `~/` is resolved; without the option what was typed is expanded. |
 | `fs_real_names_spec.lua` | Places that read a buffer name, the cwd, a directory entry or rg output (pick, harvest, the root finders, `stdpath_config_root`, `get_module_path`, `dev`, `deps.project`, `copy_image_to_clipboard`): `$NAME` in it is no variable; a typed one still is. |
+| `cross_open_default_literal_spec.lua` | `cross.open_default` with `literal = true`: a file called `$NAME` or `www.x` opens under its name, a missing one is an error; without the option a variable is expanded. |
 | `cwd_spec.lua`    | `lib.nvim.fs.chdir` (scopes, normalization, rejection), `lib.nvim.fs.dir_guard` (revert/bypass/update/release, `on_violation`), and `find_root`'s `skip_dirs` / `max_depth` bounds on both the plain and chain-caching paths. |
 | `project_store_spec.lua` | `lib.nvim.store.project`: per-project persisted key/value storage. |
 | `harvest_spec.lua` | `lib.nvim.harvest.{scope,render,sink,emit}`: collecting and rendering buffer/window "harvest" data through its scope/sink pipeline. |
