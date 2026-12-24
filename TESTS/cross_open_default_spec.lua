@@ -1,5 +1,5 @@
 -- TESTS/cross_open_default_spec.lua -- cross.open_default: which launcher a URL and a path get on
--- Windows. A URL must go to rundll32 url.dll,FileProtocolHandler (ShellExecute in-process): given
+-- Windows. A path goes the way of a URL: explorer.exe splits its argument at commas. A URL must go to rundll32 url.dll,FileProtocolHandler (ShellExecute in-process): given
 -- a URL with `?`, `&` or a `%xx` escape, explorer.exe opens the Documents folder in a hidden
 -- window instead of the browser and exits 1 as on success (measured 2026-10-14).
 ---@diagnostic disable: missing-fields
@@ -82,13 +82,31 @@ return function(H)
     -- A drive letter or a relative path is still a path.
     for _, path in ipairs({ "C:\\x", "C:/x/y.txt", "./rel.txt", "rel.txt" }) do
       ok(open_default(path), path .. " is dispatched")
-      eq(captured[1], "explorer.exe", path .. " stays a path")
+      eq(captured[1], "rundll32.exe", path .. " goes to rundll32")
+      ok(
+        captured[3]:find("\\", 1, true) and not captured[3]:find("/", 1, true),
+        path .. " stays a path"
+      )
     end
 
     ok(open_default("C:/tmp/some file.pdf"), "a path is dispatched")
-    eq(captured[1], "explorer.exe", "windows: a file path keeps explorer.exe")
-    ok(not captured[2]:find("/", 1, true), "absolute and backslashed")
-    eq(#captured, 2, "two elements")
+    eq(captured[2], "url.dll,FileProtocolHandler", "windows: a path goes to ShellExecute")
+    ok(not captured[3]:find("/", 1, true), "absolute and backslashed")
+    eq(#captured, 3, "three elements")
+
+    -- A name is one argument and stays as it is; what no Windows name can hold is refused.
+    for _, name in ipairs({ "a, b.pdf", "a,b & c.pdf", "50%20 #1.pdf", "ü;=(1).pdf" }) do
+      ok(open_default("C:\\dir\\" .. name), name .. " is dispatched")
+      eq(captured[3]:sub(-#name - 1), "\\" .. name, name .. " arrives unchanged")
+      eq(#captured, 3, name .. " is one argument")
+    end
+    captured = nil
+    for _, name in ipairs({ 'a"b.pdf', "a\nb.pdf", "a\1b.pdf" }) do
+      local opened, why = open_default("C:\\dir\\" .. name)
+      eq(opened, false, "refused: " .. vim.inspect(name))
+      ok(type(why) == "string" and why ~= "", "with a message")
+      eq(captured, nil, "and nothing is started")
+    end
 
     -- `$NAME` and `%NAME%` in the name of an existing file are not variables; `~` is the home folder.
     local folder = vim.fn.tempname()
@@ -103,17 +121,17 @@ return function(H)
       for _, name in ipairs(names) do
         vim.fn.writefile({ "x" }, folder .. "/" .. name)
         ok(open_default(folder .. "/" .. name), "windows: " .. name .. " is dispatched")
-        eq(captured[2], win_spelling(folder .. "/" .. name), "windows: ... under its own name")
+        eq(captured[3], win_spelling(folder .. "/" .. name), "windows: ... under its own name")
       end
       ok(open_default(folder .. "/$LIB_OD_SPEC/none.md"), "windows: no such file")
-      eq(captured[2], win_spelling(folder .. "/expanded/none.md"), "windows: ... is still expanded")
+      eq(captured[3], win_spelling(folder .. "/expanded/none.md"), "windows: ... is still expanded")
       H.with_patched(vim.uv, "os_homedir", function()
         return folder
       end, function()
         ok(open_default("~/" .. names[1]), "windows: the file below ~ is dispatched")
-        eq(captured[2], win_spelling(folder .. "/" .. names[1]), "windows: ... only ~ is resolved")
+        eq(captured[3], win_spelling(folder .. "/" .. names[1]), "windows: ... only ~ is resolved")
         ok(open_default("~/none.md"), "windows: a missing file below ~")
-        eq(captured[2], win_spelling(folder .. "/none.md"), "windows: ... is resolved as before")
+        eq(captured[3], win_spelling(folder .. "/none.md"), "windows: ... is resolved as before")
       end)
     end)
     vim.env.LIB_OD_SPEC = nil
@@ -139,7 +157,7 @@ return function(H)
     opened = open_default("https://example.com", { schemes = {} })
     eq(opened, false, "an empty list allows no URL")
     ok(open_default("C:/x/y.txt", allow), "a path is not judged")
-    eq(captured[1], "explorer.exe", "and stays a path")
+    ok(captured[3]:find("\\", 1, true), "and stays a path")
     captured = nil
     for _, bad in ipairs({ { "https", 1 }, { https = true }, "https", false }) do
       opened, why = open_default("https://example.com", { schemes = bad })
@@ -155,6 +173,17 @@ return function(H)
     ok(open_default(URL), "wsl: a URL is dispatched")
     eq(captured[1], "rundll32.exe", "wsl: a URL goes to rundll32")
     eq(captured[3], URL, "untouched")
+    H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function()
+      return "\\\\wsl.localhost\\Distro\\srv\\a, b\\"
+    end, function()
+      ok(open_default("/srv/a, b/"), "wsl: a folder is dispatched")
+      eq(captured[1], "rundll32.exe", "wsl: a path goes to rundll32")
+      eq(
+        captured[3],
+        "\\\\wsl.localhost\\Distro\\srv\\a, b",
+        "wsl: ... without a separator at the end"
+      )
+    end)
 
     -- Linux: `$` and `%` in a URL or in the name of an existing file are not variables.
     if vim.fn.has("win32") == 0 then
