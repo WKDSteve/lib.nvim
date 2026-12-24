@@ -729,13 +729,209 @@ return function(H)
     )
     stop_server(server)
     os.remove(path)
+  end
 
-    local failed = pcall(curl.fetch_raw_blocking, "http://127.0.0.1:1/", {
-      body = "x",
-      body_stdin = true,
-      bearer_token = "t",
-    })
-    ok(not failed, "body_stdin + credentials: refused instead of silently dropping one")
+  -- opts.body_stdin together with a credential: the body is a line of the same config, every byte arrives, and
+  -- neither is in argv or in a file
+  do
+    local real_system = vim.system
+    ---@param run fun()
+    ---@param version string|nil  # stands in for the answer of `curl --version`
+    ---@return string[][] calls
+    local function spy(run, version)
+      local calls = {}
+      ---@diagnostic disable-next-line: duplicate-set-field
+      vim.system = function(argv, o, cb)
+        calls[#calls + 1] = argv
+        if version and vim.tbl_contains(argv, "--version") then
+          return {
+            wait = function()
+              return { code = 0, signal = 0, stdout = version, stderr = "" }
+            end,
+          }
+        end
+        return real_system(argv, o, cb)
+      end
+      local ran, err = pcall(run)
+      vim.system = real_system
+      assert(ran, err)
+      return calls
+    end
+
+    ---Every file below Neovim's temp directory with its content.
+    ---@return string
+    local function temp_files()
+      local all = {}
+      local dir = vim.fs.dirname(vim.fn.tempname())
+      for name, kind in vim.fs.dir(dir, { depth = 5 }) do
+        local fh = kind == "file" and io.open(dir .. "/" .. name, "rb")
+        if fh then
+          all[#all + 1] = name .. "\0" .. (fh:read("*a") or "")
+          fh:close()
+        end
+      end
+      return table.concat(all, "\0")
+    end
+
+    local secret_file = vim.fn.tempname()
+    local fh = assert(io.open(secret_file, "wb"))
+    fh:write("content of the file")
+    fh:close()
+
+    local every_byte = {}
+    for byte = 1, 255 do
+      -- Ctrl-Z ends a config on Windows and is refused there, see below
+      if byte ~= 26 then
+        every_byte[#every_byte + 1] = string.char(byte)
+      end
+    end
+    local bodies = {
+      { "plain", "body-of-the-request" },
+      { "umlauts", "Gr\195\188\195\159e, \226\130\172" },
+      { "a file name after @", "@" .. secret_file },
+      { "quotes only", ('"'):rep(9) },
+      { "CRLF", "one\r\ntwo\r\n" },
+      { "a backslash at the end", "path\\" },
+      { "backslashes before letters", [[\n \t \\ \" ]] },
+      { "a line that looks like an option", 'x"\nheader = "X-Other: 1"\n# end' },
+      { "white space around it", " \t body \v " },
+      { "every byte", table.concat(every_byte) },
+      { "empty", "" },
+      { "over the Windows command line", ('0123456789"\n'):rep(4000) },
+    }
+    for _, case in ipairs(bodies) do
+      local what, body = "body_stdin + credentials: " .. case[1], case[2]
+      local port, server, captured = start_capturing_server("HTTP/1.1 200 OK\r\n\r\nok")
+      local success, resp, during
+      local calls = spy(function()
+        local done
+        curl.fetch_raw(("http://127.0.0.1:%d/"):format(port), {
+          method = "POST",
+          body = body,
+          body_stdin = true,
+          secret_headers = { ["X-Key"] = "key-of-the-request" },
+        }, function(a, b)
+          done, success, resp = true, a, b
+        end)
+        during = temp_files()
+        vim.wait(30000, function()
+          return done
+        end, 10)
+      end)
+      ok(success, what .. ": the request succeeds: " .. tostring(resp))
+      local head_end = captured.data:find("\r\n\r\n", 1, true)
+      ok(captured.data:sub(head_end + 4) == body, what .. ": arrives byte by byte")
+      local head = captured.data:sub(1, head_end)
+      ok(head:find("X-Key: key-of-the-request", 1, true) ~= nil, what .. ": with the header")
+      eq(head:find("X-Other", 1, true), nil, what .. ": no line of it is an option")
+      eq(#calls, 1, what .. ": no other process")
+      local argv = table.concat(calls[1], "\0")
+      eq(argv:find("key-of-the-request", 1, true), nil, what .. ": the key is not in argv")
+      eq(during:find("key-of-the-request", 1, true), nil, what .. ": nor in a file")
+      if #body > 5 then
+        eq(argv:find(body, 1, true), nil, what .. ": the body is not in argv")
+        eq(during:find(body, 1, true), nil, what .. ": nor in a file")
+      end
+      stop_server(server)
+    end
+    os.remove(secret_file)
+
+    -- the other two credential options and the streaming tier take the same way
+    for name, opts in pairs({
+      bearer_token = { bearer_token = "tok" },
+      auth = { auth = { user = "u", pass = "p" } },
+    }) do
+      local port, server, captured = start_capturing_server("HTTP/1.1 200 OK\r\n\r\nok\n")
+      opts.method, opts.body, opts.body_stdin = "POST", "the body", true
+      local done
+      curl.fetch_stream(("http://127.0.0.1:%d/"):format(port), opts, {
+        on_done = function(obj)
+          done = obj
+        end,
+      })
+      vim.wait(30000, function()
+        return done ~= nil
+      end, 10)
+      eq(done and done.code, 0, name .. " + body_stdin: the stream ends well")
+      ok(captured.data:find("Authorization: ", 1, true) ~= nil, name .. ": header sent")
+      eq(captured.data:sub(-8), "the body", name .. ": body sent")
+      stop_server(server)
+    end
+
+    -- what the config cannot carry is refused before anything is sent, without naming the body
+    ---@param module table
+    ---@param body string
+    ---@param version string|nil
+    ---@return boolean sent
+    ---@return string err
+    ---@return integer asked  # how often curl was asked for its version
+    local function try(module, body, version)
+      local sent, err
+      local calls = spy(function()
+        sent, err = pcall(module.fetch_raw_blocking, "http://127.0.0.1:1/", {
+          method = "POST",
+          body = body,
+          body_stdin = true,
+          bearer_token = "key-of-the-request",
+        })
+      end, version)
+      local asked = 0
+      for _, argv in ipairs(calls) do
+        asked = asked + (vim.tbl_contains(argv, "--version") and 1 or 0)
+      end
+      eq(#calls - asked, sent and 1 or 0, "a refused request starts no curl")
+      return sent, sent and "" or tostring(err), asked
+    end
+    ---The module loaded anew: it keeps curl's version for the session.
+    ---@return table
+    local function fresh_module()
+      local kept = package.loaded["lib.nvim.net.curl"]
+      package.loaded["lib.nvim.net.curl"] = nil
+      local fresh = require("lib.nvim.net.curl")
+      package.loaded["lib.nvim.net.curl"] = kept
+      return fresh
+    end
+
+    local sent, err = try(curl, "hidden\0text")
+    eq(sent, false, "NUL: refused")
+    ok(err:find("NUL", 1, true) ~= nil and err:find("body_file", 1, true) ~= nil, "NUL: " .. err)
+    eq(err:find("hidden", 1, true), nil, "NUL: the message does not name the body")
+    eq(err:find("key-of", 1, true), nil, "NUL: nor the key")
+    eq(
+      (try(curl, "a\26b")),
+      not require("lib.nvim.cross.platform.is_windows")(),
+      "Ctrl-Z: refused on Windows only"
+    )
+
+    -- `data-raw = "..."` plus the line break and curl's closing zero byte: 15 bytes around the body
+    local small, large = 100 * 1024 - 15, 10 * 1024 * 1024 - 15
+    for _, case in ipairs({
+      { "curl 7.72.0 (x)", small, true, 0 },
+      { "curl 7.72.0 (x)", small + 1, true, 1 },
+      { "curl 7.73.0 (x)", small, true, 0 },
+      { "curl 7.73.0 (x)", small + 1, false, 1 },
+      { "curl 8.1.2 (x)", small + 1, false, 1 },
+      { "curl 8.2.0 (x)", small + 1, true, 1 },
+      { "curl 8.10.1 (x)", large, true, 1 },
+      { "curl 8.10.1 (x)", large + 1, false, 1 },
+      { "curl 9.0.0 (x)", small + 1, true, 1 },
+      { "something else", small + 1, false, 2 },
+    }) do
+      local what = ("%s, %d bytes"):format(case[1], case[2])
+      local got, message, asked = try(fresh_module(), ("x"):rep(case[2]), case[1])
+      eq(got, case[3], what .. ": " .. (case[3] and "sent" or "refused"))
+      eq(asked, case[4], what .. ": how often curl is asked for its version")
+      eq(message:find("xxx", 1, true), nil, what .. ": the message does not name the body")
+    end
+    eq(
+      (try(fresh_module(), ('"'):rep(small / 2 + 1), "curl 7.81.0 (x)")),
+      false,
+      "escaping counts: half as many quotes are too long"
+    )
+    local kept = fresh_module()
+    try(kept, ("x"):rep(small + 1), "curl 8.5.0 (x)")
+    local _, _, again = try(kept, ("x"):rep(small + 1), "curl 8.5.0 (x)")
+    eq(again, 0, "the version is asked for once in a session")
   end
 
   -- a failed request reports curl's own line, not the request that a curlrc with `verbose` adds to stderr
