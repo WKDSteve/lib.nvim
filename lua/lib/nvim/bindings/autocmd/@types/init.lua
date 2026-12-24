@@ -16,6 +16,13 @@
 ---@field file string Filename
 ---@field data any Event-specific data
 
+--- What a `write_guard` function gets.
+---@class Lib.Autocmd.WriteGuardArgs
+---@field event "BufWritePre"
+---@field buf integer
+---@field file string   # the name the buffer is written to
+---@field match string  # the same as a full path
+
 ---@class LibAutocmdOpts
 ---@field group? string|integer
 ---@field pattern? string|string[]
@@ -24,7 +31,8 @@
 ---@field once? boolean
 ---@field nested? boolean
 ---@field src? string  # Override the recorded `file:line`; for a wrapper creating an autocmd on a caller's behalf.
----@field raw? boolean  # Install the callback unwrapped, so `error()` and a `true` return keep their native meaning. See `create()`.
+---@field raw? boolean  # Install the callback unwrapped, so a `true` return deletes the autocmd. It does not make `error()` cancel a write: see `write_guard()`.
+---@field _command? string  # Internal, for `write_guard()`: the Vim command to install instead of the callback.
 ---@field record? boolean  # `false`: do not record it (throwaway per-window autocmds of a popup). Default: recorded.
 
 ---@class Lib.AutoCmd
@@ -32,6 +40,7 @@
 ---@field norm_pattern fun(pat: any): string|string[] # Normalize an autocmd pattern field.
 ---@field group fun(name: string, clear: boolean|nil): integer # Create autocommand group
 ---@field create fun(event: string|string[], callback: (fun(args:Lib.Autocmd.Args): boolean|nil), opts: LibAutocmdOpts|nil): integer # Create autocommand, returns its id. A `true` return from the callback deletes the autocmd (native behaviour; needs `opts.raw`).
+---@field write_guard fun(guard: (fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil), opts: LibAutocmdOpts|nil): integer # Ask before a buffer is written; a returned string (the reason), `false` or an error cancels the write.
 ---@field on_modified fun(callback: (fun(args:Lib.Autocmd.Args): boolean|nil), opts: LibAutocmdOpts|nil): integer # `BufModifiedSet`, or `OptionSet modified` where that event is gone (Neovim 0.13+).
 ---@field delete fun(id: integer): boolean # Delete an autocommand AND forget its record
 ---@field registered fun(filter: { event?: string, group?: string }|nil): Lib.Autocmd.Record[] # Every autocmd created through this module, newest last.

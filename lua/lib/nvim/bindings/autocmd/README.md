@@ -50,17 +50,16 @@ end, {
 `require("lib.nvim.notify")` (tagged `[lib.nvim.bindings.autocmd]`) instead of
 aborting whatever fired the autocmd. `opts.desc` defaults to `""` when omitted.
 
-Pass `raw = true` to install the callback unwrapped. Two behaviours live in
-that wrapper and are worth knowing before you reach for it:
+Pass `raw = true` to install the callback unwrapped. That is for a callback that
+returns `true` to delete its own autocmd: wrapped, the return value is discarded
+and it fires forever. It used to be a reason to call `nvim_create_autocmd`
+directly, which cost the call site its record and its row in the generated table.
+`raw` keeps the record and gives up only the wrapper.
 
-- a callback that returns `true` deletes its own autocmd — wrapped, the return
-  value is discarded and it fires forever;
-- an erroring `BufWritePre` callback **cancels the write** — wrapped, the error
-  becomes a notification and the write goes through.
-
-Both used to be reasons to call `nvim_create_autocmd` directly, which cost the
-call site its record and its row in the generated table. `raw` keeps the record
-and gives up only the wrapper.
+`raw` does **not** let a `BufWritePre` callback cancel the write. The `error()` is
+shown, but a typed `:w` or `:wq` writes the file all the same; only a write inside
+a `pcall` (`pcall(vim.cmd, "write")`) stops, so a test can hide it. Use
+[`write_guard`](#cancel-a-write--write_guard).
 
 `delete(id)` removes an autocmd **and** forgets its record.
 `vim.api.nvim_del_autocmd` alone leaves the record behind, so the generated
@@ -89,6 +88,22 @@ caller is found on its own.)
 `opts.buffer` here routes to buffer-local scoping and `opts.pattern` is
 ignored, rather than both being merged (which would silently downgrade a
 buffer-local request to a global `pattern = "*"`).
+
+## Cancel a write — `write_guard`
+
+```lua
+autocmd.write_guard(function(args)
+  if vim.api.nvim_buf_line_count(args.buf) == 1 then
+    return "the buffer is empty"   -- the reason: shown, and the file stays as it is
+  end
+  return true                      -- go on (as does returning nothing)
+end, { group = "my-plugin", pattern = "*.lua", desc = "No empty modules" })
+```
+
+`false` and an error in the function refuse as well. `args` has `buf`, `file`,
+`match` and `event`. The autocmd is recorded like any other; the options are those
+of `create`, without `raw`. It works through a Vimscript `throw`, which cancels
+`:w`, `:wq` and a write from Lua. `:noautocmd w` gets past it.
 
 ## `'modified'` changes
 
