@@ -221,6 +221,7 @@ local specs = {
   "statusline_spec.lua",
   "statusline_provider_spec.lua",
   "lua_helpers_spec.lua",
+  "yaml_fidelity_spec.lua",
   "time_parse_spec.lua",
   "logview_spec.lua",
   "logview_views_spec.lua",

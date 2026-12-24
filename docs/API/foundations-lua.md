@@ -344,7 +344,8 @@ M.pretty(value: any, opts?: Lib.JSON.EncodeOpts): string|nil, string|nil   -- in
 
 ### `lib.lua.yaml` (see README)
 Deliberately minimal, dependency-free YAML-ish decoder — no anchors/aliases,
-multi-doc streams, flow style, or block scalars.
+multi-doc streams or block scalars; flow collections stay strings. Null decodes
+to `lib.lua.null.NULL`; a document with comments is not written back.
 
 ```
 M.simple_parse(text: string): table|nil data, string|nil err

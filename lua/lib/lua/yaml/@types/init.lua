@@ -4,6 +4,7 @@
 --- Options accepted by `lib.lua.yaml.encode`.
 ---@class Lib.Yaml.EncodeOpts
 ---@field indent? integer # Spaces per nesting level (default 2). YAML has no compact/pretty distinction the way JSON does -- this is the encoder's only style knob.
+---@field drop_comments? boolean # Write a decoded document whose text had comments (they are lost). Default false: that is an error.
 
 --- Pure-Lua YAML encoder module surface. The module table is callable:
 --- `encode(value)` == `encode.encode(value)`.

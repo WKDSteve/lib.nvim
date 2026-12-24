@@ -1,0 +1,108 @@
+-- TESTS/yaml_fidelity_spec.lua -- lib.lua.yaml: decode followed by encode must
+-- not change or drop data; what cannot be written back is refused.
+return function(H)
+  local eq, ok = H.eq, H.ok
+  local yaml = require("lib.lua.yaml")
+  local null = require("lib.lua.null")
+
+  local function roundtrip(text, label)
+    local data, err = yaml.simple_parse(text)
+    ok(data ~= nil, label .. ": decodes (" .. tostring(err) .. ")")
+    local out, encode_err = yaml.encode(data)
+    eq(encode_err, nil, label .. ": encodes")
+    eq(out, text, label)
+    return data
+  end
+
+  local function refused(text, needle, label)
+    local data, err = yaml.simple_parse(text)
+    eq(data, nil, label .. ": refused")
+    ok(tostring(err):find(needle, 1, true) ~= nil, label .. ": says why, got " .. tostring(err))
+  end
+
+  -- a colon without a blank after it does not make a map
+  local list = roundtrip("- http://example.com\n- 12:30\n- a:b", "colon scalars")
+  eq(list[1], "http://example.com", "URL list item stays a scalar")
+  eq(list[2], "12:30", "time list item stays a scalar")
+  eq(roundtrip("u: http://x.org/a:1", "URL value").u, "http://x.org/a:1", "URL value")
+
+  -- keys without a value survive, in the spelling they had
+  local nulls = roundtrip("a: 1\nb:\nc: null\nd: ~", "null keys")
+  ok(null.is_null(nulls.b) and null.is_null(nulls.c) and null.is_null(nulls.d), "null sentinel")
+  local items = roundtrip("- a\n-\n- ~", "null list items")
+  eq(#items, 3, "a null list item keeps its place")
+
+  -- number and quote spellings
+  local nums = roundtrip("a: 1.10\nb: 00123\nc: 0x1A\nd: 0.1234567890123456", "number spellings")
+  eq(nums.a, 1.1, "1.10 is still a number")
+  eq(nums.c, 26, "0x1A is still a number")
+  eq(roundtrip("a: nan\nb: inf", "nan/inf").a, "nan", "nan is a string")
+  eq(roundtrip("a: 'it''s'", "single quotes").a, "it's", "doubled quote is one quote")
+  eq(
+    roundtrip('a: "x\\ty\\n\\u00e9 \\"q\\" \\\\"', "double quotes").a,
+    'x\ty\n\195\169 "q" \\',
+    "escapes are decoded"
+  )
+  roundtrip("a: 'yes'\nb: \"1\"\nc: 'plain'", "needless quotes are kept")
+  roundtrip("'a: b': 1\n\"c\\td\": 2\n'e': 3", "quoted keys")
+  eq(roundtrip("http://x: 1", "key with a colon")["http://x"], 1, "key with a colon")
+  roundtrip("a: []\nb: {x: 1}\nc:\n  - [1, 2]\n  - {y: 2}", "flow values are written back as read")
+
+  -- a changed value is written anew, not from the remembered spelling
+  local changed = yaml.simple_parse("a: 1.10")
+  changed.a = 2
+  eq(yaml.encode(changed), "a: 2", "a changed value drops the old spelling")
+
+  -- a list at the indent of its key
+  local compact = yaml.simple_parse("ports:\n- 80\n- - 1\n")
+  eq(compact, nil, "nested one-line sequence is refused")
+  local ports = yaml.simple_parse('ports:\n- "80:80"\n- a: 1\nnext: x\n')
+  eq(ports.ports[1], "80:80", "same-indent list: first item")
+  eq(ports.ports[2].a, 1, "same-indent list: map item")
+  eq(ports.next, "x", "same-indent list ends at the next key")
+
+  -- comments are reported instead of silently dropped
+  for label, text in pairs({
+    full_line = "# head\na: 1",
+    inline = "a: 1 # one",
+    quoted = 'a: "x # no" # yes',
+    list_item = "- a # b",
+    only_comment = "# nothing else",
+  }) do
+    local data = yaml.simple_parse(text)
+    ok(data ~= nil, label .. ": still readable")
+    local out, err = yaml.encode(data)
+    eq(out, nil, label .. ": not written back")
+    ok(tostring(err):find("comments", 1, true) ~= nil, label .. ": names the comments")
+    ok(yaml.encode(data, { drop_comments = true }) ~= nil, label .. ": drop_comments writes")
+  end
+  eq(yaml.simple_parse("a: 1 # one").a, 1, "an inline comment is not part of the value")
+  eq(yaml.simple_parse('a: "x # no" # yes').a, "x # no", "a quoted # is content")
+  eq(yaml.simple_parse('a: ["x # no"]').a, '["x # no"]', "a quoted # in flow is content")
+  ok(null.is_null(yaml.simple_parse("a: # later").a), "a comment is not a value")
+
+  -- refused instead of changed
+  refused("a: 1\na: 2", "duplicate key", "duplicate key")
+  refused("a: &x 1", "anchors", "anchor")
+  refused("a: *x", "anchors", "alias")
+  refused("a: |\nb: 1", "block scalars", "block scalar")
+  refused("a: 'open", "unterminated", "unterminated quote")
+  refused("a: 'x' y", "unexpected text", "text after a quote")
+  refused('a: "\\q"', "escape", "unknown escape")
+  refused("a:\n\tb: 1", "tab", "tab indentation")
+  refused("a:1", "expected 'key: value'", "no blank after the colon")
+  refused("a: 1\n- b: 2", "list item among mapping keys", "list item in a map")
+  refused("  a: 1\nb: 2", "bad indentation", "dedent below the first line")
+
+  -- strings from elsewhere are quoted where the decoder would read them differently
+  for _, s in ipairs({ "x # y", "a:\tb", "*.lua", "&a", "|", ">-", "\tx", "x\t" }) do
+    local out = yaml.encode({ k = s })
+    eq(yaml.simple_parse(out).k, s, "string " .. vim.inspect(s))
+    eq(yaml.encode(yaml.simple_parse(out)), out, "stable " .. vim.inspect(s))
+  end
+  for _, key in ipairs({ "a: b", "#c", "'q", "x #y", "d:", " e" }) do
+    local out = yaml.encode({ [key] = 1 })
+    eq(yaml.simple_parse(out)[key], 1, "key " .. vim.inspect(key))
+  end
+  eq(yaml.encode({ k = "a\27b" }), nil, "a control character is not written raw")
+end

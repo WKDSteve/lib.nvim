@@ -1,14 +1,21 @@
 # `lib.lua.yaml`
 
 A **deliberately minimal**, dependency-free YAML-ish decoder, pure Lua. Not
-spec-complete: no anchors/aliases, no multi-document streams, no flow style
-(`{}`/`[]`), no block scalars (`|`/`>`). See the module doc comment in
-`init.lua` for the exact supported subset.
+spec-complete: no multi-document streams; anchors/aliases, block scalars
+(`|`/`>`) and one-line nested lists (`- - a`) are refused; flow collections
+(`[]`/`{}`) and tags stay strings. See the module doc comment in `init.lua`.
 
-YAML `null`/`~`/empty scalars cannot be stored as Lua `nil` inside a table,
-so this decoder represents "null" by **omitting** the key (maps) or
-**skipping** the element (lists) rather than using a sentinel — a missing
-key can therefore mean either "absent" or "explicitly null".
+`key: value` needs a blank after the colon (`http://host` and `12:30` are
+scalars), a repeated key or a tab in the indentation is an error.
+
+YAML `null`/`~`/empty values decode to `lib.lua.null.NULL`: a key without a
+value stays a key.
+
+Decoding and encoding again keeps the data. The spelling of a key or scalar
+the encoder would write differently (`1.10`, `0x1A`, `'quoted'`, `~`) is kept
+on the table's metatable and written back while the value is unchanged.
+Comments are not kept, so encoding a document that had any is an error unless
+`drop_comments = true`. Copying values into new tables loses both.
 
 ## Usage
 
@@ -59,12 +66,12 @@ yaml.encode(value, { indent = 4 })  -- 4 spaces per level instead of 2
 ```
 
 - Strings are quoted (single quotes) only when a bare word would decode
-  differently (`"true"`, `"42"`, `"null"`, one containing `": "`, ...).
+  differently (`"true"`, `"42"`, `"null"`, one containing `": "` or `" #"`,
+  ...). Keys are quoted only where the bare word would not read back as a key.
 - `lib.lua.null.NULL` (the shared sentinel — see that module) encodes as the
-  bare word `null`. An *empty* nested table (`{}`) has no inline form in
-  this subset and is emitted as a bare `key:`/`-` line instead — `null`, as
-  a value, and an empty table both then decode back as "key omitted" per
-  `simple_parse`'s own null-as-absence design, not a new asymmetry.
+  bare word `null` and decodes back as the sentinel. An *empty* nested table
+  (`{}`) has no inline form in this subset and is emitted as a bare `key:`/`-`
+  line, which decodes as `NULL`.
 - A list item that is a map with more than one key cannot use the
   `- key: value` one-line shorthand (the decoder only reads one key that
   way) — the encoder always uses the bare-`-`-plus-indented-block form for

@@ -14,9 +14,14 @@
 --- Semantics:
 ---   * strings           -> bare when `simple_parse` would read it back
 ---                          unchanged, single-quoted otherwise (see
----                          `needs_quoting`); a string containing a literal
----                          newline is an error (nil + err) -- this subset
----                          has no block/fold scalar to represent one
+---                          `needs_quoting`); a string containing a newline
+---                          or another control character is an error
+---                          (nil + err) -- this subset has no block/fold
+---                          scalar to represent one
+---   * decoded documents  -> a key or unchanged scalar that `simple_parse`
+---                          read in another spelling is written in that
+---                          spelling; a document that had comments is an
+---                          error unless `opts.drop_comments` is true
 ---   * numbers            -> integers without a trailing ".0"; NaN/Inf are
 ---                          an error, matching `lib.lua.json.encode`
 ---   * booleans           -> true/false
@@ -26,8 +31,7 @@
 ---                          object keys sorted for deterministic output
 ---   * an empty nested table (`{}`) has no representation in this subset
 ---     (no flow style) -- it is emitted as a bare "key:"/"-" line, which
----     `simple_parse` reads back as an explicit null (its own documented
----     null-as-absence behavior, not a new asymmetry introduced here)
+---     `simple_parse` reads back as `lib.lua.null.NULL`
 ---   * a MULTI-KEY map inside a list is emitted as a bare "-" followed by a
 ---     more-indented block, per `simple_parse`'s own documented shorthand
 ---     limit ("- a: 1" only supports ONE key per line)
@@ -81,7 +85,11 @@ local function needs_quoting(s)
   if tonumber(s) ~= nil then
     return true
   end
-  if s:find(": ", 1, true) or s:sub(-1) == ":" then
+  if s:find(":%s") or s:sub(-1) == ":" then
+    return true
+  end
+  -- a comment, an anchor/alias or a block scalar header to the decoder
+  if s:find("%s#") or s:find("^[&*]") or s:find("^[|>][-+%d]*$") then
     return true
   end
   if s:sub(1, 1) == "-" and (s == "-" or s:sub(2, 2) == " ") then
@@ -91,7 +99,7 @@ local function needs_quoting(s)
     return true -- would be read as a comment line
   end
   local first = s:sub(1, 1)
-  if first == "'" or first == '"' or first == " " or s:sub(-1) == " " then
+  if first == "'" or first == '"' or s:find("^%s") or s:find("%s$") then
     return true
   end
   return false
@@ -140,12 +148,42 @@ local function encode_scalar(v)
       -- silently emitting YAML the module's own decoder would choke on.
       return nil, "cannot encode a string containing a newline in this YAML subset"
     end
+    if v:find("[%z\1-\8\11-\31]") then
+      return nil, "cannot encode a string containing a control character in this YAML subset"
+    end
     if needs_quoting(v) then
       return "'" .. v:gsub("'", "''") .. "'", nil
     end
     return v, nil
   end
   return nil, "cannot encode scalar of type '" .. t .. "'"
+end
+
+---@internal
+--- A map key as written: quoted only where the bare word would be read as
+--- something else.
+---@param k any
+---@return string|nil encoded
+---@return string|nil err
+local function encode_key(k)
+  local s = tostring(k)
+  if s:find("[%z\1-\8\10-\31]") then
+    return nil, "cannot encode a key containing a newline or control character"
+  end
+  if
+    s == ""
+    or s == "-"
+    or s:find("^- ")
+    or s:find("^[\"'%[{#&*]")
+    or s:find("^%s")
+    or s:find("%s$")
+    or s:find(":%s")
+    or s:sub(-1) == ":"
+    or s:find("%s#")
+  then
+    return "'" .. s:gsub("'", "''") .. "'", nil
+  end
+  return s, nil
 end
 
 local emit_map, emit_array, emit_value
@@ -159,14 +197,21 @@ local emit_map, emit_array, emit_value
 ---@param level integer
 ---@param seen table
 ---@param out string[]
+---@param raw? { value: any, text: string } # Source spelling of a decoded scalar
 ---@return string|nil err
-emit_value = function(v, head, width, level, seen, out)
+emit_value = function(v, head, width, level, seen, out, raw)
   if level > MAX_DEPTH then
     return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
   end
 
   local pad = string.rep(" ", level * width)
   local label = head and (head .. ":") or "-"
+
+  -- Only while the value is still the one that was read.
+  if raw and raw.value == v then
+    out[#out + 1] = raw.text == "" and (pad .. label) or (pad .. label .. " " .. raw.text)
+    return nil
+  end
 
   if null.is_null(v) then
     out[#out + 1] = pad .. label .. " null"
@@ -216,8 +261,18 @@ emit_map = function(tbl, width, level, seen, out)
     return tostring(a) < tostring(b)
   end)
 
+  local meta = getmetatable(tbl) or {}
+  local spelled, raws = meta.__yaml_keys or {}, meta.__yaml_raw or {}
   for _, k in ipairs(keys) do
-    local err = emit_value(tbl[k], tostring(k), width, level, seen, out)
+    local head = spelled[k]
+    if not head then
+      local key_err
+      head, key_err = encode_key(k)
+      if not head then
+        return key_err
+      end
+    end
+    local err = emit_value(tbl[k], head, width, level, seen, out, raws[k])
     if err then
       return err
     end
@@ -240,6 +295,9 @@ emit_array = function(arr, width, level, seen, out)
   end
   seen[arr] = true
 
+  local meta = getmetatable(arr) or {}
+  local raws = meta.__yaml_raw or {}
+
   for i = 1, #arr do
     -- A map item with more than one key cannot use the "- key: value"
     -- inline shorthand (simple_parse only reads ONE key that way) -- it
@@ -248,7 +306,7 @@ emit_array = function(arr, width, level, seen, out)
     -- item goes through the same bare-"-"-plus-block form for simplicity
     -- (still valid, still round-trippable -- just not the terser
     -- single-line "- key: value" the decoder also happens to accept).
-    local err = emit_value(arr[i], nil, width, level, seen, out)
+    local err = emit_value(arr[i], nil, width, level, seen, out, raws[i])
     if err then
       return err
     end
@@ -260,7 +318,7 @@ end
 
 --- Encode a Lua value as YAML text (this repo's minimal subset).
 ---@param value any
----@param opts? { indent?: integer }
+---@param opts? { indent?: integer, drop_comments?: boolean }
 ---@return string|nil encoded
 ---@return string|nil err
 function M.encode(value, opts)
@@ -272,6 +330,12 @@ function M.encode(value, opts)
 
   if type(value) ~= "table" then
     return encode_scalar(value)
+  end
+
+  local meta = getmetatable(value)
+  if meta and meta.__yaml_comments and not opts.drop_comments then
+    return nil,
+      "the source document has comments, which cannot be written back (opts.drop_comments writes without them)"
   end
 
   if next(value) == nil then
@@ -292,6 +356,10 @@ function M.encode(value, opts)
   end
   return table.concat(out, "\n"), nil
 end
+
+-- The decoder asks how the encoder would write a key or scalar.
+M._scalar = encode_scalar
+M._key = encode_key
 
 --- Convenience alias: `indent` is already this encoder's only style knob
 --- (unlike JSON, there is no compact-vs-pretty distinction -- YAML has no
