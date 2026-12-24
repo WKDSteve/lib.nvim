@@ -158,20 +158,13 @@ function M.open_n_way(bufs, view, opts)
   local first = 1
   if view == "tab" then
     local prev = api.nvim_get_current_tabpage()
-    vim.cmd("tabnew")
-    local new_tab = api.nvim_get_current_tabpage()
-    start_tab = prev
-    local left = api.nvim_get_current_win()
-    if
-      not pcall(vim.cmd, ("silent! buffer %d"):format(bufs[1]))
-      or api.nvim_win_get_buf(left) ~= bufs[1]
-    then
-      pcall(vim.cmd, "silent! tabclose")
-      if api.nvim_tabpage_is_valid(prev) then
-        pcall(api.nvim_set_current_tabpage, prev)
-      end
+    -- on the first buffer itself: `:tabnew` would leave an empty buffer in the list for every diff
+    local left = require("lib.nvim.buf_win_tab.open_in_tab")(bufs[1])
+    if not left then
       return nil, "diffmode: could not open the first buffer"
     end
+    local new_tab = api.nvim_get_current_tabpage()
+    start_tab = prev
     -- the tab's own window is ours; abandoning the tab later closes it
     windows[1], opened[1] = left, left
     first = 2
