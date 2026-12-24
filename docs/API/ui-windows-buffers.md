@@ -85,6 +85,13 @@ Read a buffer option across Neovim versions (tries
 return function(bufnr: integer, name: string): any|nil
 ```
 
+### `lib.nvim.buf_win_tab.open_in_tab` (header comment)
+Opens a new tab page on a buffer that exists; `:tabnew` would leave an empty one behind.
+
+```
+return function(bufnr: integer, opts?: { last?: boolean }): integer|nil win, string|nil err
+```
+
 ### `lib.nvim.buf_win_tab.move_buffer_to_tab` (see README)
 Moves the current buffer out of the current tab into the next/new tab.
 

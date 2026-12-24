@@ -4,6 +4,7 @@ local api = vim.api
 
 local cmd = vim.cmd
 local fn = vim.fn
+local open_in_tab = require("lib.nvim.buf_win_tab.open_in_tab")
 
 -- Types: see @types/init.lua (Lib.BufWinTab.MoveBufToTab).
 
@@ -17,14 +18,14 @@ return function()
   local total_tabs = fn.tabpagenr("$")
   local target_tab = original_tab + 1
 
-  -- Find an alternate buffer to show in the original tab
+  -- What the original tab shows instead: the alternate buffer (`bufexists("#")` asks for a buffer *named* "#"),
+  -- else any other listed one that is loaded
   local alternate_bufnr
-  if fn.bufexists("#") == 1 and fn.bufnr("#") ~= bufnr then
-    alternate_bufnr = fn.bufnr("#")
+  local previous = fn.bufnr("#")
+  if previous > 0 and previous ~= bufnr and fn.buflisted(previous) == 1 then
+    alternate_bufnr = previous
   else
-    -- Find any other listed buffer
-    local buffers = fn.getbufinfo({ buflisted = 1 })
-    for _, buf in ipairs(buffers) do
+    for _, buf in ipairs(fn.getbufinfo({ buflisted = 1 })) do
       if buf.bufnr ~= bufnr and buf.loaded == 1 then
         alternate_bufnr = buf.bufnr
         break
@@ -32,48 +33,51 @@ return function()
     end
   end
 
-  -- If no alternate buffer, create one
-  if not alternate_bufnr then
-    alternate_bufnr = api.nvim_create_buf(true, false)
+  local left = {} -- the windows of the original tab the buffer leaves
+  for _, winid in ipairs(api.nvim_tabpage_list_wins(0)) do
+    if api.nvim_win_get_buf(winid) == bufnr then
+      left[#left + 1] = winid
+    end
   end
-
-  -- Get all windows in the current tab and replace the buffer in each
-  local tab_windows = api.nvim_tabpage_list_wins(0)
-  for _, winid in ipairs(tab_windows) do
-    if api.nvim_win_is_valid(winid) and api.nvim_win_get_buf(winid) == bufnr then
-      api.nvim_win_set_buf(winid, alternate_bufnr)
+  if alternate_bufnr then
+    for _, winid in ipairs(left) do
+      if api.nvim_win_is_valid(winid) then
+        api.nvim_win_set_buf(winid, alternate_bufnr)
+      end
     end
   end
 
   -- Move to target tab or create new one
   if target_tab <= total_tabs then
     -- Target tab exists, go there
+    local here = api.nvim_get_current_tabpage()
     cmd(target_tab .. "tabnext")
-    api.nvim_set_current_buf(bufnr)
+    local shown, err = pcall(api.nvim_set_current_buf, bufnr)
+    if not shown then
+      -- E37 with 'nohidden', when the window there holds unsaved text: nothing has moved then
+      api.nvim_set_current_tabpage(here)
+      for _, winid in ipairs(left) do
+        pcall(api.nvim_win_set_buf, winid, bufnr)
+      end
+      error(err, 0)
+    end
   else
-    -- Create a new tab at the end
-    cmd("$tabnew")
-    api.nvim_set_current_buf(bufnr)
+    -- Create a new tab at the end, on the buffer itself: no empty buffer that somebody has to clean up
+    local win, err = open_in_tab(bufnr, { last = true })
+    if not win then
+      error(("move_buffer_to_tab: %s"):format(err), 0)
+    end
   end
 
   -- Restore cursor position
   pcall(api.nvim_win_set_cursor, 0, cursor_pos)
 
-  -- Clean up empty "no name" buffers across all tabs
-  vim.schedule(function()
-    local all_buffers = api.nvim_list_bufs()
-    for _, buf in ipairs(all_buffers) do
-      if api.nvim_buf_is_valid(buf) and api.nvim_buf_is_loaded(buf) then
-        local name = api.nvim_buf_get_name(buf)
-        local lines = api.nvim_buf_get_lines(buf, 0, -1, false)
-        local is_empty = #lines == 1 and lines[1] == ""
-        local is_noname = name == ""
-        local is_modified_buf = api.nvim_get_option_value("modified", { buf = buf })
-
-        if is_noname and is_empty and not is_modified_buf then
-          pcall(api.nvim_buf_delete, buf, { force = false })
-        end
+  -- Nothing else to show there: the windows close (and with the last one the tab) instead of getting an empty buffer
+  if not alternate_bufnr then
+    for _, winid in ipairs(left) do
+      if api.nvim_win_is_valid(winid) then
+        pcall(api.nvim_win_close, winid, false)
       end
     end
-  end)
+  end
 end

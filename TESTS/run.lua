@@ -142,6 +142,7 @@ local specs = {
   "window_matches_spec.lua",
   "window_best_target_spec.lua",
   "tab_buffers_spec.lua",
+  "move_buffer_to_tab_spec.lua",
   "ts_regions_spec.lua",
   "terminal_capabilities_spec.lua",
   "terminal_spawn_spec.lua",
