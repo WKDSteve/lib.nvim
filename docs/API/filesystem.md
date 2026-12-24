@@ -436,7 +436,7 @@ fallback otherwise).
 
 ```
 M.trash(path: string, cb: fun(ok: boolean, err: string|nil, result: table|nil))   -- async
-M.trash_blocking(path: string): boolean ok, string|nil err, table|nil result
+M.trash_blocking(path: string): boolean ok, string|nil err, table|nil result   -- on Windows about 20 s for a folder of 50 000 files
 M.trash_many(paths: string[], cb: fun(results: table[]))   -- async, on Windows one program for all
 M.identity(path: string): table|nil
 M.is_same(path: string, identity: table|nil): boolean

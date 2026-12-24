@@ -51,7 +51,7 @@ trash, which refuses what it cannot take; for the Recycle Bin of a file below
 | Function                    | Returns                  | Meaning                                   |
 |------------------------------|---------------------------|--------------------------------------------|
 | `M.trash(path, cb)`           | —, calls `cb(ok, err, result)` | Async send-to-trash; `result` on Windows |
-| `M.trash_blocking(path)`      | `boolean, string\|nil, result\|nil` | Synchronous send-to-trash     |
+| `M.trash_blocking(path)`      | `boolean, string\|nil, result\|nil` | Synchronous send-to-trash. Neovim stands still meanwhile: on Windows about 20 s for a folder of 50 000 files |
 | `M.trash_many(paths, cb)`     | —, calls `cb(results)`    | Several, async; on Windows with one program. One `{ ok, err?, no_trash?, path? }` per path |
 | `M.identity(path)`            | table\|nil                | What lies there, to be compared later      |
 | `M.for_good(path, no_trash, identity, cb)` | —, calls `cb(result)` | Delete what has no trash, after a yes; only when it still is what the question was about |

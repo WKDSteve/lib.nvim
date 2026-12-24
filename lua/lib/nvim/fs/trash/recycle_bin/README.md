@@ -24,7 +24,9 @@ more in it. Here that item stays:
   Windows then throws out the oldest items, which can be those just sent.
 
 The size of a folder is added up in the PowerShell that deletes it, up to the size
-of the bin: a folder with very many files takes longer. A linked folder in it is
+of the bin. A folder of 50 000 files takes about 20 s with that (measured on
+Windows, 2026-12-24): use `send` without `blocking` for a folder, say that it runs,
+and give no `timeout_ms` that is shorter. A linked folder in it is
 not followed; what cannot be read stays (`"unsure"`). The size of the bin counts,
 not what is free in it: Windows makes room by throwing out the oldest items.
 
