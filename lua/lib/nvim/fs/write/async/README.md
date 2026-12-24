@@ -1,13 +1,22 @@
 # `lib.nvim.fs.write.async`
 
 Asynchronous counterpart to [`lib.nvim.fs.write.to_file`](../to_file/init.lua).
-Creates the parent directory synchronously (same `mkdir -p` semantics), then
-opens, writes and closes the file through libuv so a large write never blocks
-the editor. Internally [`lib.nvim.async`](../../../async/README.md)
-sequences `fs_open`/`fs_write`/`fs_close` as one coroutine
-(`async.wrap` + `async.run`) instead of nesting three callbacks.
+Creates the parent directory synchronously (same `mkdir -p` semantics); the write
+itself never blocks the editor. It is the write of
+[`lib.nvim.fs.write.atomic`](../atomic/README.md), step for step, run as a coroutine
+of [`lib.nvim.async`](../../../async/README.md): a full disk or a crash leaves the
+old content, and links, hard links and a write-protected file are treated as there.
+Unlike `to_file` it adds no final newline.
 
-The callback is invoked on the main loop (wrapped in `vim.schedule`), so it is
+- Writes of one file are done in the order they were asked for, whichever name of the
+  file each of them uses; the last one stays. A synchronous write does not wait for
+  them.
+- At most 16 writes are under way at once; the others wait their turn.
+- Neovim waits up to 10 s for them when it quits.
+- Each file is flushed to the disk before it takes its name. For very many small files
+  that is most of the time (about 1 ms per file on an SSD), spent in the background.
+
+The callback is invoked once, on the main loop (wrapped in `vim.schedule`), so it is
 safe to call `vim.api.*` from inside it.
 
 ## Usage

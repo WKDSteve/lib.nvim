@@ -546,8 +546,10 @@ trailing newline when missing. Returns `ok, err`. >lua
 ------------------------------------------------------------------------------
 write.async({path}, {content}, {cb})               *lib.nvim-fs-write.async*
 
-Function. Non-blocking counterpart to `write.to_file`, libuv-based. `cb` runs
-on the main loop via `vim.schedule`. >lua
+Function. Non-blocking counterpart to `write.to_file` (without the final
+newline), with the steps of |lib.nvim-fs-write.atomic|. Writes of one file keep
+their order; Neovim waits for them when it quits. `cb` runs once, on the main
+loop via `vim.schedule`. >lua
 
     local write_async = require("lib.nvim.fs.write.async")
     write_async("/tmp/out.txt", "hello", function(ok, err)
