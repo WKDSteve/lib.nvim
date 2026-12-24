@@ -171,8 +171,8 @@ same options and reports the same four values.
 Asynchronous counterpart to `run_blocking_captured` (same `opts`):
 spawns `cmd` and hands
 the outcome to `on_done(ok, output, code, stderr, signal)` instead of blocking the UI thread
-(`ok` is the exit status alone, as it always was — a process killed by a signal still
-reads `ok = true, code = 0`; the 5th argument `signal` is how a caller tells)
+(a process killed by a signal is not `ok` here either, its `code` is `128 + signal`; the
+5th argument is the `signal`)
 until the process exits. `run_blocking`/`run_blocking_captured` are, by a
 wide margin, the biggest source of UI freezes across the plugins built on
 this library — anything that can take longer than a few milliseconds

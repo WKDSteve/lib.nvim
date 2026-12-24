@@ -500,9 +500,8 @@ return function(H)
     end, 20)
     ok(k_done, "run_async_captured: a killed process reports")
     eq(k_signal, 9, "run_async_captured: the terminating signal is the 5th argument")
-    -- `ok`/`code` keep reading the exit status alone, as they always did.
-    eq(k_ok, true, "run_async_captured: ok is still the bare exit status (compatible)")
-    eq(k_code, 0, "run_async_captured: ... and so is code")
+    eq(k_ok, false, "run_async_captured: a process killed by a signal is not ok")
+    eq(k_code, 137, "run_async_captured: ... as 128 + signal, the shell's convention")
   end
 
   -- ------------------------------------------- the whole process group is killed
