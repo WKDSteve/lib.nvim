@@ -120,7 +120,7 @@ local function check(format)
       return ("%s: not a function"):format(field)
     end
   end
-  for _, field in ipairs({ "parse", "finish", "header", "sections" }) do
+  for _, field in ipairs({ "parse", "finish", "header", "sections", "stream" }) do
     if format[field] ~= nil and type(format[field]) ~= "function" then
       return ("%s: not a function"):format(field)
     end
@@ -304,7 +304,8 @@ local function compile(spec, base)
       return nil, ("%s: not a Lua pattern"):format(field)
     end
   end
-  for _, field in ipairs({ "detect", "is_start", "parse", "finish", "header", "sections" }) do
+  local functions = { "detect", "is_start", "parse", "finish", "header", "sections", "stream" }
+  for _, field in ipairs(functions) do
     if spec[field] ~= nil and type(spec[field]) ~= "function" then
       return nil, ("%s: not a function"):format(field)
     end

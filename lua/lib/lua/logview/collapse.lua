@@ -131,9 +131,11 @@ function M.run(entries)
       for f, v in pairs(first) do
         copy[f] = v
       end
-      local members = {}
+      local members, src_end = {}, first.src_end
       for m = i, j do
         members[#members + 1] = entries[m].src
+        -- interleaved services: an earlier entry may end after a later one
+        src_end = math.max(src_end, entries[m].src_end)
       end
       copy.rep = {
         n = j - i + 1,
@@ -144,7 +146,7 @@ function M.run(entries)
         time_last = last.time,
         members = members,
       }
-      copy.src_end = last.src_end
+      copy.src_end = src_end
       out[#out + 1] = copy
       runs = runs + 1
     else
@@ -234,9 +236,10 @@ local function block_entry(elems, first_pos, i, p, passes)
   if #text > MAX_TEXT then
     text = text:sub(1, MAX_TEXT) .. "…"
   end
-  local members, n = {}, 0
+  local members, n, src_end = {}, 0, head.src_end
   for k = i, i + p * passes - 1 do
     local el = elems[k]
+    src_end = math.max(src_end, el.src_end)
     if el.rep then
       for _, src in ipairs(el.rep.members) do
         members[#members + 1] = src
@@ -264,7 +267,7 @@ local function block_entry(elems, first_pos, i, p, passes)
   copy.level = level
   copy.body = nil
   copy.note = nil
-  copy.src_end = last_el.src_end
+  copy.src_end = src_end
   return copy
 end
 

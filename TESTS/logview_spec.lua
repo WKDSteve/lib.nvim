@@ -65,8 +65,12 @@ return function(H)
   end
 
   describe("lib.lua.logview.entries", function()
-    it("splits CRLF, CR and LF; the last newline is no line of its own", function()
-      assert.same({ "a", "b", "c", "", "d" }, entries.lines("a\r\nb\rc\n\nd\n"))
+    it("splits CRLF and LF; the last newline is no line of its own", function()
+      assert.same({ "a", "b", "c", "", "d" }, entries.lines("a\r\nb\r\r\nc\n\nd\n"))
+      -- a lone CR (a progress bar) stays in its line: the numbers are the file's
+      assert.same({ "10%\r100%", "b" }, entries.lines("10%\r100%\nb\r"))
+      -- a text without any LF is split at CR
+      assert.same({ "a", "b" }, entries.lines("a\rb\r"))
       assert.same({}, entries.lines(""))
     end)
 

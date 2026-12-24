@@ -28,7 +28,12 @@ local MODULE = "^([%w_%-]+[%w._%-]*): "
 ---@param line string
 ---@return boolean
 function M.is_start(line)
-  local _, _, _, lvl = line:find(START)
+  local _, _, stamp, lvl = line:find(START)
+  -- hclog writes milliseconds (JSON: microseconds); nine digits are Docker's
+  -- `--timestamps` in front of a message that opens with `[ERROR]`.
+  if stamp and stamp:find("[.,]%d%d%d%d%d%d%d") then
+    return false
+  end
   return lvl ~= nil and registry.level_of(lvl) ~= nil
 end
 

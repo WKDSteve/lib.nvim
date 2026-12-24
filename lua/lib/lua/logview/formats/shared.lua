@@ -165,10 +165,19 @@ end
 ---@param message string  the head's message
 ---@param cont string[]  continuation lines (trimmed)
 ---@param src integer  original line of the head
+---@param cont_src? integer[]  original line of each continuation line, when they are not the lines after the head
 ---@return Lib.Logview.Body[]|nil
-function M.body(message, cont, src)
+function M.body(message, cont, src, cont_src)
   local parts = {}
   if #cont > 0 then
+    -- Ascending, so lines in one run end at `src + #cont`.
+    local srcs
+    if cont_src and cont_src[#cont] ~= src + #cont then
+      srcs = {}
+      for i = 1, #cont do
+        srcs[i] = cont_src[i]
+      end
+    end
     if stack.has_stack(cont) then
       local lines = { message }
       for i, l in ipairs(cont) do
@@ -179,13 +188,21 @@ function M.body(message, cont, src)
         c.frames,
         c.inner > 0 and (" · %d inner"):format(c.inner) or ""
       )
-      parts[#parts + 1] = { kind = "stack", label = label, src = src, value = { lines = lines } }
+      local value = { lines = lines }
+      if srcs then
+        value.srcs = { src }
+        for i, l in ipairs(srcs) do
+          value.srcs[i + 1] = l
+        end
+      end
+      parts[#parts + 1] = { kind = "stack", label = label, src = src, value = value }
     else
       parts[#parts + 1] = {
         kind = "lines",
         label = ("%d more lines"):format(#cont),
-        src = src + 1,
+        src = srcs and srcs[1] or src + 1,
         value = cont,
+        srcs = srcs,
       }
     end
   end
