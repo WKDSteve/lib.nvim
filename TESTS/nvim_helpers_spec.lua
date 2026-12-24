@@ -700,6 +700,14 @@ return function(H)
     "scan_roots: honors ignore_dirs"
   )
 
+  -- a root below a folder of an ignored name (`~/build/proj`) is still a root
+  vim.fn.mkdir(tmp .. "/build/proj/build", "p")
+  vim.fn.writefile({ "x" }, tmp .. "/build/proj/a.txt")
+  vim.fn.writefile({ "x" }, tmp .. "/build/proj/build/b.txt")
+  local below = scan_roots.scan({ tmp .. "/build/proj" }, { ignore_dirs = { "build" } })
+  eq(#below, 1, "scan_roots: ignore_dirs is about folders below the root, not above it")
+  eq(vim.fs.basename(below[1]), "a.txt", "scan_roots: ... and those are left out")
+
   local cache_p = tmp .. "/scan_cache.json"
   -- A failed walk must not be persisted: the cache never expires by
   -- default, so a root that was unavailable once would answer "no files"
