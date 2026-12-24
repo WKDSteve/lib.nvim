@@ -165,6 +165,7 @@ strings.apply_style("baz_qux", "camel")  --> "bazQux"   (re-cases a replacement 
                                     -- letter case is ASCII only; non-ASCII letters stay in their word unchanged, punctuation separates words
 strings.change_case("hello world", "title")     --> "Hello World"
 strings.change_case("Hello World", "sentence")  --> "Hello world"
+strings.change_case("über größe", "title")      --> "Über Größe"   (ASCII and Latin-1 letters change case)
 ```
 
 ## Wrap ([`wrap.lua`](wrap.lua))
