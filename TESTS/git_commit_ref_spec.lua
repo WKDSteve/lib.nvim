@@ -204,6 +204,28 @@ return function(H)
     end)
     H.eq(r.status, "ambiguous", "resolve: a prefix that two commits share")
   end
+  -- git translates the message `is_ambiguous` reads: it has to be asked in English. A stand-in, because the
+  -- translations are not installed everywhere.
+  if vim.fn.has("win32") == 0 then
+    local fake = vim.fn.tempname()
+    vim.fn.writefile({
+      "#!/bin/sh",
+      'case "$*" in *--show-toplevel*) pwd; exit 0;; esac',
+      'if [ "$LC_ALL" = C ]; then echo "error: short object ID abcd is ambiguous" >&2',
+      'else echo "Fehler: Kurze Objekt-ID abcd ist mehrdeutig" >&2; fi',
+      "exit 128",
+    }, fake)
+    vim.uv.fs_chmod(fake, 493) -- 0755
+    r = await(function(done)
+      ref.resolve_async({ sha = "abcd" }, {
+        dir = amb,
+        cache = false,
+        git_cmd = fake,
+      }, done)
+    end)
+    vim.fn.delete(fake)
+    H.eq(r.status, "ambiguous", "resolve: ambiguous under a translated git, too")
+  end
   H.eq(
     ref.is_ambiguous("error: short object ID abcd is ambiguous"),
     true,
