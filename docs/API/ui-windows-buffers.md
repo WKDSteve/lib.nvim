@@ -556,3 +556,22 @@ Add a file to the buffer list without creating or focusing a window.
 ```
 return function(path: string, opts?: { load?: boolean }): boolean ok, integer|string bufnr_or_err
 ```
+
+### `lib.nvim.buffer.open_literal` (no README)
+Open a file by its real name: nothing in the path is expanded, not `$NAME`,
+`%`, `[1]` or a leading `~/` (a typed or configured path goes through
+`lib.nvim.cross.fs.expand_path` first). A relative path is taken from the
+current directory, `scheme://...` stays as it is. Raises Neovim's own error,
+like `vim.cmd.edit`.
+
+```
+return function(path: string, opts?: {
+  cmd?: "edit"|"view"|"split"|"vsplit"|"sview"|"tabedit"|"badd"|"drop",  -- default "edit"
+  bang?: boolean,
+  mods?: table,     -- as nvim_cmd takes them: { silent = true, keepalt = true, split = "botright" }
+  lnum?: integer,   -- 1-based cursor line, limited to the last line (not with "badd")
+  col?: integer,    -- 0-based byte column
+}): nil
+```
+`"drop"` goes to a window that shows the file (this tab page first), else it
+opens the file here, in a split when the current buffer cannot be left.

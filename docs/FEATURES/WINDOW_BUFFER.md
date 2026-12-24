@@ -230,7 +230,7 @@ the main instance. First consumer: the dap.nvim memory view. See
 ## Buffer-content helpers
 
 - **Module:** `lib.nvim.buffer.*` — `insert_lines`, `get_alternate`,
-  `is_markdown_buf`, `open_background`, each its own leaf module.
+  `is_markdown_buf`, `open_background`, `open_literal`, each its own leaf module.
 
 **CDX:** there is no `buffer/init.lua` aggregator, so `require("lib.nvim.buffer")`
 alone does not resolve — require the leaf path directly (e.g.
@@ -243,4 +243,6 @@ already flagged on `Lib.Buffer`/`Lib.Buffer.ALL` in
 `insert_lines(lines, pos?)` inserts at the buffer start, the cursor row, or
 an explicit `{row, col}` (0-based). `open_background(path)` adds a file to
 the buffer list without creating or focusing a window — for prefetching or
-background indexing.
+background indexing. `open_literal(path, opts?)` is `:edit` (or `split`,
+`vsplit`, `tabedit`, `badd`, `view`, `sview`, `drop`) for a real file name:
+every character of the path is part of the name.
