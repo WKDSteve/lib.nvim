@@ -6,7 +6,7 @@
 ---
 --- Platform dispatch:
 ---   Windows → URL: rundll32 url.dll,FileProtocolHandler <url>
----             path: explorer.exe <absolute backslashed path>
+---             path: the same, with the absolute backslashed path
 ---   WSL     → converts path to a Windows path via `wslpath`, then same as
 ---             Windows; a URL skips straight to rundll32 (no path to
 ---             convert); falls back to `xdg-open` for a Linux-side file with
@@ -94,17 +94,9 @@ local function local_target(target)
   return looks_like_url(target) and target or local_path(target)
 end
 
---- A path `explorer.exe` will actually resolve: absolute, and spelled with
---- backslashes.
----
---- Both halves are load-bearing, and the failure is the same either way:
---- given something it cannot resolve to a file, `explorer.exe` does not
---- report an error -- it opens a **folder window**. So a relative path (which
---- `local_path` leaves relative: `./clip.mp4` stays `./clip.mp4`) or a
---- forward-slashed one silently turns "open this video in the registered
---- player" into "here is a file browser", which reads as the default-app
---- association being wrong when it is not. Measured 2026-09-08 against a
---- `.mp4` with VLC registered.
+--- A path as Windows resolves it for an opener: absolute, and spelled with
+--- backslashes. `local_path` leaves a relative path relative (`./clip.mp4`), and
+--- an opener does not run in the folder it is relative to.
 ---
 --- URLs are handed over untouched: `:p` on `https://example.com/x` would
 --- prefix the working directory and destroy it.
@@ -115,7 +107,7 @@ local function windows_target(target)
     return target
   end
   local path = local_path(target)
-  -- `:p` also collapses `.` and `..`, which explorer.exe does not resolve.
+  -- `:p` also collapses `.` and `..`.
   local absolute = vim.fn.fnamemodify(path, ":p")
   if absolute == "" then
     absolute = path
@@ -123,17 +115,30 @@ local function windows_target(target)
   return (absolute:gsub("/", "\\"))
 end
 
---- The argv that opens a URL on Windows. rundll32 reads the rest of its command line as the
---- address, so a double quote goes as `%22`, and an address with a control character is refused.
+--- The argv that opens `target` (a URL, or an absolute backslashed path) on Windows:
+--- `FileProtocolHandler` hands it to ShellExecute. rundll32 reads the rest of its command line as
+--- the target, where a double quote does not survive: in a URL it goes as `%22`, a path cannot have
+--- one. A control character is refused.
+---
+--- A path does not go to `explorer.exe` either: that splits its argument at commas and opens the
+--- wrong thing for `a, b.pdf`.
 ---@internal
----@param url string
+---@param target string
 ---@return string[]|nil argv
 ---@return string|nil err
-local function url_argv(url)
-  if url:find("%c") then
-    return nil, "the address contains a control character"
+local function windows_argv(target)
+  if target:find("%c") then
+    return nil, "the target contains a control character"
   end
-  return { "rundll32.exe", "url.dll,FileProtocolHandler", (url:gsub('"', "%%22")) }
+  if looks_like_url(target) then
+    target = target:gsub('"', "%%22")
+  elseif target:find('"', 1, true) then
+    return nil, "the path contains a double quote"
+  else
+    -- `C:\a b\` would be quoted as `"C:\a b\\"`; a drive root keeps its separator
+    target = target:gsub("([^:\\])\\+$", "%1")
+  end
+  return { "rundll32.exe", "url.dll,FileProtocolHandler", target }
 end
 
 ---Open `target` (a filesystem path or URL) with the system default handler.
@@ -186,27 +191,21 @@ return function(target, opts)
   local cmd, err
 
   if is_windows and not is_wsl then
-    if looks_like_url(target) then
-      -- ShellExecute in-process: `?`, `&`, `%xx` and long URLs arrive intact and the exit
-      -- code is reliable. Not `cmd.exe /C start` (its tokenizer cuts a bare `&`: any link
-      -- with 2+ query params) and not `explorer.exe`: that is a folder browser which, given
-      -- a URL with `?`, `&` or a `%xx` escape, takes the argument for a path pattern, drops
-      -- it and opens the Documents folder instead -- in a hidden window, since children
-      -- start hidden -- while exiting 1 exactly as on success. Measured 2026-10-14 against
-      -- Chrome: `https://x/plain` opened, `https://x/?q=1` and `https://x/a&b=1` did not.
-      cmd, err = url_argv(target)
-    else
-      -- a file or folder: explorer.exe hands it to the registered handler with no cmd.exe
-      -- re-tokenizing in between
-      cmd = { "explorer.exe", windows_target(target) }
-    end
+    -- ShellExecute in-process: `?`, `&`, `%xx` and long URLs arrive intact and the exit
+    -- code is reliable. Not `cmd.exe /C start` (its tokenizer cuts a bare `&`: any link
+    -- with 2+ query params) and not `explorer.exe`: that is a folder browser which, given
+    -- a URL with `?`, `&` or a `%xx` escape, takes the argument for a path pattern, drops
+    -- it and opens the Documents folder instead -- in a hidden window, since children
+    -- start hidden -- while exiting 1 exactly as on success. Measured 2026-10-14 against
+    -- Chrome: `https://x/plain` opened, `https://x/?q=1` and `https://x/a&b=1` did not.
+    cmd, err = windows_argv(windows_target(target))
   elseif is_wsl then
     if looks_like_url(target) then
-      cmd, err = url_argv(target)
+      cmd, err = windows_argv(target)
     else
       local win_path = wsl_to_win_path(local_target(target))
       if win_path then
-        cmd = { "explorer.exe", win_path }
+        cmd, err = windows_argv(win_path)
       elseif vim.fn.executable("xdg-open") == 1 then
         cmd = { "xdg-open", local_target(target) }
       else

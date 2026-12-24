@@ -7,9 +7,8 @@ utility.
 
 ## Dispatch order
 
-1. **Windows and WSL**: `lib.nvim.cross.open_default` (rundll32 for a URL,
-   explorer.exe for a path), not
-   `vim.ui.open`. Its default there is `cmd.exe /c start`, or on WSL `wslview`
+1. **Windows and WSL**: `lib.nvim.cross.open_default` (rundll32, a
+   fixed argument list), not `vim.ui.open`. Its default there is `cmd.exe /c start`, or on WSL `wslview`
    (PowerShell), and both read the target as command text.
 2. Elsewhere **`vim.ui.open`** (Neovim 0.10+) — the shell-independent,
    upstream-maintained path. Used unless `cfg.prefer_ui_open == false` or
