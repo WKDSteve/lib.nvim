@@ -620,7 +620,10 @@ function M.write_all(opts)
 
     local ok = true
     local err, written
-    if opts.dry_run then
+    if vim.fn.isdirectory(("%s/lua/%s"):format(root, info.plugin)) == 0 then
+      -- moved or deleted since it was loaded: `write` would make the folders again
+      ok, err, written = false, ("%s is no longer there"):format(root), {}
+    elseif opts.dry_run then
       written = vim.tbl_keys(build(per_repo))
       table.sort(written)
     else

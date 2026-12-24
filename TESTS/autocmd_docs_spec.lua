@@ -123,6 +123,36 @@ return function(H)
     eq(#leftover, 0, "check: nothing registered at all says nothing about the pages")
   end
 
+  -- A checkout that is deleted after it was loaded is reported, not made again.
+  do
+    local base = (vim.fn.tempname():gsub("\\", "/"))
+    register_from(
+      base .. "/repo",
+      [[
+        require("lib.nvim.bindings.autocmd").create("User", function() end, {
+          group = "spec_docs_deleted",
+          pattern = "SpecDeleted",
+        })
+      ]]
+    )
+    eq(
+      docs.write_all({ under = base, dry_run = true })[1].err,
+      nil,
+      "write_all: the repository is there"
+    )
+    vim.fn.delete(base .. "/repo", "rf")
+    vim.cmd("messages clear")
+    for _, dry_run in ipairs({ true, false }) do
+      local results = docs.write_all({ under = base, dry_run = dry_run })
+      eq(#results, 1, "write_all: a deleted repository is listed")
+      ok(tostring(results[1].err):find("no longer there", 1, true), "... with the reason")
+      eq(#results[1].written, 0, "... and nothing written")
+    end
+    eq(vim.fn.isdirectory(base .. "/repo"), 0, "... and its folder is not made again")
+    eq(vim.trim(vim.fn.execute("messages")), "", "... and :messages stays empty")
+    vim.api.nvim_del_augroup_by_name("spec_docs_deleted")
+  end
+
   -- A pipe or a line break in a description or pattern does not end the cell: the row would lose its source.
   do
     local base = (vim.fn.tempname():gsub("\\", "/"))
