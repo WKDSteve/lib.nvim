@@ -87,14 +87,15 @@ function M.open(opts)
   -- `close_on_focus_lost = false` for a caller that wants the panel to stay
   -- open regardless (e.g. anchored beside a terminal the user keeps typing
   -- into) and rely on q/<Esc> alone.
+  local focus_group = nil
   if opts.close_on_focus_lost ~= false then
-    close_on_focus_lost(surf.winid)
+    focus_group = close_on_focus_lost(surf.winid)
   end
 
   -- Keys with a winbar legend and a `?` cheatsheet, a table view and a
   -- decoration hook: ui.nvim only, see `lib.nvim.ui.kit.viewer_keys`.
   if opts.keys or opts.table_view or opts.on_lines then
-    require("lib.nvim.ui.kit.viewer_keys").attach(surf, opts)
+    require("lib.nvim.ui.kit.viewer_keys").attach(surf, opts, focus_group)
   end
 
   return surf
