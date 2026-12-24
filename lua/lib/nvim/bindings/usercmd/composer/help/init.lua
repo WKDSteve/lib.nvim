@@ -24,6 +24,7 @@ local tree = require("lib.nvim.bindings.usercmd.composer.tree")
 local quoted_tokens = require("lib.nvim.bindings.usercmd.composer.tokens")
 local entries_mod = require("lib.nvim.bindings.usercmd.composer.help.entries")
 local registry = require("lib.nvim.bindings.usercmd.composer.registry")
+local complete = require("lib.nvim.bindings.usercmd.composer.complete")
 
 local M = {}
 
@@ -112,7 +113,9 @@ end
 ---@param quotes? boolean  # default: the registered verb's `spec.quotes`
 ---@return Lib.UserCmd.Composer.Help.State|nil
 function M.parse_line(line, quotes)
-  local name, rest = line:match("^[%s:%d%.%$%%,;'<>%+%-/]*(%u[%w_]*)!?(.*)$")
+  -- `:silent Verb`, `:vert Verb`: what is left is a suffix of `line`, so `base` keeps them.
+  local cmd = complete._drop_modifiers((line:gsub("^[%s:]+", "")))
+  local name, rest = cmd:match("^[%s:%d%.%$%%,;'<>%+%-/]*(%u[%w_]*)!?(.*)$")
   if not name then
     return nil
   end
