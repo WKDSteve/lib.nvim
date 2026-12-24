@@ -672,11 +672,12 @@ one program; `cb` gets one result per path.
 
 Windows deletes for good, and calls it a success, on a drive without a Recycle
 Bin, or for an item larger than the bin. Here it stays: `ok` is false, and the
-third value has `no_trash` set ("put back" or "unsure"). Ask only then whether
+third value has `no_trash` set ("put back", "unsure" or "full"). Ask only then whether
 it may go for good. See `lib.nvim.fs.trash.recycle_bin` (README).
 
 `M.identity(path)` and `M.is_same(path, id)` tell whether something else lies
-there by the time of the answer.
+there by the time of the answer; `M.for_good(path, no_trash, id, cb)` deletes
+after a yes, and only what the question was about.
 
 The Linux fallback does not write `.trashinfo` metadata, so "restore from
 trash" UIs may not show the original location.

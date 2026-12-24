@@ -11,6 +11,7 @@
 ---   * A folder, a symlink, and a file on a file system without hard links have no such safety. They are only sent when
 ---     the drive is sure to have a bin that is large enough. The program itself finds that out, there is no second one.
 ---     In doubt the item stays where it is.
+---   * What is sent together has to fit into the bin together. Otherwise the last ones would push out the first.
 ---
 --- What stays for want of a bin has `no_trash` in its result. Asking the person, and what to do with a yes, is up to the
 --- caller.
@@ -57,31 +58,41 @@ local GET_BIN = table.concat({
   [[return $max } catch { return 0 } }; ]],
 }, " ")
 
--- PowerShell: `Test-Fits 'C:\dir' $max`, whether the files in a folder are smaller than that together. It stops at the
--- limit, and what cannot be read does not fit. A link or a junction to a folder is not followed: only the link goes to
--- the bin. Any other folder with a reparse point (OneDrive) holds files of its own and is counted; Windows PowerShell
--- tells the two apart since 5.0. What counts is the size of the bin, not what is free in it: Windows makes room by
--- throwing out the oldest items.
-local TEST_FITS = table.concat({
-  [[function Test-Fits($path, $max) { $ErrorActionPreference = 'Stop'; try {]],
-  [[if ($PSVersionTable.PSVersion.Major -lt 5) { return $false };]],
+-- PowerShell: `Get-Size 'C:\dir' $room`, the size of all files in a folder, or -1 when they do not fit into `$room`. It
+-- stops there, and what cannot be read does not fit. A link or a junction to a folder is not followed: only the link
+-- goes to the bin. Any other folder with a reparse point (OneDrive) holds files of its own and is counted; Windows
+-- PowerShell tells the two apart since 5.0.
+local GET_SIZE = table.concat({
+  [[function Get-Size($path, $room) { $ErrorActionPreference = 'Stop'; try {]],
+  [[if ($PSVersionTable.PSVersion.Major -lt 5) { return -1 };]],
   [[$sum = [int64]0; $todo = New-Object Collections.Stack; $todo.Push((New-Object IO.DirectoryInfo $path));]],
   [[while ($todo.Count -gt 0) { foreach ($e in $todo.Pop().EnumerateFileSystemInfos()) {]],
-  [[if ($e -is [IO.FileInfo]) { $sum += $e.Length; if ($sum -ge $max) { return $false } }]],
+  [[if ($e -is [IO.FileInfo]) { $sum += $e.Length; if ($sum -ge $room) { return -1 } }]],
   [[elseif (-not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $e.LinkType) { $todo.Push($e) } } };]],
-  [[return $sum -lt $max } catch { return $false } }; ]],
+  [[return $sum } catch { return -1 } }; ]],
 }, " ")
+
+-- What of the bins this very run has filled, by drive. A script that follows gets what the one before it said.
+local USED_NONE = "$used = @{}; "
 
 -- Every item has its own try/catch: one that fails does not stop the rest. VisualBasic's FileSystem, not Explorer's
 -- "delete" verb: that one asks "Are you sure ...?" in a window nobody sees.
+--
+-- `$room` is the size of the bin without what this run has put into it. What was in it before does not count: Windows
+-- makes room by throwing out the oldest items, and that must not reach the ones of this run. A `Held` item has its
+-- second link where there is no bin, so a bin of size 0 does not stop it.
 local SEND = table.concat({
   [[$bins = @{}; Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem];]],
-  [[[array]$results = foreach ($t in $targets) { try { $d = $t.Drive;]],
+  [[[array]$results = foreach ($t in $targets) { try { $d = $t.Drive; $n = $t.Size;]],
   [[if ($d) { if (-not $bins.ContainsKey($d)) { $bins[$d] = Get-Bin $d };]],
-  [[if ($bins[$d] -le $t.Size -or ($t.Folder -and -not (Test-Fits $t.Path $bins[$d]))) { @{Ok=$false;NoBin=$true}; continue } };]],
-  [[if ($t.IsDir) { $fs::DeleteDirectory($t.Path, 'OnlyErrorDialogs', 'SendToRecycleBin') }]],
-  [[else { $fs::DeleteFile($t.Path, 'OnlyErrorDialogs', 'SendToRecycleBin') };]],
-  [[@{Ok=$true} } catch { @{Ok=$false;Err=$_.Exception.Message} } };]],
+  [[$room = $bins[$d] - $used[$d]; if ($t.Folder) { $n = Get-Size $t.Path $room };]],
+  [[if (($n -lt 0 -or $n -ge $room) -and -not ($t.Held -and $bins[$d] -eq 0)) {]],
+  [[@{Ok=$false;NoBin=$true;Full=($used[$d] -gt 0)}; continue } };]],
+  [[$how = if ($t.Gone) { 'DeletePermanently' } else { 'SendToRecycleBin' };]],
+  [[if ($t.IsDir) { $fs::DeleteDirectory($t.Path, 'OnlyErrorDialogs', $how) }]],
+  [[else { $fs::DeleteFile($t.Path, 'OnlyErrorDialogs', $how) };]],
+  [[if ($d) { $used[$d] += $n };]],
+  [[@{Ok=$true;Drive=$d;Size=$n} } catch { @{Ok=$false;Err=$_.Exception.Message} } };]],
   -- `[array]` and `-InputObject`: one result is a list, too
   [[ConvertTo-Json -InputObject $results -Compress]],
 }, " ")
@@ -93,14 +104,17 @@ local MAX_SCRIPT = 30000
 ---@param t Lib.Fs.RecycleBin.Target
 ---@return string
 local function item_text(t)
-  local bin = t.bin
-      and (";Drive='%s';Size=%d;Folder=$%s"):format(
+  local more = t.gone and ";Gone=$true" or ""
+  if t.bin then
+    more = more
+      .. (";Drive='%s';Size=%d;Folder=$%s;Held=$%s"):format(
         t.bin.letter,
         t.bin.size,
-        tostring(t.bin.folder)
+        tostring(t.bin.folder),
+        tostring(t.bin.held or false)
       )
-    or ""
-  return ("@{Path='%s';IsDir=$%s%s}"):format(ps_escape(t.path), tostring(t.is_dir), bin)
+  end
+  return ("@{Path='%s';IsDir=$%s%s}"):format(ps_escape(t.path), tostring(t.is_dir), more)
 end
 
 ---@internal
@@ -112,13 +126,13 @@ function M._scripts(targets)
   local look, add_up = "", ""
   for _, t in ipairs(targets) do
     look = t.bin and GET_BIN or look
-    add_up = t.bin and t.bin.folder and TEST_FITS or add_up
+    add_up = t.bin and t.bin.folder and GET_SIZE or add_up
   end
-  local room = MAX_SCRIPT - #look - #add_up - #SEND
+  local room = MAX_SCRIPT - #USED_NONE - #look - #add_up - #SEND
   local function flush()
     if #items > 0 then
       local list = "$targets = @(" .. table.concat(items, ",") .. "); "
-      out[#out + 1] = { text = look .. add_up .. list .. SEND, count = #items }
+      out[#out + 1] = { text = USED_NONE .. look .. add_up .. list .. SEND, count = #items }
       items, length = {}, 0
     end
   end
@@ -141,6 +155,16 @@ local function unsure()
     ok = false,
     err = "it is not certain that there is a trash for it, so it was left alone",
     no_trash = "unsure",
+  }
+end
+
+---What is said of an item that would push others of the same run out of the bin.
+---@return Lib.Fs.Trash.Result
+local function full()
+  return {
+    ok = false,
+    err = "the Recycle Bin is too small for all of them together, so it was left alone",
+    no_trash = "full",
   }
 end
 
@@ -183,36 +207,42 @@ end
 ---@param opts Lib.Fs.RecycleBin.Opts
 ---@param cb fun(results: Lib.Fs.Trash.Result[])
 local function start(targets, opts, cb)
-  local results = {}
+  local results, used = {}, {}
   local scripts = M._scripts(targets)
   local exe = is_wsl() and "powershell.exe" or "powershell"
   each(#scripts, function(n, next_one)
-    local script = scripts[n]
-    run(
-      { exe, "-NoProfile", "-NonInteractive", "-Command", script.text },
-      opts,
-      function(ok, stdout, why)
-        local decoded, list = pcall(vim.json.decode, stdout)
-        local whole ---@type string?
-        if not ok then
-          whole = "PowerShell failed: " .. (why ~= "" and why or "no reason given")
-        elseif not decoded or type(list) ~= "table" then
-          whole = "the answer of PowerShell could not be read"
-        end
-        for i = 1, script.count do
-          local item = not whole and type(list[i]) == "table" and list[i] or {}
-          if item.Ok == true then
-            results[#results + 1] = { ok = true }
-          elseif item.NoBin == true then
-            results[#results + 1] = unsure()
-          else
-            local err = type(item.Err) == "string" and item.Err or "unknown error"
-            results[#results + 1] = { ok = false, err = whole or err }
-          end
-        end
-        next_one()
+    local script, filled = scripts[n], {}
+    for letter, bytes in pairs(used) do
+      filled[#filled + 1] = ("%s=[int64]%.0f"):format(letter, bytes)
+    end
+    local text = "$used = @{"
+      .. table.concat(filled, ";")
+      .. "}; "
+      .. script.text:sub(#USED_NONE + 1)
+    run({ exe, "-NoProfile", "-NonInteractive", "-Command", text }, opts, function(ok, stdout, why)
+      local decoded, list = pcall(vim.json.decode, stdout)
+      local whole ---@type string?
+      if not ok then
+        whole = "PowerShell failed: " .. (why ~= "" and why or "no reason given")
+      elseif not decoded or type(list) ~= "table" then
+        whole = "the answer of PowerShell could not be read"
       end
-    )
+      for i = 1, script.count do
+        local item = not whole and type(list[i]) == "table" and list[i] or {}
+        if item.Ok == true then
+          results[#results + 1] = { ok = true }
+          if type(item.Drive) == "string" and type(item.Size) == "number" then
+            used[item.Drive] = (used[item.Drive] or 0) + item.Size
+          end
+        elseif item.NoBin == true then
+          results[#results + 1] = item.Full == true and full() or unsure()
+        else
+          local err = type(item.Err) == "string" and item.Err or "unknown error"
+          results[#results + 1] = { ok = false, err = whole or err }
+        end
+      end
+      next_one()
+    end)
   end, function()
     cb(results)
   end)
@@ -243,9 +273,10 @@ end
 ---Send `paths`, each only when its drive has a bin where `letters` has one for it.
 ---@param paths string[]
 ---@param letters table<integer, string>
+---@param held table<integer, any>  Those with a second link: they may be sent where there is no bin at all.
 ---@param opts Lib.Fs.RecycleBin.Opts
 ---@param cb fun(results: Lib.Fs.Trash.Result[])
-local function program(paths, letters, opts, cb)
+local function program(paths, letters, held, opts, cb)
   local function with(names)
     local results, targets, index = {}, {}, {}
     for i, path in ipairs(paths) do
@@ -258,7 +289,9 @@ local function program(paths, letters, opts, cb)
             letter = letters[i],
             size = stat and stat.type == "file" and stat.size or 0,
             folder = stat ~= nil and stat.type == "directory",
+            held = held[i] ~= nil,
           },
+          gone = opts.for_good,
         }
         index[#targets] = i
       else
@@ -494,7 +527,7 @@ end
 ---@param opts? Lib.Fs.RecycleBin.Opts
 function M.send(paths, cb, opts)
   opts = opts or {}
-  local checked = not opts.unchecked
+  local checked = not opts.unchecked and not opts.for_good
   paths = vim.tbl_map(real_name, paths)
   local results, letters = {}, {}
   local inside = {} ---@type table<integer, integer>  lies in, or is, another one of `paths`: goes with that one
@@ -533,7 +566,7 @@ function M.send(paths, cb, opts)
     end
   end
   local held = checked and M.hold(paths, skip) or {}
-  local sent, index, sent_letters, taken = {}, {}, {}, {}
+  local sent, index, sent_letters, sent_held, taken = {}, {}, {}, {}, {}
   for i, path in ipairs(paths) do
     if checked and not skip[i] and not held[i] and not letters[i] then
       only_with_bin(i)
@@ -542,8 +575,15 @@ function M.send(paths, cb, opts)
       sent[#sent + 1] = path
       index[#sent] = i
       sent_letters[#sent] = letters[i]
+      sent_held[#sent] = held[i] and not letters[i] or nil
       taken[#taken + 1] = keys[i]
       taken[#taken + 1] = held[i] and key(held[i].guard) or nil
+    end
+  end
+  -- what goes to the bin together must fit into it together: files count, too
+  if checked and #sent > 1 then
+    for n in pairs(sent_held) do
+      sent_letters[n] = M.drive_of(sent[n])
     end
   end
   for _, path in ipairs(taken) do
@@ -581,20 +621,24 @@ function M.send(paths, cb, opts)
     end
     cb(results)
   end
-  if #sent == 0 then
+  ---Not before this call has returned, unless it is a blocking one.
+  local function settle_soon(said)
     if opts.blocking then
-      return settle({})
+      return settle(said)
     end
-    return vim.schedule(function()
-      settle({})
+    vim.schedule(function()
+      settle(said)
     end)
   end
-  local ran, raised = pcall(program, sent, sent_letters, opts, settle)
+  if #sent == 0 then
+    return settle_soon({})
+  end
+  local ran, raised = pcall(program, sent, sent_letters, sent_held, opts, settle)
   if not ran then
     if answered then
       error(raised, 0) -- not the program's: whoever got the answer raised
     end
-    settle(vim.tbl_map(function()
+    settle_soon(vim.tbl_map(function()
       return { ok = false, err = tostring(raised) }
     end, sent))
   end
