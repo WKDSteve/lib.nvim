@@ -16,7 +16,9 @@ Platform dispatch:
   Deliberately not `cmd.exe /C start`: its tokenizer treats a bare `&` as a
   command separator and cuts any link with 2+ query params. And a URL not to
   `explorer.exe`: given `?`, `&` or a `%xx` escape it opens the Documents folder
-  instead of the browser.
+  instead of the browser. rundll32 reads the rest of its command line as the
+  address: a `"` in a URL goes as `%22`, and a URL with a control character
+  returns `false` and a message (WSL likewise).
 - **WSL**: a URL goes straight to `rundll32`; a filesystem path is
   converted to its Windows equivalent via `wslpath -w` and handed to
   `explorer.exe`; if `wslpath` fails to produce a path, falls back to `xdg-open`
