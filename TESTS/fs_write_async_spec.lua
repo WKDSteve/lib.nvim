@@ -122,11 +122,12 @@ return function(H)
       for _, name in ipairs({ "fs_open", "hrtime" }) do
         local original = uv[name]
         H.with_patched(uv, name, function(...)
-          -- `vim.wait`, which waits for the answer below, reads the clock itself in newer Neovims
-          if debug.getinfo(2, "S").source:find("vim/_", 1, true) then
-            return original(...)
+          -- only lib's own calls fail: `vim.wait`, which waits for the answer below, reads the clock itself in newer
+          -- Neovims, and how its source is named differs per system
+          if debug.traceback():gsub("\\", "/"):find("lib/nvim/fs/", 1, true) then
+            error("boom")
           end
-          error("boom")
+          return original(...)
         end, function()
           local done, err = put_async(dir .. "/f", "one")
           eq(done, false, "a raised error: answered")
