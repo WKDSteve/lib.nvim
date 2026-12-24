@@ -75,6 +75,10 @@ argument only when it is empty or holds whitespace, so a one-word title
 (`Memory`) would reach `start` bare and be taken as the program to run. The
 companion sets its own window title (`'titlestring'`) anyway.
 
+A template that starts `cmd.exe` or a batch file is checked with
+`lib.nvim.cross.batch_argv`: a path cmd.exe would read as more than a name (for
+example a folder with `&` and no blank) is an error, nothing is started.
+
 `$TERMINAL` is mapped by its basename (`launch.terminal_template`): terminals
 whose `-e` takes the rest of the argv (kitty, alacritty, foot, wezterm, xterm,
 konsole, st, urxvt, ...) get `-e {cmd}`; `gnome-terminal` gets `-- {cmd}`;

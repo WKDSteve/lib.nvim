@@ -12,6 +12,7 @@
 ---   `{applescript}` inside an element: that line as an AppleScript string literal
 ---   `{title}`       inside an element: the companion title
 
+local batch_argv = require("lib.nvim.cross.batch_argv")
 local shell_quote = require("lib.nvim.cross.shell_quote")
 
 local M = {}
@@ -158,11 +159,29 @@ function M.applescript_literal(s)
   return '"' .. s:gsub('[\\"]', "\\%0") .. '"'
 end
 
+---cmd.exe (`cmd.exe /c start "" ...`, the Windows fallback) and a batch file read their command
+---line again: a path or name in it must not be taken for a command (`cross.batch_argv`).
+---@param argv string[]
+---@return boolean ok
+---@return string|nil err
+local function cmd_safe(argv)
+  local name = argv[1]:match("[^/\\]*$"):lower()
+  if name == "cmd" or name == "cmd.exe" then
+    return batch_argv.check_cmd(argv)
+  end
+  if batch_argv.is_batch(argv[1]) then
+    return batch_argv.check(argv)
+  end
+  return true
+end
+
 ---Expand `template` around `inner`. Pure.
 ---
 ---Fails when the template is not a non-empty list of strings, holds no `{cmd}`
----/ `{shell}` / `{applescript}`, or the inner argv cannot be quoted for a shell
----(`{shell}`, `{applescript}`: a control character in an argument).
+---/ `{shell}` / `{applescript}`, the inner argv cannot be quoted for a shell
+---(`{shell}`, `{applescript}`: a control character in an argument), or the
+---terminal is cmd.exe or a batch file and would read a word as more than a
+---word.
 ---@param template string[]
 ---@param inner string[]
 ---@param title string
@@ -208,6 +227,10 @@ function M.expand(template, inner, title)
   end
   if not used then
     return nil, "terminal has no {cmd}, {shell} or {applescript}"
+  end
+  local ok, err = cmd_safe(out)
+  if not ok then
+    return nil, "cannot start the terminal: " .. tostring(err)
   end
   return out
 end

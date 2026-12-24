@@ -88,6 +88,28 @@ return function(H)
       ok(why:find("argument 2", 1, true), "the word is named: " .. tostring(why))
     end
 
+    -- a command line of cmd.exe itself: libuv quotes the words with white space
+    local head = { "cmd.exe", "/c", "start", "" }
+    local function line(...)
+      return vim.list_extend(vim.list_slice(head), { ... })
+    end
+    ok(batch.check_cmd(line("C:/my tools/e.exe", "--cmd", "set rtp^=/x", "lua f('a & b')")))
+    ok(batch.check_cmd(line("C:/x/e.exe", "a=b", "[[x]]")), "delimiters behind the program")
+    for _, case in ipairs({
+      { line("C:/x/e.exe", "a&b"), "an ampersand in a bare word" },
+      { line("C:/x/e.exe", "a^b"), "a caret in a bare word" },
+      { line("C:/x(1)/e.exe"), "parentheses in a bare program path" },
+      { line("C:/x,y/e.exe"), "a comma in the program path behind start" },
+      { line("C:/x/e.exe", "a %x% b"), "a variable inside quotes" },
+      { line("C:/x/e.exe", 'say "a"'), "a quote" },
+      { line("C:/x/e.exe", "a\nb"), "a line break" },
+      { line("C:/x/" .. overlong3 .. ".exe"), "overlong bytes" },
+      { { "cmd.exe", "/c", "C:/my tools/e.exe", "a b" }, "a quoted first word" },
+      { { "cmd.exe", "/d", "/s", "/c", "a|b" }, "behind several switches" },
+    }) do
+      eq(batch.check_cmd(case[1]), false, case[2])
+    end
+
     -- no batch file, or no Windows: nothing to say
     passes({ "C:/x/node.exe", "C:/x/a&b.ts" }, "a program that is no batch file")
     passes({ "prettier", "C:/x/a&b.ts" }, "a bare name")
