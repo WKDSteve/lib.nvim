@@ -7,12 +7,16 @@
 local M = {}
 
 --- Pick a shell suitable for the platform.
+---
+--- The PowerShell invocation leaves the execution policy alone: a command
+--- that needs a script file (a `.ps1`, a script module, an `npm.ps1` shim)
+--- follows the policy of the machine.
 ---@return OsShell
 function M.shell()
   if require("lib").is_windows() and not require("lib").is_wsl() then
     return {
       prog = "powershell",
-      args = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command" },
+      args = { "-NoProfile", "-Command" },
       is_powershell = true,
     }
   end
@@ -22,7 +26,7 @@ end
 --- The argv `run`/`run_blocking` spawn for `cmd`: the shell, every one of
 --- its arguments, then the command string. Appended rather than spread over
 --- fixed positional slots, because `shell()` returns one argument on POSIX
---- and four on Windows -- a fixed spread dropped PowerShell's `-Command`
+--- and more on Windows -- a fixed spread dropped PowerShell's `-Command`
 --- and relied on nil holes being compacted away on POSIX.
 ---@param cmd string
 ---@return string[]

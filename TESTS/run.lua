@@ -155,6 +155,7 @@ local specs = {
   "normal_buffer_edit_spec.lua",
   "run_argv_spec.lua",
   "run_spec.lua",
+  "cross_run_shell_args_spec.lua",
   "spawn_env_spec.lua",
   "async_spec.lua",
   "async_walk_spec.lua",
