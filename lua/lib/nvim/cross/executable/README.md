@@ -46,8 +46,10 @@ The index reproduces Vim's own lookup, quirks included (checked against
 `vim.fn.exepath`/`executable` on a real $PATH: 379 of 380 names identical): $PATH
 order first, then inside a directory an exact file name before a $PATHEXT
 expansion, any existing file counts whatever its extension, case-insensitive. The
-one difference is in its favour: Windows-Store app aliases (`pwsh` from the Store),
-which `vim.fn` cannot stat, are found.
+one difference: Windows app execution aliases (`winget`, `wt`, `pwsh` from the
+Store), which `vim.fn` cannot stat, count as present, with and without the index.
+The Store's `python.exe` / `python3.exe` placeholders do not, unless a Store
+Python is installed.
 
 It is an answer with an expiry, not a source of truth. It answers "unknown" -- and
 the lookup falls back to `vim.fn` -- when $PATH or $PATHEXT changed since it was

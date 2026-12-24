@@ -88,6 +88,56 @@ local function path_exts()
   return out
 end
 
+---Whether `dir` is the folder of the Windows app execution aliases (`winget`, `wt`, Store programs).
+---@param dir string
+---@return boolean
+local function is_alias_dir(dir)
+  local normal = dir:lower():gsub("\\", "/"):gsub("/+$", "")
+  return normal:find("/microsoft/windowsapps$") ~= nil
+end
+
+---The Store puts `python.exe` and `python3.exe` there even without Python: they only open the Store. A real Store
+---Python brings its package folder along.
+local PYTHON_STUBS = { "python", "python3" }
+
+---@param dir string
+---@return boolean
+local function has_store_python(dir)
+  local handle = uv.fs_scandir(dir)
+  while handle do
+    local name = uv.fs_scandir_next(handle)
+    if not name then
+      break
+    end
+    if name:find("^PythonSoftwareFoundation%.") then
+      return true
+    end
+  end
+  return false
+end
+
+---An app execution alias of that name on $PATH. `vim.fn.executable()` cannot stat one and says no, although it can
+---be started; the Python placeholders of the Store do not count.
+---@param name string
+---@return string|nil path
+function M.alias(name)
+  if not M.supported() or type(name) ~= "string" or name == "" or name:find("[/\\]") then
+    return nil
+  end
+  local base = name:lower():gsub("%.exe$", "")
+  for _, dir in ipairs(vim.split(vim.env.PATH or "", ";", { plain = true, trimempty = true })) do
+    if is_alias_dir(dir) then
+      local path = dir:gsub("[/\\]+$", "") .. "\\" .. base .. ".exe"
+      if
+        uv.fs_lstat(path)
+        and (not vim.tbl_contains(PYTHON_STUBS, base) or has_store_python(dir))
+      then
+        return path
+      end
+    end
+  end
+end
+
 ---Read one directory into `map`, first directory wins. Inside the directory an
 ---exact file name beats an expansion, and the $PATHEXT rank decides which of
 ---`x.com`/`x.exe` answers for the bare name `x`.
@@ -123,6 +173,13 @@ local function scan_dir(map, dir, rank)
       end
     end
   end
+  -- a Python placeholder is left out, so that a Python further down $PATH answers
+  if is_alias_dir(dir) and not has_store_python(dir) then
+    for _, base in ipairs(PYTHON_STUBS) do
+      full[base .. ".exe"], bare[base] = nil, nil
+    end
+  end
+
   -- Per directory the exact name is tried first, then the expansions; the
   -- first directory that has either one answers.
   for name, path in pairs(full) do

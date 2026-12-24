@@ -27,6 +27,46 @@ return function(H)
     return dir
   end
 
+  -- ------------------------------------------------------- app execution aliases
+  do
+    local store = vim.fn.tempname() .. "/Microsoft/WindowsApps"
+    vim.fn.mkdir(store, "p")
+    for _, name in ipairs({ "wt.exe", "python.exe", "python3.exe" }) do
+      vim.fn.writefile({}, store .. "/" .. name)
+    end
+    local later = vim.fn.tempname()
+    vim.fn.mkdir(later, "p")
+    vim.fn.writefile({}, later .. "/python.exe")
+
+    local map = index.scan({ store, later }, { ".exe" })
+    ok(map["wt"] ~= nil, "scan: an alias counts")
+    eq(map["python3"], nil, "scan: the Python placeholder does not")
+    ok(map["python"]:find(later, 1, true), "scan: a Python further down PATH answers")
+
+    if is_windows then
+      local saved, real = vim.env.PATH, vim.fn.executable
+      setenv("PATH", (store:gsub("/", string.char(92))))
+      vim.fn.executable = function()
+        return 0 -- what Vim says about a real alias
+      end
+      executable.clear()
+      local passed, err = pcall(function()
+        eq(executable.exists("wt"), true, "without the index an alias counts too")
+        ok(executable.path("wt") ~= nil, "and has a path")
+        eq(executable.exists("python3"), false, "the placeholder does not")
+        vim.fn.mkdir(store .. "/PythonSoftwareFoundation.Python.3.12_x", "p")
+        executable.clear()
+        eq(executable.exists("python3"), true, "a Store Python does")
+      end)
+      vim.fn.executable = real
+      setenv("PATH", saved)
+      executable.clear()
+      if not passed then
+        error(err, 0)
+      end
+    end
+  end
+
   -- ------------------------------------------------------------ index.scan
   local first = make_dir({
     "alpha.exe",
