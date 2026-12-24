@@ -27,6 +27,7 @@
 require("lib.nvim.fs.create_exclusive.@types")
 
 local mkdirp = require("lib.nvim.fs.mkdirp")
+local fd_io = require("lib.nvim.fs.write._fd")
 local unify_slashes = require("lib.nvim.cross.fs.separators.unify_slashes")
 
 local uv = vim.uv or vim.loop
@@ -93,11 +94,19 @@ local function create_exclusive(path, content, opts)
     return false, "open failed: " .. tostring(open_err)
   end
   local written, write_err = uv.fs_write(fd, content, 0)
+  local flushed, flush_err = true, nil
+  if opts and opts.sync and written == #content then
+    flushed, flush_err = fd_io.sync(uv, fd)
+  end
   -- a network drive or a quota may report the lost bytes only here
   local closed, close_err = uv.fs_close(fd)
   if not written or written ~= #content then
     pcall(uv.fs_unlink, path)
     return false, "write failed: " .. tostring(write_err or path)
+  end
+  if not flushed then
+    pcall(uv.fs_unlink, path)
+    return false, "sync failed: " .. tostring(flush_err or path)
   end
   if not closed then
     pcall(uv.fs_unlink, path)

@@ -188,6 +188,21 @@ return function(H)
     eq(read(path), "original", name .. " write: the original stays")
   end
 
+  -- ── the backup is flushed to the disk before it counts ──
+  for code, expected in pairs({ ENOSPC = false, ENOTSUP = true }) do
+    local sync_path = folder("sync_" .. code) .. "/s.json"
+    local flushes = 0
+    H.with_patched(uv, "fs_fsync", function()
+      flushes = flushes + 1
+      return nil, code .. ": stubbed", code
+    end, function()
+      backup, saved, err = quarantine(sync_path, "x")
+    end)
+    eq(flushes, 1, code .. ": flushed once")
+    eq(saved, expected, code .. ": lost bytes fail, a file system that cannot flush does not")
+    eq(uv.fs_lstat(sync_path .. ".corrupt") ~= nil, expected, code .. ": no backup of lost bytes")
+  end
+
   -- ── a backup is no more open than the original ──
   -- (the mode is stubbed and read off the exclusive open: Windows has no such bits to look at afterwards)
   local function mode_of_backup(original_mode)
