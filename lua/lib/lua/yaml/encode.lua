@@ -14,7 +14,10 @@
 --- Semantics:
 ---   * strings           -> bare when `simple_parse` would read it back
 ---                          unchanged, single-quoted otherwise (see
----                          `needs_quoting`); a string containing a newline
+---                          `needs_quoting`). A string that was not decoded
+---                          from YAML is quoted too where a YAML reader would
+---                          take the bare word for something else (`[1]`,
+---                          `!x`, `True`, `.inf`); a string containing a newline
 ---                          or another control character is an error
 ---                          (nil + err) -- this subset has no block/fold
 ---                          scalar to represent one
@@ -51,6 +54,10 @@ local DEFAULT_INDENT = 2
 -- Lua call stack in `emit_value`/`emit_map`/`emit_array`'s mutual recursion
 -- instead of failing cleanly with `nil, err`.
 local MAX_DEPTH = 64
+
+---@class Lib.Yaml.Out
+---@field [integer] string The lines written so far
+---@field literal boolean Whether strings were not read from YAML
 
 ---@internal
 --- Contiguous positive integer keys starting at 1 (Lua array semantics) --
@@ -141,12 +148,42 @@ local function encode_number(n)
   return text, nil
 end
 
+-- Words a YAML 1.2 reader takes for a bool, null or float in any of these spellings.
+local OTHER_WORDS = {
+  True = true,
+  TRUE = true,
+  False = true,
+  FALSE = true,
+  Null = true,
+  NULL = true,
+  [".nan"] = true,
+  [".NaN"] = true,
+  [".NAN"] = true,
+}
+
+---@internal
+--- Whether a YAML reader would not take the bare word `s` for this string,
+--- although `simple_parse` does (it keeps flow collections and tags as text).
+---@param s string
+---@return boolean
+local function reads_as_other(s)
+  if OTHER_WORDS[s] or s == "?" or s:find("^[?%-]%s") or s:find("^0o[0-7]+$") then
+    return true
+  end
+  if s:find("^[%[%]{},!%%@`|>]") then
+    return true
+  end
+  local unsigned = s:gsub("^[-+]", "")
+  return unsigned == ".inf" or unsigned == ".Inf" or unsigned == ".INF"
+end
+
 ---@internal
 --- Encode a scalar (not a table) value.
 ---@param v any
+---@param literal boolean # the string was not read from YAML: quote what would read as something else
 ---@return string|nil encoded
 ---@return string|nil err
-local function encode_scalar(v)
+local function encode_scalar(v, literal)
   if null.is_null(v) then
     return "null", nil
   end
@@ -169,7 +206,7 @@ local function encode_scalar(v)
     if v:find("[%z\1-\8\11-\31]") then
       return nil, "cannot encode a string containing a control character in this YAML subset"
     end
-    if needs_quoting(v) then
+    if needs_quoting(v) or (literal and reads_as_other(v)) then
       return "'" .. v:gsub("'", "''") .. "'", nil
     end
     return v, nil
@@ -196,8 +233,9 @@ local function encode_key(k)
   if
     s == ""
     or s == "-"
-    or s:find("^- ")
-    or s:find("^[\"'%[{#&*]")
+    or s == "?"
+    or s:find("^[?%-]%s")
+    or s:find("^[\"'%[%]{},#&*!%%@`|>]")
     or s:find("^%s")
     or s:find("%s$")
     or s:find(":%s")
@@ -219,7 +257,7 @@ local emit_map, emit_array, emit_value
 ---@param width integer
 ---@param level integer
 ---@param seen table
----@param out string[]
+---@param out Lib.Yaml.Out
 ---@param raw? { value: any, text: string } # Source spelling of a decoded scalar
 ---@return string|nil err
 emit_value = function(v, head, width, level, seen, out, raw)
@@ -255,7 +293,7 @@ emit_value = function(v, head, width, level, seen, out, raw)
     return emit_map(v, width, level + 1, seen, out)
   end
 
-  local s, err = encode_scalar(v)
+  local s, err = encode_scalar(v, out.literal)
   if not s then
     return err
   end
@@ -268,7 +306,7 @@ end
 ---@param width integer
 ---@param level integer
 ---@param seen table
----@param out string[]
+---@param out Lib.Yaml.Out
 ---@return string|nil err
 emit_map = function(tbl, width, level, seen, out)
   if seen[tbl] then
@@ -310,7 +348,7 @@ end
 ---@param width integer
 ---@param level integer
 ---@param seen table
----@param out string[]
+---@param out Lib.Yaml.Out
 ---@return string|nil err
 emit_array = function(arr, width, level, seen, out)
   if seen[arr] then
@@ -352,7 +390,7 @@ function M.encode(value, opts)
   end
 
   if type(value) ~= "table" then
-    return encode_scalar(value)
+    return encode_scalar(value, true)
   end
 
   local meta = getmetatable(value)
@@ -366,7 +404,9 @@ function M.encode(value, opts)
     return "", nil
   end
 
-  local out = {}
+  -- In a decoded document a flow collection or tag is a string holding its
+  -- source text, and stays bare even where its list item has moved.
+  local out = { literal = not (meta and meta.__yaml_decoded) }
   local seen = {}
   local err
   if is_array_like(value) then
@@ -380,8 +420,12 @@ function M.encode(value, opts)
   return table.concat(out, "\n"), nil
 end
 
--- The decoder asks how the encoder would write a key or scalar.
-M._scalar = encode_scalar
+-- The decoder asks how the encoder would write a key or scalar. The strict
+-- answer: whatever it would quote keeps its spelling, so that a part of the
+-- document encoded on its own is written as it was read.
+M._scalar = function(v)
+  return encode_scalar(v, true)
+end
 M._key = encode_key
 
 --- Convenience alias: `indent` is already this encoder's only style knob

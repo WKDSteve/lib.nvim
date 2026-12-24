@@ -29,7 +29,8 @@
 --- What a Lua value cannot carry is kept on the returned tables' metatables
 --- for the encoder: the source spelling of a key or scalar it would write
 --- differently (`1.10`, `0x1A`, `'quoted'`, `~`), and, on the root, the fact
---- that the text had comments. Comments themselves are not kept, so the
+--- that the text had comments. The root also says that it was decoded, so the
+--- encoder leaves flow collections and tags bare. Comments themselves are not kept, so the
 --- encoder refuses such a document unless told `drop_comments = true`. A table
 --- built by copying values into new tables loses both.
 
@@ -317,7 +318,7 @@ end
 ---Remember on `tbl` what a plain Lua table cannot say about its source.
 ---@internal
 ---@param tbl table
----@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"
+---@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_decoded"
 ---@param key any
 ---@param value any
 local function remember(tbl, field, key, value)
@@ -326,7 +327,7 @@ local function remember(tbl, field, key, value)
     meta = {}
     setmetatable(tbl, meta)
   end
-  if field == "__yaml_comments" then
+  if field == "__yaml_comments" or field == "__yaml_decoded" then
     meta[field] = true
     return
   end
@@ -521,6 +522,7 @@ function M.simple_parse(text)
   if pos <= #lines then
     return nil, "bad indentation at line " .. lines[pos].lineno
   end
+  remember(result, "__yaml_decoded")
   if comments then
     remember(result, "__yaml_comments")
   end

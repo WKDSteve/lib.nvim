@@ -67,7 +67,14 @@ yaml.encode(value, { indent = 4 })  -- 4 spaces per level instead of 2
 
 - Strings are quoted (single quotes) only when a bare word would decode
   differently (`"true"`, `"42"`, `"null"`, one containing `": "` or `" #"`,
-  ...). Keys are quoted only where the bare word would not read back as a key.
+  ...). Keys are quoted only where the bare word would not read back as a key,
+  or starts with a YAML indicator (`!`, `%`, `@`, `? `, ...).
+- A string that was not decoded from YAML (built in Lua, or read from JSON) is
+  also quoted where a YAML reader would take the bare word for something else
+  (`[1]`, `{a: 1}`, `!x`, `True`, `NULL`, `.inf`, `0o17`), although
+  `simple_parse` would read it back as the same string. In a decoded document
+  those stay bare: there they are the source text of a flow collection, a tag
+  or a word. YAML 1.1 words (`yes`, `no`, `on`, `off`) are written bare.
 - `lib.lua.null.NULL` (the shared sentinel — see that module) encodes as the
   bare word `null` and decodes back as the sentinel. An *empty* nested table
   (`{}`) has no inline form in this subset and is emitted as a bare `key:`/`-`
