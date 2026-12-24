@@ -1,0 +1,62 @@
+# `lib.nvim.fs.trash.recycle_bin`
+
+Send items to the Windows Recycle Bin, from Windows or from WSL, without losing
+one. [`fs.trash`](../README.md) uses it on Windows; use it directly for a batch
+with options, or in WSL for a file below `/mnt/<drive>`.
+
+Windows deletes for good, and calls it a success, where there is no Recycle Bin:
+on a network drive with a letter, on a USB stick, when the bin is switched off,
+for an item larger than the bin. Here that item stays:
+
+- A file has a second hard link beside it (`name.keep-…`) while the program runs.
+  When it would have been lost it is put back.
+- A folder, a symlink, or a file where there are no hard links (exFAT) is only
+  sent when the drive is sure to have a bin that is large enough. When that
+  cannot be found out it stays.
+- On a network drive and from WSL the number of links can be out of date. A file
+  is only sent there like a folder. When it is not clear what became of it, the
+  second link stays and the result names it.
+
+The size of a folder is added up in the PowerShell that deletes it, up to the size
+of the bin: a folder with very many files takes longer. A linked folder in it is
+not followed; what cannot be read means "too large". The size of the bin counts,
+not what is free in it: Windows makes room by throwing out the oldest items.
+
+## Usage
+
+```lua
+local bin = require("lib.nvim.fs.trash.recycle_bin")
+
+bin.send(paths, function(results)
+  for i, result in ipairs(results) do
+    if result.no_trash then
+      -- still there. Ask whether paths[i] may go for good
+    elseif not result.ok then
+      vim.notify(result.err, vim.log.levels.ERROR)
+    end
+  end
+end)
+```
+
+After a yes:
+
+- `no_trash == "put back"`: a file, delete it (`uv.fs_unlink`);
+- `no_trash == "unsure"`: `bin.send({ path }, cb, { unchecked = true })`. There
+  may be a bin after all, and Windows decides.
+
+## Functions
+
+| Function | Meaning |
+|---|---|
+| `send(paths, cb, opts?)` | send all with one PowerShell; `cb(results)` on the main loop, one per path, same order. An item that lies in another one of `paths` goes with that one. |
+| `handles(path)` | whether the Recycle Bin is the trash of `path`: always on Windows, in WSL below `/mnt/<letter>` |
+| `in_hand(path)` | whether `path`, something in it or a folder it lies in is being sent right now; `send` refuses it then |
+| `counts_links(path)` | whether the number of its links can be believed: a drive of this machine, seen from Windows |
+| `drive_of(path)` | the letter of the drive it really lies on, or nil |
+| `hold(paths, skip?)`, `settle(held, results)` | the second link, for a caller that runs a program of its own |
+
+`opts`: `blocking` (wait; `cb` has run when `send` returns), `timeout_ms`,
+`unchecked` (send without any check, after the person agreed).
+
+A result is `{ ok, err?, no_trash?, path? }`; `path` is where the item lies when it
+did not go, not always its old place.

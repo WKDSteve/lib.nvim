@@ -681,8 +681,16 @@ PowerShell `FileSystem` API on Windows, Finder via `osascript` on macOS,
     local ok, err = trash.trash_blocking("/tmp/some_dir")
 <
 `M.trash` is async (result via `cb`); `M.trash_blocking` blocks and returns
-`ok, err` directly. The fallback path does not write `.trashinfo`
-metadata, so "restore from trash" UIs may not show the original location.
+`ok, err` directly. `M.trash_many(paths, cb)` sends several, on Windows with
+one program; `cb` gets one result per path.
+
+Windows deletes for good, and calls it a success, on a drive without a Recycle
+Bin, or for an item larger than the bin. Here it stays: `ok` is false, and the
+third value has `no_trash` set ("put back" or "unsure"). Ask only then whether
+it may go for good. See `lib.nvim.fs.trash.recycle_bin` (README).
+
+The Linux fallback does not write `.trashinfo` metadata, so "restore from
+trash" UIs may not show the original location.
 
 ==============================================================================
 10. WATCHING                                        *lib.nvim-fs-watching*
