@@ -116,6 +116,47 @@ function M.check_words(words)
   return true
 end
 
+--- May `argv`, a command line for cmd.exe itself (`cmd.exe /c <word> ...`), be started? libuv puts
+--- a word with white space in quotes; every other word is read as it is. Looks at strings only.
+---@param argv string[] `cmd.exe`, its switches, then the words
+---@return boolean ok
+---@return string|nil err  # why it must not be started
+function M.check_cmd(argv)
+  local first = 2
+  while type(argv[first]) == "string" and argv[first]:find("^/%a") do
+    first = first + 1
+  end
+  -- `start "" program ...`: the program is the word behind the title, and cmd splits it at `,;=`
+  local program = first
+  if type(argv[first]) == "string" and argv[first]:lower() == "start" then
+    program = argv[first + 1] == "" and first + 2 or first + 1
+  end
+  for i = first, #argv do
+    local word = argv[i]
+    if type(word) ~= "string" then
+      return false, ("argv[%d] is not a string"):format(i)
+    end
+    local quoted = quoted_by_libuv(word)
+    if i == first and quoted then
+      return refuse(i, word, "a blank in the first word: cmd.exe drops the quotes")
+    end
+    local found = word:match('[%z\1-\31\127%%!"]')
+    if not found and not quoted then
+      found = word:match("[&|<>^()]")
+      if not found and i == program then
+        found = word:match("[,;=]") or word:match("^@")
+      end
+    end
+    if found then
+      return refuse(i, word, found:find("%c") and "a control character" or ("`" .. found .. "`"))
+    end
+    if is_overlong(word) then
+      return refuse(i, word, "an overlong UTF-8 form")
+    end
+  end
+  return true
+end
+
 --- May `argv` be started as it is?
 ---
 --- `true` for everything that is no batch file, and everywhere but on native Windows.

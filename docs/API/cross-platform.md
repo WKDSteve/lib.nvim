@@ -358,6 +358,8 @@ for other programs.
 
 ```
 check(argv: string[]): boolean ok, string|nil err
+check_words(words: any[]): boolean ok, string|nil err  -- unquoted words of a `cmd /c` line
+check_cmd(argv: string[]): boolean ok, string|nil err  -- `cmd.exe /c <word> ...`
 is_batch(program: string): boolean
 ```
 

@@ -173,6 +173,20 @@ return function(H)
     "expand: a control character cannot go through a shell"
   )
 
+  -- cmd.exe reads its command line again: a metacharacter in a bare word of it starts nothing
+  local start = { "cmd.exe", "/c", "start", "", "{cmd}" }
+  for _, word in ipairs({ "C:/a&b/nvim.exe", "C:/a|b/nvim.exe", "C:/a,b/nvim.exe" }) do
+    local got, why = launch.expand(start, { word }, "T")
+    eq(got, nil, "cmd.exe: refused " .. word)
+    ok(why and why:find("cannot start the terminal", 1, true), "cmd.exe: says so for " .. word)
+  end
+  eq(launch.expand(start, { "nvim", "--cmd", "set rtp^=/%x%" }, "T"), nil, "cmd.exe: a variable")
+  ok(
+    launch.expand(start, { "C:/Program Files/Neovim/bin/nvim.exe", "--cmd", "set rtp^=/a&b" }, "T"),
+    "cmd.exe: inside quotes these are text"
+  )
+  ok(launch.expand({ "xterm", "-e", "{cmd}" }, { "a&b" }, "T"), "no cmd.exe: nothing to check")
+
   -- the whole argv, default terminal or a template
   local full = launch.argv(inner, nil, env("linux", { "xterm" }), "Mem")
   eq(full[1], "xterm", "argv: default terminal of the env")
