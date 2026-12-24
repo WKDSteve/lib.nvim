@@ -17,8 +17,9 @@
 ---                          `needs_quoting`); a string containing a literal
 ---                          newline is an error (nil + err) -- this subset
 ---                          has no block/fold scalar to represent one
----   * numbers            -> integers without a trailing ".0"; NaN/Inf are
----                          an error, matching `lib.lua.json.encode`
+---   * numbers            -> as `lib.lua.json.encode`: shortest spelling that
+---                          reads back the same; NaN, Inf and integers above
+---                          2^53 (up to 2^64) are an error
 ---   * booleans           -> true/false
 ---   * lib.lua.null.NULL  -> the bare word "null"
 ---   * tables             -> array-like -> a block sequence ("- item");
@@ -109,10 +110,27 @@ local function encode_number(n)
     return nil, "cannot encode Infinity"
   end
   ---@diagnostic disable-next-line: deprecated
-  if (math.type and math.type(n) == "integer") or (n % 1 == 0 and math.abs(n) < 2 ^ 53) then
+  if math.type and math.type(n) == "integer" then
+    return tostring(n), nil
+  end
+  local size = math.abs(n)
+  if n % 1 == 0 and size <= 2 ^ 53 then
     return string.format("%.0f", n), nil
   end
-  return string.format("%.14g", n), nil
+  -- A double does not hold every integer up here: an ID read from text has
+  -- most likely lost digits already. Past the 64-bit range it is a float.
+  if size > 2 ^ 53 and size <= 2 ^ 64 then
+    return nil, ("cannot encode %.17g: integers beyond 2^53 are not exact"):format(n)
+  end
+  -- The shortest spelling that reads back as the same double.
+  local text
+  for digits = 15, 17 do
+    text = string.format("%." .. digits .. "g", n)
+    if tonumber(text) == n then
+      break
+    end
+  end
+  return text, nil
 end
 
 ---@internal
