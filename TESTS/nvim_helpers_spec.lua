@@ -763,6 +763,14 @@ return function(H)
     "scan_cached: refresh=true forces a rescan"
   )
 
+  -- What a caller does to its list is its own affair, for the list of the walk and for that of a hit.
+  local mine = scan_cached.scan(tmp .. "/walk", { refresh = true })
+  table.remove(mine)
+  local hit = scan_cached.scan(tmp .. "/walk")
+  eq(#hit, 4, "scan_cached: a changed result does not change the cache")
+  table.remove(hit)
+  eq(#scan_cached.scan(tmp .. "/walk"), 4, "scan_cached: neither does a changed hit")
+
   -- The ignore predicate changes the result, so it is part of the key: two
   -- callers scanning the same root within one TTL must not share an entry.
   local function prune_skipme(entry)
