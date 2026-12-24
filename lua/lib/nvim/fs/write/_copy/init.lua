@@ -42,7 +42,7 @@ end
 
 ---@param src string
 ---@param dst string
----@param opts Lib.Cross.Fs.Mutate.RetryOpts
+---@param opts Lib.Cross.Fs.Mutate.TargetOpts
 ---@return boolean ok
 ---@return string|nil err
 return function(src, dst, opts)
@@ -61,7 +61,7 @@ return function(src, dst, opts)
     if not stat then
       return false, stat_err
     end
-    local old = io.fs_stat(dst)
+    local old = not opts.excl and io.fs_stat(dst) or nil
     if stat.type == "directory" or (old and old.type == "directory") then
       return false, "EISDIR: illegal operation on a directory" .. names
     end
@@ -72,7 +72,7 @@ return function(src, dst, opts)
       return false, "EINVAL: source and target are the same file" .. names
     end
     local source = { path = src, fd = fd, stat = stat, size = stat.size }
-    return replace(io, dst, source, { tag = TAG, retry = opts })
+    return replace(io, dst, source, { tag = TAG, retry = opts, excl = opts.excl })
   end)
   io.fs_close(fd)
   if not ran then
@@ -81,5 +81,9 @@ return function(src, dst, opts)
   if ok then
     return true, nil
   end
-  return false, libuv_style(err)
+  err = libuv_style(err)
+  if opts.excl and err:match("^EEXIST: ") then
+    err = "EEXIST: file already exists" .. names
+  end
+  return false, err
 end

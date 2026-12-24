@@ -4,6 +4,7 @@
 
 local fd_io = require("lib.nvim.fs.write._fd")
 local in_place = require("lib.nvim.fs.write.in_place")
+local rename_new = require("lib.nvim.cross.fs.mutate._rename_new")
 local retry = require("lib.nvim.cross.fs.mutate._retry")
 
 local WINDOWS = package.config:sub(1, 1) == "\\"
@@ -112,10 +113,30 @@ local function instead(io, path, content, why)
   return false, ("%s (written in place, because: %s)"):format(tostring(err), why)
 end
 
+---Copy straight to a name that is free, where a temp file cannot be: the exclusive open replaces nothing, and libuv
+---removes what it has made when the copy fails.
+---@param io Lib.Fs.Write.Io
+---@param source Lib.Fs.Write.Source
+---@param path string
+---@param why string
+---@return boolean ok
+---@return string|nil err
+local function copy_new(io, source, path, why)
+  -- looked at first: on Windows the exclusive open follows a link that points to nothing
+  if io.fs_lstat(path) then
+    return false, "open failed: EEXIST: file already exists: " .. path
+  end
+  local copied, err, code = io.fs_copyfile(source.path, path, { excl = true })
+  if copied then
+    return true, nil
+  end
+  return false, code == "EEXIST" and "open failed: " .. tostring(err) or why
+end
+
 ---@param io Lib.Fs.Write.Io
 ---@param path string
 ---@param content string|Lib.Fs.Write.Source  # a source is for a plain file, or a name that is not taken
----@param opts? Lib.Fs.AtomicOpts|{ mode?: integer, retry?: Lib.Cross.Fs.Mutate.RetryOpts }  # `mode`: of a file that is not there yet (0644)
+---@param opts? Lib.Fs.AtomicOpts|{ mode?: integer, retry?: Lib.Cross.Fs.Mutate.RetryOpts, excl?: boolean }  # `mode`: of a file that is not there yet (0644); `excl`: with a source, only to a name that is free
 ---@return boolean ok
 ---@return string|nil err
 function M.write(io, path, content, opts)
@@ -132,13 +153,16 @@ function M.write(io, path, content, opts)
       return false, "mkdir failed: " .. tostring(merr)
     end
   end
-  local old = io.fs_stat(path)
+  if opts.excl and io.fs_lstat(path) then
+    return false, "open failed: EEXIST: file already exists: " .. path
+  end
+  local old = not opts.excl and io.fs_stat(path) or nil
   local folder = old ~= nil and old.type == "directory" -- the rename refuses it
   if old and not folder and old.type ~= "file" then
     ---@cast content string
     return pour(io, path, content)
   end
-  local entry = io.fs_lstat(path)
+  local entry = not opts.excl and io.fs_lstat(path) or nil
   if entry and entry.type == "link" then
     -- A link (a dotfile manager's) stays a link: the rename replaces what it points to.
     local target
@@ -177,6 +201,9 @@ function M.write(io, path, content, opts)
     if old then
       return instead(io, path, content, why)
     end
+    if source and opts.excl then
+      return copy_new(io, source, path, why)
+    end
     -- a name so long that only the temp name does not fit; everything else fails here the same way
     if in_place(path, content, io, mode) then
       return true, nil
@@ -210,6 +237,9 @@ function M.write(io, path, content, opts)
     return false, "write failed: " .. tostring(write_err or close_err or tmp)
   end
   local renamed, rename_err = retry.run(function()
+    if opts.excl then
+      return rename_new(io, tmp, path)
+    end
     return io.fs_rename(tmp, path)
   end, again)
   if not renamed then
@@ -217,6 +247,9 @@ function M.write(io, path, content, opts)
     local why = "rename failed: " .. tostring(rename_err)
     if folder or disk_full(why:match("^rename failed: (%u+)")) then
       return false, why
+    end
+    if source and opts.excl then
+      return copy_new(io, source, path, why)
     end
     return instead(io, path, content, why)
   end

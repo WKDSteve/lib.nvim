@@ -47,8 +47,22 @@ none. Only a killed editor leaves the temp file.
 | `src` and `dst` are one file, also through a link or a hard link | refused (`EINVAL`) |
 | `dst` is a folder, a device or a pipe | refused (`EISDIR`, `EINVAL`) |
 
-The rules are those of `lib.nvim.fs.write.atomic`. Errors begin with libuv's code (`ENOSPC: …`). Like
-`uv.fs_copyfile` without `excl` it replaces what is there; it does not ask. There has to be room for both files.
+The rules are those of `lib.nvim.fs.write.atomic`. Errors begin with libuv's code (`ENOSPC: …`). There
+has to be room for both files.
+
+### Not replacing anything
+
+`copy_file` and `rename_file` replace a file that is there. With `excl` they fail with `EEXIST` instead and change
+nothing, also for a link that points to nothing:
+
+```lua
+local ok, err = mutate.rename_file(old, new, { excl = true })
+```
+
+A file that turns up between looking and writing is not lost: the new name is given with a hard link, which never
+replaces anything. Where there are none (FAT, some network shares) an empty file, or for a folder an empty folder, made
+exclusively takes the name first, and the rename replaces that; only what somebody writes into this very file in the
+instant before the rename would be lost. An older lib.nvim ignores `excl`; `mutate.has_excl` tells.
 
 ### Links
 
