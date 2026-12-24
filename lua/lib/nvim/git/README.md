@@ -228,6 +228,44 @@ to diff or hash, which is why this goes through `run_argv`'s `binary` option.
   an option such as `--pretty=format:X` would make git succeed with output
   that is not the file.
 
+## Repositories that name programs: `lib.nvim.git.safe`
+
+The configuration a repository brings itself can name programs for git to run: a `textconv`, an external diff,
+`gpg.program` behind `log.showSignature`, `core.fsmonitor`, hooks, `core.sshCommand`, a credential helper. Showing the
+status or the history of such a repository must not start them. `lib.nvim.git.safe` holds the one list of switches
+against it; every git call of this module says what it is for:
+
+| Purpose | Calls | What the repository itself names |
+| --- | --- | --- |
+| `read` | every function that only reads; `run`/`run_async` with a reading verb (`status`, `diff`, `log`, `show`, `blame`, `ls-files`, `grep`, ...) or with `read_only` | does not run: hooks, `core.fsmonitor`, `textconv`, `diff.external` and `diff.<name>.command`, `gpg.program`, the `ext::` transport; a missing object of a partial clone is not fetched when a program is named for that |
+| `act` | `checkout`, `commit_async`, `push_async`, `pull_async`, `fetch_async`, staging, `set_skip_worktree`, every other verb of `run` | runs as always: these are the user's own actions, and the hooks, filters and signing belong to them |
+| `fetch` | `fetch_async` and `run_async({ "fetch", ... })` with `opts.untrusted`; `commit_ref.fetch_async` | does not run: hooks, maintenance, submodules, `ext::`; `fetch_async` and `commit_ref` refuse the fetch where a program is named for it |
+
+- **The configuration of the user stays in force.** A `textconv`, an external diff or `log.showSignature` in the global
+  or system configuration works as before in a reading call; it is switched off only where the repository sets one of
+  its own (in its `config`, `config.worktree` or a file they include). For `core.fsmonitor` this does not hold: a
+  reading call always runs with a boolean. `true`, git's own daemon, is kept where it is on (after the first call per
+  repository, which asks git in the background); a program is not used, also a global one. The answer is the same,
+  `status` in a big repository takes as long as without it.
+- **An option the caller passes itself wins**: `run({ "log", "-p", "--textconv" })`.
+- **`opts.untrusted`** is for a repository nobody vouched for: the textconv and external diff of the user are off, too.
+- **Where a `textconv` was part of what is shown**, and the repository names it itself (`git-crypt`, `nbdime config
+  --enable`), `run({ "diff" })`, `log -p`, `show` and `blame_porcelain` now show the stored text.
+- **Not covered.** `filter.<name>.clean` and `.process`: `status`, `diff`, `ls-files -m` and `blame` run them for a file
+  whose time stamp changed. Without the filter git would call such a file modified, which is wrong in every repository
+  that uses one. `range-diff` (its textconv has no switch) and `archive` (`tar.<format>.command`, smudge filters) through
+  `run`. `config` and `var` get no switches: these would be their answer.
+
+A caller that starts git without this module takes the switches from the same place:
+
+```lua
+local safe = require("lib.nvim.git.safe")
+local args = { "status", "--porcelain" }
+vim.system(vim.list_extend({ "git", "-C", dir }, safe.args("read", args, { dir = dir })), ...)
+```
+
+`TESTS/git_safe_calls_spec.lua` fails on a new place in `lua/` that starts git past the list.
+
 ## Running git and reading someone else's history
 
 Added for consumers that read the history of repositories the editor does not
@@ -243,6 +281,7 @@ what the helpers above do not expose: a **timeout**, an **environment**, the
 | `env` | Extra environment variables, merged over the inherited ones; `false` removes an inherited one. |
 | `no_lazy_fetch` | Never fetch missing objects of a partial (**blobless**) clone: git then *fails* on a missing object instead of quietly fetching it from the remote — no network, no write into the clone. Sets `GIT_NO_LAZY_FETCH=1` (git 2.44+, the primary lock) and `GIT_ALLOW_PROTOCOL=none` (every git since 2.10; an explicit `env` entry of the same name wins) **and** passes `-c protocol.allow=never`. `GIT_ALLOW_PROTOCOL` is what holds on older git and against a `protocol.<name>.allow` in the repository's or the user's config, which beats `-c protocol.allow=never`. The same switch blocks every transport, so a command that really needs the network (`fetch`) fails under it. |
 | `read_only` | `--no-optional-locks`. `run`/`run_async` only; the read functions below always set it. |
+| `untrusted` | Nobody vouched for the repository, see [above](#repositories-that-name-programs-libnvimgitsafe). |
 | `input`, `binary` | stdin / byte-exact stdout. `run`/`run_async` only. |
 
 ### A Neovim that git started: `session_env`
@@ -402,7 +441,8 @@ returned `{ stop }` handle kills the job with SIGTERM. `opts` and `git_cmd` are 
 else in this module; `opts` is a `Lib.Git.NetOpts`: a `Lib.Git.RunOpts` whose `timeout_ms` may also
 be `false` (no deadline). Of its fields these verbs use `dir`, `env` and `timeout_ms`;
 `no_lazy_fetch` is honoured too, as `-c protocol.allow=never`, which blocks every transport, so a
-verb that needs the network fails under it; `max_output_bytes`, `read_only`, `input` and `binary`
+verb that needs the network fails under it; `untrusted` concerns the fetch (see
+[above](#repositories-that-name-programs-libnvimgitsafe)); `max_output_bytes`, `read_only`, `input` and `binary`
 have no effect on them. Unlike the read functions, these change something: `fetch_async` moves
 remote-tracking refs, `pull_async`/`update_async` the working tree and `HEAD`, `push_async` the
 remote.
@@ -583,8 +623,9 @@ is cached for the session, `missing` for 30 seconds (`opts.cache = false` skips 
 Every git call goes through `run_async`; a missing object is never lazily fetched. A server that refuses a fetch by
 hash leaves the commit `missing` and `fetch_async` reports git's message. A short hash cannot be named to a server: `fetch_async` then fetches the remote's branches (resolve again afterwards).
 
-A repository can name programs in its own configuration, and `repo@hash` leads into any clone on the disk. So
-`lines_async` runs `git show` without a textconv, an external diff, signature checks and fsmonitor. `fetch_async` runs
+A repository can name programs in its own configuration, and `repo@hash` leads into any clone on the disk. So every call
+here is `untrusted` (see [above](#repositories-that-name-programs-libnvimgitsafe)): `lines_async` runs `git show` without
+a textconv, an external diff, signature checks and fsmonitor. `fetch_async` runs
 without hooks, automatic maintenance, submodules and the `ext::` transport, and answers `false` with the setting in
 `err` where the repository's own configuration sets one of `core.sshCommand`, `core.askPass`, `core.gitProxy`,
 `core.alternateRefsCommand`, a credential helper, `remote.<name>.uploadpack`, `remote.<name>.vcs` or
