@@ -124,6 +124,7 @@ local specs = {
   "strings_safe_spec.lua",
   "strings_utf8_spec.lua",
   "strings_case_style_spec.lua",
+  "strings_change_case_spec.lua",
   "scoring_spec.lua",
   "window_matches_spec.lua",
   "window_best_target_spec.lua",

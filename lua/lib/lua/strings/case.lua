@@ -119,22 +119,65 @@ function M.apply_style(text, style)
   return text
 end
 
----Change the casing of a whole string.
+--- One UTF-8 character: a byte that is no continuation byte, and the continuation bytes after it.
+local CHAR = "[^\128-\191][\128-\191]*"
+
+--- `À`-`Þ` and `à`-`þ` (U+00C0-U+00FE) are 32 apart in their second byte. `×` and `÷` sit between them and are signs.
+---@param s string
+---@return string
+local function upper(s)
+  return (
+    s:upper():gsub("\195([\160-\182\184-\190])", function(c)
+      return "\195" .. string.char(c:byte() - 32)
+    end)
+  )
+end
+
+---@param s string
+---@return string
+local function lower(s)
+  return (
+    s:lower():gsub("\195([\128-\150\152-\158])", function(c)
+      return "\195" .. string.char(c:byte() + 32)
+    end)
+  )
+end
+
+--- Whether `char` is a letter: an ASCII one, or a non-ASCII character outside the blocks of signs (U+0080-U+00BF:
+--- no-break space, `«`; U+2000-U+2FFF: dashes, quotes, arrows; `×`, `÷`).
+---@param char string
+---@return boolean
+local function is_letter(char)
+  if #char == 1 then
+    return char:match("%a") ~= nil
+  end
+  local lead = char:byte()
+  return lead ~= 194 and lead ~= 226 and char ~= "\195\151" and char ~= "\195\183"
+end
+
+---Change the casing of a whole string. ASCII and the Latin-1 letters (`ä`, `É`, `ñ`, ...) change case; every other
+---letter stays as it is, and is part of its word.
 ---@param str string
 ---@param mode "title"|"sentence"|"upper"|"lower"
 ---@return string
 function M.change_case(str, mode)
   if mode == "upper" then
-    return str:upper()
+    return upper(str)
   elseif mode == "lower" then
-    return str:lower()
+    return lower(str)
   elseif mode == "sentence" then
-    local lowered = str:lower()
-    return (lowered:gsub("^%s*(%a)", string.upper, 1))
+    return (lower(str):gsub("^%s*" .. CHAR, upper, 1))
   elseif mode == "title" then
+    local in_word = false
     return (
-      str:gsub("(%a[%w']*)", function(word)
-        return word:sub(1, 1):upper() .. word:sub(2):lower()
+      str:gsub(CHAR, function(char)
+        if is_letter(char) then
+          local out = in_word and lower(char) or upper(char)
+          in_word = true
+          return out
+        end
+        -- `don't`, `don’t` and `h2o` are one word each
+        in_word = in_word and (char:match("^[%d']$") ~= nil or char == "\226\128\153")
       end)
     )
   end
