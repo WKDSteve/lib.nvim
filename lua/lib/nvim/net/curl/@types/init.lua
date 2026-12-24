@@ -17,6 +17,7 @@
 ---@field max_bytes? integer|false Abort once the body would exceed this many bytes (curl's `--max-filesize`). `download`/`download_blocking` default to 512 MiB; `false` lifts that default. The fetch tiers have no default.
 ---@field body? string Raw request body, sent via `-d`
 ---@field body_stdin? boolean Send `body` on stdin instead of as an argv element: no Windows ~32k command-line limit, not in the process list. Alone it is `--data-binary @-`; with `bearer_token`/`secret_headers`/`auth` it is a line of their config (`data-raw`), which raises for a body the config cannot carry: one with a NUL byte, or longer than the installed curl takes (escaped: 100 KiB with curl 7.73 to 8.1, 10 MiB from 8.2). Use `body_file` for those
+---@field url_stdin? boolean Send the URL (`query` included) as a line of the config on stdin instead of as an argv element, so it is not in the process list. Raises for a URL with a NUL byte
 ---@field body_file? string Path of a file whose bytes are the request body (`--data-binary @path`); wins over `body`. Works together with credential options
 ---@field auth? Lib.Net.Curl.BasicAuth Basic auth (`-u user:pass`)
 ---@field form? table<string, string> Multipart form fields, one `-F "k=v"` per entry; a value starting with `@` is curl's own file-upload syntax

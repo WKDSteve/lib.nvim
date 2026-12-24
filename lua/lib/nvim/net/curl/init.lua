@@ -43,11 +43,11 @@
 --- Explorer/WMI on Windows, `ps` on POSIX) — `secret_headers` is the escape
 --- hatch for exactly the header names that must not be.
 ---
---- `opts.query` is NOT covered by any of this: it is appended straight onto
---- the URL, itself a plain argv element, same as a plain `opts.body`. Do not put a
---- credential in `query` — use a header instead, even for an API that also
---- accepts the credential as a query parameter. See the README's
---- "Not covered either" section; pinned in TESTS/curl_spec.lua, not fixed.
+--- The URL, `opts.query` included, is a plain argv element, same as a plain
+--- `opts.body`. `opts.url_stdin` puts it into that config too, for a URL that
+--- says something about the user (a looked-up word). A credential still belongs
+--- in a header, even for an API that also accepts it as a query parameter:
+--- servers and proxies log URLs.
 ---
 --- Usage:
 --- ```lua
@@ -340,6 +340,11 @@ local function build_argv(url, opts, include_headers, download_dest)
     argv[#argv + 1] = key .. "=" .. value
   end
 
+  local full_url = url .. build_query_string(opts.query)
+  if opts.url_stdin then
+    config[#config + 1] = config_line("url", "URL", full_url, "shorten it")
+  end
+
   local body_stdin
   if opts.body_file then
     -- `--data-binary`, not `-d`: `-d @file` strips CR/LF out of the file.
@@ -364,7 +369,9 @@ local function build_argv(url, opts, include_headers, download_dest)
     argv[#argv + 1] = raw
   end
 
-  argv[#argv + 1] = url .. build_query_string(opts.query)
+  if not opts.url_stdin then
+    argv[#argv + 1] = full_url
+  end
 
   if #config == 0 then
     return argv, body_stdin
