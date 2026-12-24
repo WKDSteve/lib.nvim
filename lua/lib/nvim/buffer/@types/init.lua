@@ -9,6 +9,16 @@
 
 ---@alias Lib.Buffer.OpenBackground fun(path: string, opts?: { load?: boolean }): boolean, integer|string
 
+---@class Lib.Buffer.OpenLiteralOpts
+---@field cmd? "edit"|"view"|"split"|"vsplit"|"sview"|"tabedit"|"badd"|"drop" Default "edit". "drop" goes to a window that shows the file already, else opens it here.
+---@field bang? boolean `:edit!`
+---@field mods? vim.api.keyset.cmd.mods|table Command modifiers as `nvim_cmd` takes them: `{ silent = true, keepalt = true, keepjumps = true, vertical = true, split = "botright" }`
+---@field lnum? integer Put the cursor on this line (1-based, limited to the last line); not with "badd"
+---@field col? integer Its byte column (0-based), only with `lnum`
+
+---Open a file by its real name; raises Neovim's own error.
+---@alias Lib.Buffer.OpenLiteral fun(path: string, opts?: Lib.Buffer.OpenLiteralOpts)
+
 ---A single positional text edit. Rows are 0-indexed, columns are byte
 ---offsets, `end_row`/`end_col` are exclusive -- the same convention as
 ---`nvim_buf_set_text`/LSP `TextEdit`.

@@ -171,7 +171,7 @@ Neovim adapters.
                            per-buffer once), plus a FileType convenience
                            wrapper
     lib.nvim.buffer        buffer helpers (insert_lines, is_markdown_buf,
-                           open_background, …); buffer.context: changedtick-
+                           open_background, open_literal, …); buffer.context: changedtick-
                            cached buffer metadata accessor; buffer.apply_edits:
                            bottom-up positional text edits with an optional
                            stale-match check per edit
