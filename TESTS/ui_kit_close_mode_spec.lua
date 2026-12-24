@@ -27,11 +27,11 @@ return function(H)
   end
 
   -- A prompt that is closed from elsewhere leaves the user's own Insert mode alone.
-  for _, component in ipairs({ "input", "live_input" }) do
+  for _, component in ipairs({ "input", "live_input", "sheet" }) do
     typed.with(function(child)
       child.lua(
         [[local file_win = vim.api.nvim_get_current_win()
-          surf = kit[...]({})
+          surf = kit[...]({ fields = { { name = "a" } } })
           vim.api.nvim_set_current_win(file_win)]],
         component
       )

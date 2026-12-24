@@ -517,6 +517,7 @@ function M.open(opts)
     done = true
     local values = ok and collect() or nil
     views[winid] = nil
+    local had_focus = api.nvim_get_current_win() == winid
     local opened_before = input.opened_count()
     surf:close()
     local back_to = api.nvim_get_current_win()
@@ -533,7 +534,8 @@ function M.open(opts)
         and api.nvim_win_get_config(cur).relative ~= ""
         and vim.bo[api.nvim_win_get_buf(cur)].modifiable
       )
-    if not prompt_open then
+    -- closed from elsewhere: the mode is that of the window the user is typing in
+    if had_focus and not prompt_open then
       pcall(vim.cmd, "stopinsert")
     end
     if any_secret then
