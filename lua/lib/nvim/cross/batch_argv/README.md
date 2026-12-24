@@ -30,6 +30,8 @@ Refused for a batch file:
   `&`);
 - `(` or `)` in an argument without white space;
 - a program path with `( ) , ; =` or a leading `@` (with white space in it: `( ) @`);
+- a program path without white space that holds a blank beyond ASCII (U+00A0, U+3000, ...): cmd.exe
+  ends the program name there;
 - white space in the program path and in an argument at once (cmd.exe then drops the quotes).
 
 Where it matters, start the program behind the batch file instead (npm's `.cmd` shims only call

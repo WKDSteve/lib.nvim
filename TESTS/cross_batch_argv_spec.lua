@@ -79,6 +79,39 @@ return function(H)
     -- the same lead bytes in their proper use
     passes({ SHIM, "C:/x/\224\164\185\240\159\152\128.ts" }, "Devanagari and an emoji")
 
+    -- blanks beyond ASCII: libuv leaves the word bare, cmd.exe ends the program name there. In an
+    -- argument they arrive as they are.
+    for _, code in ipairs({
+      0x85,
+      0xA0,
+      0x1680,
+      0x180E,
+      0x2000,
+      0x200A,
+      0x2028,
+      0x2029,
+      0x202F,
+      0x205F,
+      0x3000,
+    }) do
+      local blank, label = vim.fn.nr2char(code, true), ("U+%04X"):format(code)
+      refused({ "C:/my" .. blank .. "tools/tool.cmd", "a.ts" }, label .. " in a bare program path")
+      passes(
+        { "C:/my big" .. blank .. "tools/tool.cmd", "a.ts" },
+        label .. " in a quoted program path"
+      )
+      passes({ SHIM, "C:/x/a" .. blank .. "b.ts" }, label .. " in an argument")
+      local head = { "cmd.exe", "/c", "start", "", "C:/my" .. blank .. "tools/e.exe" }
+      eq(batch.check_cmd(head), false, label .. " in the program path behind start")
+    end
+    for _, code in ipairs({ 0x84, 0xA1, 0xE4, 0x200B, 0x2027, 0x2030, 0x3001, 0xFEFF }) do
+      local char = vim.fn.nr2char(code, true)
+      passes(
+        { "C:/my" .. char .. "tools/tool.cmd" },
+        ("U+%04X is no blank to cmd.exe"):format(code)
+      )
+    end
+
     -- words that go unquoted onto a `cmd /c` line
     ok(batch.check_words({ "run", "dev:server", "--port=3000", 5 }), "plain words")
     ok(batch.check_words({}), "no words")

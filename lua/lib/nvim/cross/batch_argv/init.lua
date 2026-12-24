@@ -16,6 +16,8 @@
 ---     batch file it ends the block;
 ---   - a program path cmd.exe would split or take apart: `( ) , ; =` or a leading `@` when libuv
 ---     leaves it bare, `( ) @` when libuv quotes it (cmd.exe then drops the quotes);
+---   - a bare program path with a blank beyond ASCII (U+00A0, U+3000, ...): cmd.exe ends the name
+---     there and would run `C:/my` of `C:/my<U+00A0>tools/tool.cmd`;
 ---   - white space in the program path AND in an argument: with more than two quotes on the line
 ---     cmd.exe removes the first and the last, and the words are no longer quoted.
 ---
@@ -42,6 +44,29 @@ local OVERLONG = { "[\192\193]", "\224[\128-\159]", "\240[\128-\143]" }
 ---@return boolean
 local function is_overlong(word)
   for _, pattern in ipairs(OVERLONG) do
+    if word:find(pattern) then
+      return true
+    end
+  end
+  return false
+end
+
+--- Blanks beyond ASCII that end the program name for cmd.exe as a space does, when libuv leaves the
+--- path bare (it quotes for a space and a TAB only): U+0085, U+00A0, U+1680, U+180E, U+2000 to
+--- U+200A, U+2028, U+2029, U+202F, U+205F, U+3000. Measured on Windows 11 over U+0080 to U+FFFF.
+local WIDE_BLANKS = {
+  "\194[\133\160]",
+  "\225\154\128",
+  "\225\160\142",
+  "\226\128[\128-\138\168\169\175]",
+  "\226\129\159",
+  "\227\128\128",
+}
+
+---@param word string
+---@return boolean
+local function has_wide_blank(word)
+  for _, pattern in ipairs(WIDE_BLANKS) do
     if word:find(pattern) then
       return true
     end
@@ -153,6 +178,9 @@ function M.check_cmd(argv)
     if is_overlong(word) then
       return refuse(i, word, "an overlong UTF-8 form")
     end
+    if i == program and not quoted and has_wide_blank(word) then
+      return refuse(i, word, "a blank that is no ASCII space")
+    end
   end
   return true
 end
@@ -199,6 +227,9 @@ function M.check(argv)
       end
       if found then
         return refuse(i, word, "`" .. found .. "`")
+      end
+      if not program_quoted and has_wide_blank(word) then
+        return refuse(i, word, "a blank that is no ASCII space")
       end
     elseif quoted_by_libuv(word) then
       if program_quoted then
