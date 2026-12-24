@@ -111,6 +111,19 @@ return function(H)
   ok(done, "windows: a written file is success: " .. tostring(err))
   cleanup()
 
+  local script
+  ci.save("C:/it's ‘a’ ‚b‛.png", {
+    platform = "windows",
+    system = function(cmd)
+      script = cmd[#cmd]
+      return { code = 3 }
+    end,
+  })
+  ok(
+    script:find("$img.Save('C:/it''s ‘‘a’’ ‚‚b‛‛.png', ", 1, true),
+    "every quote PowerShell knows is doubled in the path: " .. script
+  )
+
   done, err = ci.save(tmp, {
     platform = "windows",
     system = function()

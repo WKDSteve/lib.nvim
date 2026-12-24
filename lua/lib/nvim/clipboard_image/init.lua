@@ -49,7 +49,8 @@ end
 ---@param s string
 ---@return string
 local function ps_quote(s)
-  return "'" .. s:gsub("'", "''") .. "'"
+  -- PowerShell reads the typographic single quotes as quotes, too
+  return "'" .. require("lib.nvim.cross.powershell").escape_single(s) .. "'"
 end
 
 ---The command that reads the clipboard image, or why there is none.
