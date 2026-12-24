@@ -98,16 +98,25 @@ end
 
 ---@internal
 --- Splice a generated block between BEGIN/END markers in existing content,
---- appending the block (with markers) if they are absent.
+--- appending the block (with markers) if they are absent. The block is the first
+--- END that follows a BEGIN, from the last BEGIN before it: a marker standing
+--- alone (mentioned in prose, or a BEGIN never closed) takes no text with it.
 ---@param existing string
 ---@param block string
 ---@return string
 local function splice_section(existing, block)
   local wrapped = BEGIN .. "\n" .. block .. "\n" .. END
-  if existing:find(BEGIN, 1, true) and existing:find(END, 1, true) then
-    local pre = existing:sub(1, existing:find(BEGIN, 1, true) - 1)
-    local post = existing:sub(select(2, existing:find(END, 1, true)) + 1)
-    return pre .. wrapped .. post
+  local from = existing:find(BEGIN, 1, true)
+  if from then
+    local end_from, end_to = existing:find(END, from + #BEGIN, true)
+    if end_from then
+      local nxt = existing:find(BEGIN, from + #BEGIN, true)
+      while nxt and nxt < end_from do
+        from = nxt
+        nxt = existing:find(BEGIN, from + #BEGIN, true)
+      end
+      return existing:sub(1, from - 1) .. wrapped .. existing:sub(end_to + 1)
+    end
   end
   local sep = (existing ~= "" and not existing:match("\n$")) and "\n\n" or "\n"
   return existing .. sep .. wrapped .. "\n"
