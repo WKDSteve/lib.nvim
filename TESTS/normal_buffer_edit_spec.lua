@@ -83,7 +83,14 @@ return function(H)
     -- a file that does not exist yet, in a folder that does not either
     eq(buffer_of("+no_dir/new.md"), dir .. "/+no_dir/new.md", "a new file, under its own name")
     -- outside Windows Neovim itself ends the name of a folder with "/"
-    eq((buffer_of("local"):gsub("/$", "")), dir .. "/local", "a folder, under its own name")
+    -- where the default plugins are loaded (run_all_tests.sh starts with --clean), netrw takes a folder over on BufEnter
+    -- and gives its buffer no name; the name that `:edit` got is what counts here
+    local ignored = vim.o.eventignore
+    vim.o.eventignore = "BufEnter"
+    local named, folder = pcall(buffer_of, "local")
+    vim.o.eventignore = ignored
+    eq(named, true, "the folder opens: " .. tostring(folder))
+    eq((folder:gsub("/$", "")), dir .. "/local", "a folder, under its own name")
 
     H.with_patched(vim.uv, "os_homedir", function()
       return dir .. "/home"
