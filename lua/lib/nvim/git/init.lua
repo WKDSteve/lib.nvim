@@ -503,6 +503,8 @@ end
 ---@class Lib.Git.StatusEntry
 ---@field code string          Two-character XY status (`" M"`, `"A "`, `"??"`, `"UU"`, ...)
 ---@field orig_path string|nil Source path of a rename/copy, nil for every other entry
+---@field index_code string|nil Set only when git lists the path twice: the code of the staged entry
+---  (`"D "` after `git rm --cached`), while `code` is that of the file left on disk (`"??"`, or `"!!"`)
 
 --- Repo-root-relative path -> status entry. `git status --porcelain` never
 --- honours `status.relativePaths`: paths are always relative to the repository
@@ -520,6 +522,11 @@ end
 --- rename/copy entries. In `-z` form those are `XY new NUL old NUL` -- the
 --- **destination first** -- and are keyed by the new path with the old one in
 --- `orig_path`. An `R`/`C` in either column marks a two-path entry.
+---
+--- One path can have two entries: after `git rm --cached f` git lists `D  f`
+--- (staged) and then `?? f` (the file is still there; `!! f` with `--ignored`
+--- when an ignore rule matches it). `code` stays the untracked one and the
+--- staged one is kept in `index_code`.
 ---@param raw string Output of `git status --porcelain -z`.
 ---@return Lib.Git.StatusMap
 function M.parse_status(raw)
@@ -541,7 +548,9 @@ function M.parse_status(raw)
         i = i + 1
         result[path] = { code = code, orig_path = (orig and orig ~= "") and orig or nil }
       else
-        result[path] = { code = code, orig_path = nil }
+        -- git lists untracked and ignored paths after the tracked ones.
+        local staged = (code == "??" or code == "!!") and result[path] or nil
+        result[path] = { code = code, orig_path = nil, index_code = staged and staged.code or nil }
       end
     end
   end

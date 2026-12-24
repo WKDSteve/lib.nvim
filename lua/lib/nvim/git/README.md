@@ -155,7 +155,7 @@ a repo with no commits, so a completion callback can return it directly.
 
 ```lua
 local status, err = git.status_porcelain({ dir = repo })   -- opts optional
--- table<string, { code: string, orig_path: string|nil }>, or nil, err
+-- table<string, { code: string, orig_path: string|nil, index_code: string|nil }>, or nil, err
 
 git.status_porcelain_async({ dir = repo }, function(status, err)
   -- runs on the main loop (vim.schedule): safe to touch buffers and windows
@@ -169,6 +169,12 @@ ordinary two-char XY codes (`M `, ` M`, `A `, `??`, `!!`, `UU`, …) as well as
 rename/copy entries, which are keyed by the **new** path with `orig_path` set
 to the old one; ordinary entries have `orig_path = nil`. Paths are always
 relative to the **repository root**, whichever directory git was started in.
+
+After `git rm --cached f` git lists `f` **twice**: `D ` (the staged removal) and
+`??` (the file is still on disk; `!!` with `opts.ignored` when an ignore rule
+matches it). The map has one entry for it: `code` is `??`/`!!`, and
+`index_code` holds the staged `D `. `index_code` is `nil` for every path git
+lists once, so a caller that shows staged changes checks it next to `code`.
 
 Ignored paths (`!!`) are **not** included unless `opts.ignored = true` adds
 `--ignored` to the call — plain `-u` only controls untracked files, not

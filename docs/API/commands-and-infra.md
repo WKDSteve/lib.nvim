@@ -674,7 +674,7 @@ M.describe(opts?: {dir?}, git_cmd?: string): string|nil         -- nearest tag, 
 M.info(dir: string, git_cmd?: string): { branch, version, commit }
 M.status_porcelain(opts?: {dir?, ignored?}, git_cmd?: string): table<string, {code, orig_path}>|nil, err?   -- `-z`, exact paths
 M.status_porcelain_async(opts: {dir?, ignored?}|nil, on_done: fun(map|nil, err|nil), git_cmd?: string): { stop }
-M.parse_status(raw: string): table<string, {code, orig_path}>   -- pure, `-z` output
+M.parse_status(raw: string): table<string, {code, orig_path, index_code}>   -- pure, `-z` output; index_code: staged code of a path listed twice (`git rm --cached`: code "??", index_code "D ")
 M.show(rev: string, path: string, opts?: {dir?}, git_cmd?: string): string|nil, err?   -- file content at a revision, byte for byte ("" = index, ":1/:2/:3" = merge stages)
 M.show_async(rev: string, path: string, opts: {dir?}|nil, on_done: fun(content|nil, err|nil), git_cmd?: string): { stop }
 M.clear_line_diff(ns: integer): fun(buf: integer): nil
