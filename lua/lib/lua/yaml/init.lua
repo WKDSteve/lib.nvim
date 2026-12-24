@@ -149,11 +149,15 @@ end
 ---@return boolean had_comment
 local function cut_flow_comment(s)
   local quote = nil
-  for i = 1, #s do
+  local i = 1
+  while i <= #s do
     local c = s:sub(i, i)
     local before = s:sub(i - 1, i - 1)
     if quote then
-      if c == quote then
+      -- `\"` and `''` are a quote character inside the string, not its end.
+      if (quote == '"' and c == "\\") or (quote == "'" and s:sub(i, i + 1) == "''") then
+        i = i + 1
+      elseif c == quote then
         quote = nil
       end
     elseif (c == '"' or c == "'") and before:find("^[%[{,:%s]") then
@@ -161,6 +165,7 @@ local function cut_flow_comment(s)
     elseif c == "#" and before:find("^%s") then
       return trim(s:sub(1, i - 1)), true
     end
+    i = i + 1
   end
   return s, false
 end
@@ -459,6 +464,11 @@ function M.simple_parse(text)
               return fail(err)
             end
             comments = comments or had_comment
+            -- `-<tab># x`: the item is a list marker once the comment is gone,
+            -- and writing it back (`- -`) would not decode.
+            if source == "-" then
+              return fail("nested sequences on one line are not supported")
+            end
             store(block, index, v, source)
           end
         end

@@ -14,8 +14,32 @@
 
 local yaml = require("lib.lua.yaml")
 local strings = require("lib.lua.strings.core")
+local null = require("lib.lua.null")
 
 local M = {}
+
+---@internal
+---An empty value in a block (`required:`, a bare `-`) means "not given": drop
+---it, so that validation sees the field or item as absent.
+---@param value table
+---@return table
+local function drop_nulls(value)
+  local out = {}
+  if vim.islist(value) then
+    for _, item in ipairs(value) do
+      if not null.is_null(item) then
+        out[#out + 1] = type(item) == "table" and drop_nulls(item) or item
+      end
+    end
+  else
+    for key, item in pairs(value) do
+      if not null.is_null(item) then
+        out[key] = type(item) == "table" and drop_nulls(item) or item
+      end
+    end
+  end
+  return out
+end
 
 ---@internal
 ---True when `line` (already trimmed) opens an `install-tool` fenced block.
@@ -232,7 +256,7 @@ function M.parse_markdown(text)
       errors[#errors + 1] =
         { index = i, field = nil, message = "malformed install-tool block: " .. tostring(yerr) }
     else
-      local tool, verrs = validate_entry(data, i)
+      local tool, verrs = validate_entry(drop_nulls(data), i)
       if tool then
         tools[#tools + 1] = tool
       end

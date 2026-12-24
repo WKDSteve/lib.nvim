@@ -81,7 +81,13 @@ return function(H)
   eq(yaml.simple_parse('a: ["x # no"]').a, '["x # no"]', "a quoted # in flow is content")
   ok(null.is_null(yaml.simple_parse("a: # later").a), "a comment is not a value")
 
+  -- an escaped quote does not end a string inside a flow collection
+  eq(yaml.simple_parse("a: ['it''s # x']").a, "['it''s # x']", "doubled quote in flow")
+  eq(yaml.simple_parse('a: ["x\\" # y"]').a, '["x\\" # y"]', "escaped quote in flow")
+  eq(yaml.simple_parse("a: ['x\\'] # y").a, "['x\\']", "a backslash is literal in single quotes")
+
   -- refused instead of changed
+  refused("- -\t# x", "nested sequences", "list marker left by a comment")
   refused("a: 1\na: 2", "duplicate key", "duplicate key")
   refused("a: &x 1", "anchors", "anchor")
   refused("a: *x", "anchors", "alias")
