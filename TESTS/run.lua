@@ -354,6 +354,7 @@ local specs = {
   "globbable_spec.lua",
   "glob_escape_spec.lua",
   "complete_path_spec.lua",
+  "complete_path_windows_spec.lua",
   "vregex_spec.lua",
   "range_spec.lua",
   "apply_edits_spec.lua",

@@ -158,6 +158,33 @@ return function(H)
     vim.o.fileignorecase, vim.o.wildignorecase = fic, wic
     ok(in_case, tostring(case_err))
 
+    -- ---------------------------------------------- a candidate, escaped and typed again
+
+    local function again(cand)
+      return (cand:gsub(" ", "\\ "))
+    end
+    dir("deep dir/in ner/last one")
+    if not windows then
+      dir("deep dir/x\\y z/q r")
+      eq(list(again("deep dir/x\\y z/")), "deep dir/x\\y z/q r/", "complete_path: a name with both")
+    end
+    eq(
+      list(again("deep dir/in")),
+      "deep dir/in ner/",
+      "complete_path: the escaped candidate goes on"
+    )
+    eq(list(again("deep dir/in ner/")), "deep dir/in ner/last one/", "complete_path: ... and on")
+    require("lib.nvim.bindings.usercmd").create("SpecCompletePathDir", function() end, {
+      nargs = "*",
+      complete = "dir",
+    })
+    local typed = "deep"
+    for _ = 1, 3 do
+      typed = vim.fn.getcompletion("SpecCompletePathDir " .. typed, "cmdline")[1] or "nothing"
+    end
+    vim.api.nvim_del_user_command("SpecCompletePathDir")
+    eq(typed, again("deep dir/in ner/last one/"), "complete_path: Tab by Tab through a command")
+
     -- ---------------------------------------------- no path at all
 
     eq(#complete_path("a\0b"), 0, "complete_path: a NUL byte")
