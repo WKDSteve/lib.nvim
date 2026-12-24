@@ -31,6 +31,43 @@ local function reference(part)
   return nil
 end
 
+---@internal
+--- `path`, which starts with a name of the current directory, so that `M.resolve` takes it for that name:
+--- a folder called `$NAME` becomes `./$NAME/`, as `$NAME/` is what the variable stands for.
+---@param path string
+---@param windows boolean
+---@return string
+local function as_name(path, windows)
+  return reference(path:match(windows and "^[^/\\]*" or "^[^/]*")) and "./" .. path or path
+end
+
+--- The path that `typed` means, by the rules of the completion, so that a candidate names its own file.
+---
+--- `~` or a variable as the first component is replaced. Behind it (or from the start, when there is
+--- none) a part that exists as written stays as written: `/dir/$NAME/new.txt` is in the folder `$NAME`
+--- if `/dir` has one. Variables in the rest are expanded.
+---@param typed string
+---@param env { windows: boolean, exists: fun(path: string): boolean }
+---@return string
+function M.resolve(typed, env)
+  if not typed:find("[$%%]") then
+    return expand_path(typed)
+  end
+  local first, rest = typed:match(env.windows and "^([^/\\]*)(.*)$" or "^([^/]*)(.*)$")
+  local base = reference(first)
+  if not base then
+    base, rest = "", typed
+  end
+  local known = rest
+  while known and base .. known ~= "" do
+    if env.exists(base .. known) then
+      return base .. known .. expand_path(rest:sub(#known + 1))
+    end
+    known = known:match(env.windows and "^(.*)[/\\]" or "^(.*)/")
+  end
+  return base .. expand_path(rest)
+end
+
 --- Cut `lead` into the directory part as typed, separator included, and the start of a name.
 --- On Windows `C:x` is `x` in the current directory of drive C, so its directory part is `C:`.
 ---@param lead string
@@ -139,7 +176,9 @@ local function plain(lead, env, literal)
         end
       end
     end
-    return names_in(".", lead, "/", env) or {}
+    return vim.tbl_map(function(name)
+      return as_name(name, env.windows)
+    end, names_in(".", lead, "/", env) or {})
   end
 
   local dir, shown = directory(head, literal, env.windows)
@@ -152,7 +191,7 @@ local function plain(lead, env, literal)
     names = names_in(expanded, partial, sep, env)
   end
   local out = vim.tbl_map(function(name)
-    return shown .. name
+    return literal and as_name(shown .. name, env.windows) or shown .. name
   end, names or {})
   if env.windows and lead:find("^%a:$") and env.read(lead .. "/") then
     table.insert(out, 1, lead .. "/")

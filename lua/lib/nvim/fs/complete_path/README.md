@@ -29,7 +29,12 @@ composer's `PATH`, `DIR` and `FILE` complete through this function.
 
 `~`, `$NAME`, `${NAME}` and `%NAME%` are resolved by
 [`expand_path`](../../cross/fs). `~` and a [named root](../roots/README.md) stay
-in the candidates as typed, any other variable comes back expanded.
+in the candidates as typed, any other variable comes back expanded. An entry of the
+current directory that is itself called `$NAME` or `~` is offered as `./$NAME`.
+
+The composer's `PATH`, `DIR` and `FILE` read the finished argument by the same rules:
+a candidate is the file it was offered for, and in `/dir/$NAME/new.txt` a folder really
+called `$NAME` comes before the variable.
 
 ## Windows
 
