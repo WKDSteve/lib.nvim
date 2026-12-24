@@ -17,7 +17,8 @@
 ---   * A backup is no more open than the original: the bytes of a `0600` file are not put into a `0644` one.
 ---
 --- It copies, it does not move: `path` itself is never read, written, renamed or removed (only its mode is looked
---- up), so whatever goes wrong the original stays where it is. Replacing it is the caller's step, and only after `ok` is `true`.
+--- up), so whatever goes wrong the original stays where it is. Replacing it is the caller's step, and only after
+--- `ok` is `true`.
 ---
 --- It never raises; bad arguments are answered as a failure.
 ---
