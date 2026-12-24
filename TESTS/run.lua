@@ -80,6 +80,7 @@ local specs = {
   "ui_kit_typed_ahead_query_spec.lua",
   "ui_kit_compare_kept_query_spec.lua",
   "ui_kit_chip_zindex_spec.lua",
+  "ui_kit_chip_tabclose_spec.lua",
   "ui_kit_message_log_unload_trim_spec.lua",
   "ui_kit_sidebar_wiped_spec.lua",
   "deps_project_waiters_spec.lua",
