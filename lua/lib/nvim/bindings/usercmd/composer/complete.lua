@@ -119,6 +119,10 @@ local function drop_modifiers(cmd_line)
   end
 end
 
+--- Shared with `composer.help`, which reads the same command lines.
+---@internal
+M._drop_modifiers = drop_modifiers
+
 ---@internal
 --- The committed tokens of a command line, and whether the line ends inside a
 --- quote that is still open (only ever true with `quotes`).
