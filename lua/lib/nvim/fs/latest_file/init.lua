@@ -19,6 +19,17 @@ local IMAGE_EXTS = { "png", "jpg", "jpeg", "gif", "webp", "bmp" }
 ---@field age_s number  Seconds since its last modification
 ---@field mtime number  Modification time in seconds
 
+---A folder as it is named: only a leading `~/` (or `~` alone) is the home folder,
+---`~x` and `$NAME` are names.
+---@param dir string
+---@return string
+local function folder(dir)
+  if dir:find("^~[^/\\]") then
+    dir = "./" .. dir -- `normalize` puts the home folder for any leading `~`
+  end
+  return vim.fs.normalize(dir, { expand_env = false })
+end
+
 ---@param dirs string[]
 ---@param opts? Lib.LatestFile.Opts
 ---@return Lib.LatestFile.Found|nil newest  The newest matching file (also when too old, see `err`)
@@ -30,7 +41,7 @@ local function newest_in(dirs, opts)
   local now = (opts and opts.now) or os.time()
   local best
   for _, dir in ipairs(dirs) do
-    local norm = vim.fs.normalize(dir)
+    local norm = folder(dir)
     local handle = vim.uv.fs_scandir(norm)
     while handle do
       local name, kind = vim.uv.fs_scandir_next(handle)
@@ -53,7 +64,8 @@ local function newest_in(dirs, opts)
   return best
 end
 
----Find the newest matching file in `dirs`.
+---Find the newest matching file in `dirs`. A folder is taken as it is named; only a leading
+---`~/` is expanded, a variable is not (`lib.nvim.cross.fs.expand_path` does that for a setting).
 ---@param dirs string[]
 ---@param opts? Lib.LatestFile.Opts
 ---@return Lib.LatestFile.Found|nil found   Set when a file qualifies
