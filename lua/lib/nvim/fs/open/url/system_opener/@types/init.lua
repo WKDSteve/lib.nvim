@@ -10,6 +10,7 @@
 ---@field on_exit? fun(code: integer) Observe the opener's exit code. Runs the job attached and skips `vim.ui.open`.
 
 ---@class Lib.Fs.Open.Url.SystemOpener
----@field open fun(url: string, cfg?: AutoCmds.General.MD.GotoFile.Cfg): boolean
+---@field SCHEMES string[] The URI schemes `open` opens: http, https, mailto, file
+---@field open fun(url: string, cfg?: AutoCmds.General.MD.GotoFile.Cfg): boolean, string|nil
 ---@field is_like fun(s: string): boolean
 ---@field is_ike fun(s: string): boolean Deprecated alias of `is_like`.
