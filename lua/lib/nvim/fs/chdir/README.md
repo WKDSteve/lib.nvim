@@ -23,6 +23,8 @@ around every call site:
   caller holding or watching a directory would compare unequal to its own cwd.
 - A missing path, or one that is not a directory, is rejected *before* the
   command runs.
+- `$NAME` in `path` is part of the name, no variable; `:cd` would expand it even
+  when escaped.
 - Every failure comes back as `false, err`. Nothing throws, so this is safe to
   call straight from an autocmd or a `uv` callback via `vim.schedule`.
 

@@ -15,6 +15,8 @@
 ---     reports libuv's physical cwd, i.e. already symlink-resolved.
 ---   * a path that is missing or not a directory is rejected *before* the
 ---     command runs, with a message instead of an exception.
+---   * `path` is a real name: `$NAME` in it is no variable, though `:cd`
+---     would expand it even when escaped.
 ---   * every failure is returned as `false, err`; nothing throws.
 ---
 ---   local chdir = require("lib.nvim.fs.chdir")
@@ -28,6 +30,7 @@ require("lib.nvim.fs.chdir.@types")
 
 local normkey = require("lib.nvim.fs.normkey")
 local is_dir = require("lib.nvim.fs.is_dir")
+local literal = require("lib.nvim.fs.literal")
 
 ---`:cd` clears a window-local directory for the current window, `:tcd` sets
 ---the tab-local one, `:lcd` the window-local one. Mapping the scope name to
@@ -87,6 +90,30 @@ local function in_scope(opts, fn)
   return ok, ok and nil or tostring(err)
 end
 
+-- Holds the directory while `:cd` runs.
+local TARGET = "LIB_NVIM_CHDIR_TARGET"
+
+---@internal
+---Run `:cd` and its kin for a directory whose real name may contain `$NAME`.
+---
+---They expand the variable no matter how it is escaped (0.11 and 0.12), but only once: the value put
+---in is not looked at again. So the directory is that value. `magic.file = false` keeps the command
+---line from expanding before the command does, which would make it twice.
+---@param command string
+---@param target string
+local function run_cd(command, target)
+  vim.env[TARGET] = target
+  local ok, err = pcall(vim.api.nvim_cmd, {
+    cmd = command,
+    args = { "$" .. TARGET },
+    magic = { file = false, bar = false },
+  }, {})
+  vim.env[TARGET] = nil
+  if not ok then
+    error(err, 0)
+  end
+end
+
 ---Change the working directory in an explicit scope.
 ---@param path string Directory to change into; `~` and relative paths allowed.
 ---@param opts? Lib.Fs.Chdir.Opts
@@ -109,7 +136,7 @@ return function(path, opts)
   -- directory appends a trailing slash, which is then dropped again — a cwd
   -- read back via `getcwd()` never carries one, and the two must compare
   -- equal for callers that hold or watch a directory.
-  local target = strip_trailing_slash(normkey(vim.fn.fnamemodify(path, ":p")))
+  local target = strip_trailing_slash(normkey(literal.absolute(path)))
 
   if target == "" then
     return false, "chdir: could not resolve path: " .. path
@@ -119,6 +146,6 @@ return function(path, opts)
   end
 
   return in_scope(opts, function()
-    vim.cmd[command](vim.fn.fnameescape(target))
+    run_cd(command, target)
   end)
 end
