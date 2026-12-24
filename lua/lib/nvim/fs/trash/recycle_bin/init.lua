@@ -1,0 +1,603 @@
+---@module 'lib.nvim.fs.trash.recycle_bin'
+--- Send items to the Windows Recycle Bin, from Windows or from WSL, without losing one.
+---
+--- Windows reports success for an item it deleted for good, because the drive has no Recycle Bin (a network drive with
+--- a letter, a USB stick), the bin is switched off, or the item is larger than the bin. So:
+---
+---   * A file gets a second hard link beside it while the program runs. A move into the bin keeps both links; after a
+---     delete the one beside is one short, and becomes the file again.
+---     That count is only believed where it is Windows' own, on a drive of this machine. Over the network and from WSL it
+---     can be an old one: there a file is only sent like a folder, and its second link stays when anything is unclear.
+---   * A folder, a symlink, and a file on a file system without hard links have no such safety. They are only sent when
+---     the drive is sure to have a bin that is large enough. The program itself finds that out, there is no second one.
+---     In doubt the item stays where it is.
+---
+--- What stays for want of a bin has `no_trash` in its result. Asking the person, and what to do with a yes, is up to the
+--- caller.
+
+require("lib.nvim.fs.trash.@types")
+require("lib.nvim.fs.trash.recycle_bin.@types")
+
+local fsops = require("lib.nvim.cross.fs.mutate")
+local is_windows = require("lib.nvim.cross.platform.is_windows")
+local is_wsl = require("lib.nvim.cross.platform.is_wsl")
+local literal = require("lib.nvim.fs.literal")
+local ps_escape = require("lib.nvim.cross.powershell").escape_single
+local run_argv = require("lib.nvim.cross.run_argv")
+
+local uv = vim.uv or vim.loop
+
+local M = {}
+
+-- ── the script ────────────────────────────────────────────────────────────────
+
+-- PowerShell: `Get-Bin 'C'`, how many bytes an item may have to be sure to go to the Recycle Bin of that drive, 0 when
+-- there is none. Only a fixed drive has one (a USB hard disk is one, a stick is not), unless it is switched off, for the
+-- drive ("Don't move files to the Recycle Bin") or by a policy. A key or a value that is not there is Windows' own
+-- default, the bin is on; whatever cannot be found out or read means no. `OpenSubKey` tells the two apart: nothing for a
+-- missing key, an exception for one that may not be read.
+-- No double quote in any of this: the script is one argument of a command line.
+local GET_BIN = table.concat({
+  [[function Read-Setting($hive, $path, $name) {]],
+  [[$key = $hive.OpenSubKey($path); if ($null -eq $key) { return 0 };]],
+  [[$value = $key.GetValue($name); if ($null -eq $value) { return 0 }; return [int64]$value };]],
+  [[function Get-Bin($l) { $ErrorActionPreference = 'Stop'; try {]],
+  [[$info = New-Object IO.DriveInfo $l; if ($info.DriveType -ne 'Fixed') { return 0 };]],
+  [[$user = [Microsoft.Win32.Registry]::CurrentUser; $all = [Microsoft.Win32.Registry]::LocalMachine;]],
+  [[$base = 'Software\Microsoft\Windows\CurrentVersion';]],
+  [[foreach ($hive in $user, $all) {]],
+  [[if ((Read-Setting $hive ($base + '\Policies\Explorer') 'NoRecycleFiles') -ne 0) { return 0 } };]],
+  [[$volume = (mountvol.exe ($l + ':\') /L | Out-String).Trim();]],
+  [[if ($LASTEXITCODE -ne 0 -or $volume -notmatch '^\\\\\?\\Volume(\{[0-9a-fA-F-]+\})\\$') { return 0 };]],
+  [[$path = $base + '\Explorer\BitBucket\Volume\' + $Matches[1];]],
+  [[if ((Read-Setting $user $path 'NukeOnDelete') -ne 0) { return 0 };]],
+  [[$max = 1MB * (Read-Setting $user $path 'MaxCapacity');]],
+  -- not set yet: Windows starts with 5 % of the drive, and more on a small one
+  [[if ($max -le 0) { $max = [int64]($info.TotalSize / 20) };]],
+  [[return $max } catch { return 0 } }; ]],
+}, " ")
+
+-- PowerShell: `Test-Fits 'C:\dir' $max`, whether the files in a folder are smaller than that together. It stops at the
+-- limit, and what cannot be read does not fit. A link or a junction to a folder is not followed: only the link goes to
+-- the bin. Any other folder with a reparse point (OneDrive) holds files of its own and is counted; Windows PowerShell
+-- tells the two apart since 5.0. What counts is the size of the bin, not what is free in it: Windows makes room by
+-- throwing out the oldest items.
+local TEST_FITS = table.concat({
+  [[function Test-Fits($path, $max) { $ErrorActionPreference = 'Stop'; try {]],
+  [[if ($PSVersionTable.PSVersion.Major -lt 5) { return $false };]],
+  [[$sum = [int64]0; $todo = New-Object Collections.Stack; $todo.Push((New-Object IO.DirectoryInfo $path));]],
+  [[while ($todo.Count -gt 0) { foreach ($e in $todo.Pop().EnumerateFileSystemInfos()) {]],
+  [[if ($e -is [IO.FileInfo]) { $sum += $e.Length; if ($sum -ge $max) { return $false } }]],
+  [[elseif (-not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $e.LinkType) { $todo.Push($e) } } };]],
+  [[return $sum -lt $max } catch { return $false } }; ]],
+}, " ")
+
+-- Every item has its own try/catch: one that fails does not stop the rest. VisualBasic's FileSystem, not Explorer's
+-- "delete" verb: that one asks "Are you sure ...?" in a window nobody sees.
+local SEND = table.concat({
+  [[$bins = @{}; Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem];]],
+  [[[array]$results = foreach ($t in $targets) { try { $d = $t.Drive;]],
+  [[if ($d) { if (-not $bins.ContainsKey($d)) { $bins[$d] = Get-Bin $d };]],
+  [[if ($bins[$d] -le $t.Size -or ($t.Folder -and -not (Test-Fits $t.Path $bins[$d]))) { @{Ok=$false;NoBin=$true}; continue } };]],
+  [[if ($t.IsDir) { $fs::DeleteDirectory($t.Path, 'OnlyErrorDialogs', 'SendToRecycleBin') }]],
+  [[else { $fs::DeleteFile($t.Path, 'OnlyErrorDialogs', 'SendToRecycleBin') };]],
+  [[@{Ok=$true} } catch { @{Ok=$false;Err=$_.Exception.Message} } };]],
+  -- `[array]` and `-InputObject`: one result is a list, too
+  [[ConvertTo-Json -InputObject $results -Compress]],
+}, " ")
+
+-- A command line of Windows ends at 32767 characters.
+local MAX_SCRIPT = 30000
+
+---@internal
+---@param t Lib.Fs.RecycleBin.Target
+---@return string
+local function item_text(t)
+  local bin = t.bin
+      and (";Drive='%s';Size=%d;Folder=$%s"):format(
+        t.bin.letter,
+        t.bin.size,
+        tostring(t.bin.folder)
+      )
+    or ""
+  return ("@{Path='%s';IsDir=$%s%s}"):format(ps_escape(t.path), tostring(t.is_dir), bin)
+end
+
+---@internal
+---The scripts that send `targets`: one, more only when that would be too long for a command line.
+---@param targets Lib.Fs.RecycleBin.Target[]
+---@return { text: string, count: integer }[]
+function M._scripts(targets)
+  local out, items, length = {}, {}, 0
+  local look, add_up = "", ""
+  for _, t in ipairs(targets) do
+    look = t.bin and GET_BIN or look
+    add_up = t.bin and t.bin.folder and TEST_FITS or add_up
+  end
+  local room = MAX_SCRIPT - #look - #add_up - #SEND
+  local function flush()
+    if #items > 0 then
+      local list = "$targets = @(" .. table.concat(items, ",") .. "); "
+      out[#out + 1] = { text = look .. add_up .. list .. SEND, count = #items }
+      items, length = {}, 0
+    end
+  end
+  for _, t in ipairs(targets) do
+    local text = item_text(t)
+    if length + #text > room then
+      flush()
+    end
+    items[#items + 1] = text
+    length = length + #text + 1
+  end
+  flush()
+  return out
+end
+
+---What is said of an item that was not sent, because it may be deleted for good.
+---@return Lib.Fs.Trash.Result
+local function unsure()
+  return {
+    ok = false,
+    err = "it is not certain that there is a trash for it, so it was left alone",
+    no_trash = "unsure",
+  }
+end
+
+---@internal
+---@param argv string[]
+---@param opts Lib.Fs.RecycleBin.Opts
+---@param done fun(ok: boolean, stdout: string, why: string)
+local function run(argv, opts, done)
+  local function answer(ok, stdout, stderr)
+    local why = vim.trim(stderr or "")
+    done(ok, stdout or "", why ~= "" and why or vim.trim(stdout or ""))
+  end
+  local how = { timeout_ms = opts.timeout_ms }
+  if opts.blocking then
+    local res = run_argv.run_blocking_result(argv, nil, how)
+    return answer(res.ok, res.stdout, res.stderr)
+  end
+  run_argv.run_async_captured(argv, function(ok, stdout, _, stderr)
+    answer(ok, stdout, stderr)
+  end, nil, how)
+end
+
+---@internal
+---`step(i, next)` for each `i` up to `count`, one after the other, then `done`.
+local function each(count, step, done)
+  local i = 0
+  local function next_one()
+    i = i + 1
+    if i > count then
+      return done()
+    end
+    step(i, next_one)
+  end
+  next_one()
+end
+
+---@internal
+---Start the program for `targets`, which are sent as they are.
+---@param targets Lib.Fs.RecycleBin.Target[]
+---@param opts Lib.Fs.RecycleBin.Opts
+---@param cb fun(results: Lib.Fs.Trash.Result[])
+local function start(targets, opts, cb)
+  local results = {}
+  local scripts = M._scripts(targets)
+  local exe = is_wsl() and "powershell.exe" or "powershell"
+  each(#scripts, function(n, next_one)
+    local script = scripts[n]
+    run(
+      { exe, "-NoProfile", "-NonInteractive", "-Command", script.text },
+      opts,
+      function(ok, stdout, why)
+        local decoded, list = pcall(vim.json.decode, stdout)
+        local whole ---@type string?
+        if not ok then
+          whole = "PowerShell failed: " .. (why ~= "" and why or "no reason given")
+        elseif not decoded or type(list) ~= "table" then
+          whole = "the answer of PowerShell could not be read"
+        end
+        for i = 1, script.count do
+          local item = not whole and type(list[i]) == "table" and list[i] or {}
+          if item.Ok == true then
+            results[#results + 1] = { ok = true }
+          elseif item.NoBin == true then
+            results[#results + 1] = unsure()
+          else
+            local err = type(item.Err) == "string" and item.Err or "unknown error"
+            results[#results + 1] = { ok = false, err = whole or err }
+          end
+        end
+        next_one()
+      end
+    )
+  end, function()
+    cb(results)
+  end)
+end
+
+---@internal
+---`wslpath -w` for each of `paths`.
+---@param paths string[]
+---@param opts Lib.Fs.RecycleBin.Opts
+---@param cb fun(found: table<integer, string>)
+local function windows_names(paths, opts, cb)
+  local found = {}
+  each(#paths, function(i, next_one)
+    run({ "wslpath", "-w", paths[i] }, opts, function(ok, stdout)
+      local name = stdout:gsub("[\r\n]+$", "")
+      -- one that was ended by a signal is not ok, and has written half a path at most: that would be another item
+      if ok and name ~= "" then
+        found[i] = name
+      end
+      next_one()
+    end)
+  end, function()
+    cb(found)
+  end)
+end
+
+---@internal
+---Send `paths`, each only when its drive has a bin where `letters` has one for it.
+---@param paths string[]
+---@param letters table<integer, string>
+---@param opts Lib.Fs.RecycleBin.Opts
+---@param cb fun(results: Lib.Fs.Trash.Result[])
+local function program(paths, letters, opts, cb)
+  local function with(names)
+    local results, targets, index = {}, {}, {}
+    for i, path in ipairs(paths) do
+      if names[i] then
+        local stat = uv.fs_lstat(path)
+        targets[#targets + 1] = {
+          path = names[i],
+          is_dir = vim.fn.isdirectory(path) == 1, -- also for a link to one
+          bin = letters[i] and {
+            letter = letters[i],
+            size = stat and stat.type == "file" and stat.size or 0,
+            folder = stat ~= nil and stat.type == "directory",
+          },
+        }
+        index[#targets] = i
+      else
+        results[i] = { ok = false, err = "wslpath knows no Windows name for it" }
+      end
+    end
+    start(targets, opts, function(said)
+      for n, i in ipairs(index) do
+        results[i] = said[n]
+      end
+      cb(results)
+    end)
+  end
+  if is_wsl() then
+    return windows_names(paths, opts, with)
+  end
+  with(vim.tbl_map(function(path)
+    return (path:gsub("/", "\\"))
+  end, paths))
+end
+
+-- ── the drive ─────────────────────────────────────────────────────────────────
+
+---Whether the Recycle Bin is the trash of `path`. In WSL only for what lies on a Windows drive (`/mnt/<letter>`): a file
+---of the Linux file system reaches Windows as a network path, which has no Recycle Bin.
+---@param path string
+---@return boolean
+function M.handles(path)
+  if is_wsl() then
+    return path:match("^/mnt/%a/") ~= nil or path:match("^/mnt/%a$") ~= nil
+  end
+  return is_windows()
+end
+
+---@internal
+---The folder `path` really lies in, and the letter of its drive. No letter for a network path, also behind a mapped
+---letter or a link.
+---@param path string
+---@return string? dir
+---@return string? letter
+local function drive(path)
+  if is_windows() then
+    path = (path:gsub("\\", "/"))
+  end
+  local dir = uv.fs_realpath(vim.fs.dirname(path))
+  if not dir then
+    return nil
+  end
+  return dir, (dir .. "/"):match(is_wsl() and "^/mnt/(%a)/" or "^(%a):[/\\]")
+end
+
+---Whether the number of links of `path` is always the true one: on a drive of this machine, seen from Windows. Over the
+---network (SMB) and in WSL (`/mnt/<letter>`) attributes are cached, and a file that is gone can still have two.
+---@param path string
+---@return boolean
+function M.counts_links(path)
+  return not is_wsl() and select(2, drive(path)) ~= nil
+end
+
+---The letter of the drive `path` really lies on. nil when there is none (a network path, also behind a mapped letter
+---or a link) or when another volume is mounted below that letter: nobody can tell then whether it has a bin.
+---@param path string
+---@return string?
+function M.drive_of(path)
+  local dir, letter = drive(path)
+  if not dir or not letter then
+    return nil
+  end
+  local top = uv.fs_stat(is_wsl() and "/mnt/" .. letter or letter .. ":/")
+  local here = uv.fs_stat(dir)
+  return top and here and top.dev == here.dev and letter:upper() or nil
+end
+
+-- ── the second link ───────────────────────────────────────────────────────────
+
+---@internal
+---Whether `h.path` is there, asked for by opening it: attributes may be cached, an open is not.
+---@param h Lib.Fs.RecycleBin.Held
+---@return boolean
+local function opens(h)
+  local fd = uv.fs_open(h.path, "r", 0)
+  if not fd then
+    return false
+  end
+  local stat = uv.fs_fstat(fd)
+  uv.fs_close(fd)
+  return stat ~= nil and stat.ino == h.ino and stat.dev == h.dev
+end
+
+---Give every regular file of `paths` a second link. `settle` has to follow.
+---@param paths string[]
+---@param skip? table<integer, any>  Those with an entry here get none.
+---@return table<integer, Lib.Fs.RecycleBin.Held> held  By the index in `paths`; nothing for one without that safety.
+function M.hold(paths, skip)
+  local linked, held = {}, {}
+  for i, path in ipairs(paths) do
+    local stat = uv.fs_lstat(path)
+    if not (skip and skip[i]) and stat and stat.type == "file" then
+      local guard = ("%s.keep-%d-%d"):format(path, uv.os_getpid(), uv.hrtime())
+      linked[i] = uv.fs_link(path, guard) and guard or nil
+    end
+  end
+  -- counted once all are there: two of `paths` can be links of one file
+  for i, guard in pairs(linked) do
+    local here, there = uv.fs_lstat(paths[i]), uv.fs_lstat(guard)
+    if here and there and there.nlink >= 2 and here.ino == there.ino and here.dev == there.dev then
+      held[i] = {
+        path = paths[i],
+        guard = guard,
+        nlink = there.nlink,
+        ino = there.ino,
+        dev = there.dev,
+        sure = M.counts_links(paths[i]),
+      }
+    else
+      uv.fs_unlink(guard)
+    end
+  end
+  return held
+end
+
+---After the program: what became of each held file, which is put back where it would have been lost. This decides, not
+---what the program said.
+---@param held table<integer, Lib.Fs.RecycleBin.Held>
+---@param results table<integer, Lib.Fs.Trash.Result>  What the program said.
+---@return table<integer, Lib.Fs.Trash.Result>
+function M.settle(held, results)
+  local fate, out = {}, {}
+  -- all are looked at before the first link is touched: two of them can be links of one file
+  for i, h in pairs(held) do
+    local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
+    local ok = results[i] ~= nil and results[i].ok
+    if here and here.ino == h.ino and here.dev == h.dev then
+      -- not sure: only when it can be opened
+      fate[i] = (h.sure or opens(h)) and "untouched" or "unclear"
+    elseif not keep then
+      fate[i] = "unknown"
+    elseif keep.nlink < h.nlink then
+      fate[i] = "deleted" -- an old count is too high, never too low
+    else
+      -- not sure: only when the program says so, too; it was sent with the check for a bin
+      fate[i] = (h.sure or ok) and "kept" or "unclear"
+    end
+  end
+  for i, h in pairs(held) do
+    local said = results[i] or {}
+    if fate[i] == "untouched" then
+      uv.fs_unlink(h.guard)
+      local err = said.err or "it is still there after the trash program"
+      out[i] = { ok = false, path = h.path, err = err }
+    elseif fate[i] == "kept" then
+      uv.fs_unlink(h.guard)
+      out[i] = { ok = true }
+    elseif fate[i] == "unclear" then
+      -- the last link there may be: never removed
+      out[i] = {
+        ok = false,
+        path = h.guard,
+        err = "nobody can tell whether it is in the trash; it is kept as " .. h.guard,
+      }
+    elseif fate[i] == "unknown" then
+      out[i] = { ok = false, err = "it is gone, and nobody can tell whether it is in the trash" }
+    else
+      -- something new at the old place is not overwritten: then the file stays under the other name
+      local back = not uv.fs_lstat(h.path) and fsops.rename_file(h.guard, h.path)
+      local err = "the trash program would have deleted it for good: there is no trash for it"
+      if not back then
+        err = err .. "; it is kept as " .. h.guard
+      end
+      out[i] = {
+        ok = false,
+        path = back and h.path or h.guard,
+        err = err,
+        no_trash = back and "put back" or nil,
+      }
+    end
+  end
+  return out
+end
+
+-- ── send ──────────────────────────────────────────────────────────────────────
+
+---@internal
+---`path` for comparing: Windows does not tell `A` from `a`, nor `\` from `/`.
+---@param path string
+---@return string
+local function key(path)
+  return vim.fn.tolower((path:gsub("\\", "/")))
+end
+
+---What the program has in hand: the items and their second links, as `key` has them.
+---@type table<string, true>
+local busy = {}
+
+---@internal
+---Whether one of two items is, or lies in, the other.
+---@param a string  A `key`.
+---@param b string  A `key`.
+---@return boolean
+local function touches(a, b)
+  return a == b or vim.startswith(a, b .. "/") or vim.startswith(b, a .. "/")
+end
+
+---Whether `path`, something in it, or a folder it lies in is being sent right now. A second run on it, or on its second
+---link, which a file list may show meanwhile, must not start.
+---@param path string
+---@return boolean
+function M.in_hand(path)
+  local mine = key(path)
+  for other in pairs(busy) do
+    if touches(mine, other) then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
+---@param path string
+---@return string  Absolute, without a trailing slash. A real name: nothing in it is expanded.
+local function real_name(path)
+  if not (path:find("^%a:[/\\]") or path:find("^[/\\]")) then
+    path = literal.absolute(path:sub(1, 1) == "~" and "./" .. path or path)
+  end
+  local short = path:gsub("[/\\]+$", "")
+  return short:find("[/\\]") and short or path
+end
+
+---Send all of `paths` to the Recycle Bin with one program, except that nothing is deleted for good. An item that stays
+---for want of a bin has `no_trash` set in its result.
+---@param paths string[]
+---@param cb fun(results: Lib.Fs.Trash.Result[])  On the main loop; one per path, same order.
+---@param opts? Lib.Fs.RecycleBin.Opts
+function M.send(paths, cb, opts)
+  opts = opts or {}
+  local checked = not opts.unchecked
+  paths = vim.tbl_map(real_name, paths)
+  local results, letters = {}, {}
+  local inside = {} ---@type table<integer, integer>  lies in, or is, another one of `paths`: goes with that one
+  local keys = vim.tbl_map(key, paths)
+  for i, path in ipairs(paths) do
+    if not M.handles(path) then
+      results[i] = { ok = false, err = "it is not on a Windows drive" }
+    elseif not uv.fs_lstat(path) then
+      results[i] = { ok = false, err = "there is no such file or folder" }
+    elseif M.in_hand(path) then
+      results[i] = { ok = false, err = "it is being deleted already" }
+    else
+      for n, other in ipairs(keys) do
+        if n ~= i and (vim.startswith(keys[i], other .. "/") or (n < i and keys[i] == other)) then
+          inside[i] = n
+          break
+        end
+      end
+    end
+  end
+
+  ---Whether the item may go; it needs a drive with a bin then.
+  local function only_with_bin(i)
+    letters[i] = M.drive_of(paths[i])
+    if not letters[i] then
+      results[i] = unsure()
+    end
+  end
+  local skip = vim.tbl_extend("force", {}, inside, results)
+  if checked then
+    for i, path in ipairs(paths) do
+      if not skip[i] and not M.counts_links(path) then
+        only_with_bin(i)
+        skip[i] = results[i]
+      end
+    end
+  end
+  local held = checked and M.hold(paths, skip) or {}
+  local sent, index, sent_letters, taken = {}, {}, {}, {}
+  for i, path in ipairs(paths) do
+    if checked and not skip[i] and not held[i] and not letters[i] then
+      only_with_bin(i)
+    end
+    if not results[i] and not inside[i] then
+      sent[#sent + 1] = path
+      index[#sent] = i
+      sent_letters[#sent] = letters[i]
+      taken[#taken + 1] = keys[i]
+      taken[#taken + 1] = held[i] and key(held[i].guard) or nil
+    end
+  end
+  for _, path in ipairs(taken) do
+    busy[path] = true
+  end
+
+  local answered = false
+  local function settle(said)
+    if answered then
+      return
+    end
+    answered = true
+    for n, i in ipairs(index) do
+      results[i] = said[n] or { ok = false, err = "unknown error" }
+    end
+    -- not sent for want of a bin: nothing to find out
+    for i, h in pairs(held) do
+      if results[i].no_trash then
+        uv.fs_unlink(h.guard)
+        held[i] = nil
+      end
+    end
+    for i, result in pairs(M.settle(held, results)) do
+      results[i] = result
+    end
+    for i in pairs(inside) do
+      local n = i
+      while inside[n] do
+        n = inside[n]
+      end
+      results[i] = vim.deepcopy(results[n])
+    end
+    for _, path in ipairs(taken) do
+      busy[path] = nil
+    end
+    cb(results)
+  end
+  if #sent == 0 then
+    if opts.blocking then
+      return settle({})
+    end
+    return vim.schedule(function()
+      settle({})
+    end)
+  end
+  local ran, raised = pcall(program, sent, sent_letters, opts, settle)
+  if not ran then
+    if answered then
+      error(raised, 0) -- not the program's: whoever got the answer raised
+    end
+    settle(vim.tbl_map(function()
+      return { ok = false, err = tostring(raised) }
+    end, sent))
+  end
+end
+
+return M

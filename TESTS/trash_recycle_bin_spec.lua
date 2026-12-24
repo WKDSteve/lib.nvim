@@ -1,0 +1,522 @@
+-- TESTS/trash_recycle_bin_spec.lua -- lib.nvim.fs.trash.recycle_bin: what Windows would delete for good stays.
+--
+-- PowerShell is a stand-in that moves an item into a folder `bin` or deletes it, as Windows does, and says "done" in
+-- both cases. So this runs on every system and never touches a real trash. On Windows the two functions that find out
+-- about the bin run for real, too; they only read.
+
+---@param H table
+return function(H)
+  local eq, ok = H.eq, H.ok
+  local function same(a, b, msg)
+    eq(vim.inspect(a), vim.inspect(b), msg)
+  end
+  local uv = vim.uv or vim.loop
+  local root = vim.fs.normalize(vim.fn.tempname(), { expand_env = false })
+  vim.fn.mkdir(root .. "/bin", "p")
+  local function at(name)
+    return root .. "/" .. name
+  end
+  local function put(name, text)
+    vim.fn.mkdir(vim.fs.dirname(at(name)), "p")
+    vim.fn.writefile({ text }, at(name), "b")
+  end
+  local function cat(name)
+    return uv.fs_stat(at(name)) and vim.fn.readfile(at(name))[1]
+  end
+  local function ls(name)
+    local out = {}
+    for entry in vim.fs.dir(at(name)) do
+      out[#out + 1] = entry
+    end
+    table.sort(out)
+    return out
+  end
+
+  -- ── the stand-ins ─────────────────────────────────────────────────────────
+  local function empty_bin()
+    vim.fn.delete(at("bin"), "rf")
+    vim.fn.mkdir(at("bin"), "p")
+  end
+  local system = "windows"
+  local saved = {}
+  for _, name in ipairs({
+    "lib.nvim.fs.trash",
+    "lib.nvim.fs.trash.recycle_bin",
+    "lib.nvim.cross.platform.is_windows",
+    "lib.nvim.cross.platform.is_macos",
+    "lib.nvim.cross.platform.is_linux",
+    "lib.nvim.cross.platform.is_wsl",
+  }) do
+    saved[name] = require(name)
+    local is = name:match("%.is_(%a+)$")
+    package.loaded[name] = is
+        and function()
+          return system == is or (is == "linux" and system == "wsl")
+        end
+      or nil
+  end
+  local run_argv = require("lib.nvim.cross.run_argv")
+  local real = {
+    blocking = run_argv.run_blocking_result,
+    async = run_argv.run_async_captured,
+    link = uv.fs_link,
+    lstat = uv.fs_lstat,
+    stat = uv.fs_stat,
+    realpath = uv.fs_realpath,
+    executable = vim.fn.executable,
+  }
+
+  local has_bin, bin_size = true, 1000
+  local claims = true -- what the program says of an item it took
+  local answer ---@type table?  what the program does instead of anything else
+  local meanwhile ---@type fun()?  when the program is done, before it answers
+  local wait_for ---@type fun(done: fun())?
+  local scripts = {}
+  local function weight(path)
+    local sum = 0
+    for name, kind in vim.fs.dir(path, { depth = 9 }) do
+      sum = sum + (kind == "file" and real.stat(path .. "/" .. name).size or 0)
+    end
+    return sum
+  end
+  local function powershell(script)
+    scripts[#scripts + 1] = script
+    local out = {}
+    for item in assert(script:match("%$targets = @(%b())")):gmatch("@{Path=[^}]*}") do
+      local path = item:match("Path='([^']*)'"):gsub("\\", "/")
+      local checked = item:find("Drive='C'", 1, true)
+      local size = tonumber(item:match("Size=(%d+)") or 0)
+      if item:find("Folder=$true", 1, true) then
+        ok(script:find("function Test-Fits(", 1, true), "the function it calls is in the script")
+        size = weight(path)
+      end
+      if checked then
+        ok(script:find("function Get-Bin(", 1, true), "the function it calls is in the script")
+      end
+      if checked and (not has_bin or bin_size <= size) then
+        out[#out + 1] = { Ok = false, NoBin = true }
+      else
+        if has_bin and not path:find("lost", 1, true) then
+          assert(uv.fs_rename(path, at("bin/" .. vim.fs.basename(path))))
+        else
+          eq(vim.fn.delete(path, "rf"), 0, "the stand-in deletes")
+        end
+        out[#out + 1] = claims and { Ok = true } or { Ok = false, Err = "said no" }
+      end
+    end
+    if meanwhile then
+      meanwhile()
+    end
+    return vim.json.encode(out)
+  end
+  local function result(argv)
+    if argv[1] == "wslpath" then
+      return { ok = true, code = 0, stdout = argv[3]:gsub("/", "\\") .. "\n", stderr = "" }
+    end
+    eq(argv[1], system == "wsl" and "powershell.exe" or "powershell", "the program")
+    return answer or { ok = true, code = 0, stdout = powershell(argv[#argv]), stderr = "" }
+  end
+  run_argv.run_blocking_result = result
+  run_argv.run_async_captured = function(argv, done)
+    local res = result(argv)
+    local function deliver()
+      vim.schedule(function()
+        done(res.ok, res.stdout, res.code, res.stderr)
+      end)
+    end
+    if wait_for and argv[1] ~= "wslpath" then
+      wait_for(deliver)
+    else
+      deliver()
+    end
+  end
+
+  local bin = require("lib.nvim.fs.trash.recycle_bin")
+  local trash = require("lib.nvim.fs.trash")
+  local real_drive_of, real_counts, real_handles = bin.drive_of, bin.counts_links, bin.handles
+  local drive = "C" ---@type string?
+  bin.drive_of = function()
+    return drive
+  end
+  bin.counts_links = function()
+    return system == "windows"
+  end
+
+  ---Send `names`; the results.
+  local function send(names, opts)
+    scripts = {}
+    local got
+    bin.send(vim.tbl_map(at, names), function(results)
+      got = results
+    end, opts)
+    vim.wait(5000, function()
+      return got ~= nil
+    end, 5)
+    assert(got, "no answer")
+    eq(#got, #names, "one result for each")
+    return got
+  end
+  local function fates(names, opts)
+    return vim.tbl_map(function(r)
+      return r.no_trash or (r.ok and "trashed" or "failed")
+    end, send(names, opts))
+  end
+
+  local passed, err = pcall(function()
+    -- ── one file ────────────────────────────────────────────────────────────
+    put("a/x", "X")
+    same(fates({ "a/x" }), { "trashed" }, "a file")
+    eq(cat("bin/x"), "X", "a file: it is in the bin")
+    eq(uv.fs_lstat(at("bin/x")).nlink, 1, "a file: as the only link")
+    same(ls("a"), {}, "a file: nothing is left beside it")
+    eq(scripts[1]:find("Get-Bin 'C'", 1, true), nil, "a file: the drive is not looked at")
+
+    for _, how in ipairs({ "trash", "trash_blocking" }) do
+      put("a/lost", "L")
+      local got
+      if how == "trash" then
+        trash.trash(at("a/lost"), function(...)
+          got = { ... }
+        end)
+        vim.wait(5000, function()
+          return got ~= nil
+        end, 5)
+      else
+        got = { trash.trash_blocking(at("a/lost")) }
+      end
+      eq(got[1], false, how .. ": deleted for good is no success")
+      ok(got[2]:find("there is no trash for it", 1, true), how .. ": the reason")
+      eq(got[3].no_trash, "put back", how .. ": said in a field of its own")
+      eq(got[3].path, at("a/lost"), how .. ": where it lies")
+      eq(cat("a/lost"), "L", how .. ": whole")
+      same(ls("a"), { "lost" }, how .. ": nothing else is left there")
+      if how == "trash_blocking" then
+        put("a/y", "Y")
+        eq(trash.trash_blocking(at("a/y")), true, how .. ": with a bin")
+        eq(select(2, trash.trash_blocking(at("a/y"))), "there is no such file or folder", how)
+      end
+    end
+    vim.fn.delete(at("a"), "rf")
+
+    -- ── what the program says does not count ────────────────────────────────
+    claims = false
+    put("a/x", "X")
+    same(fates({ "a/x" }), { "trashed" }, "a failure reported for a file in the bin")
+    claims = true
+    put("a/lost", "OLD")
+    meanwhile = function()
+      meanwhile = nil
+      put("a/lost", "NEW")
+    end
+    local r = send({ "a/lost" })[1]
+    eq(r.no_trash, nil, "something new lies at the place: nothing to ask")
+    eq(cat("a/lost"), "NEW", "... it is not overwritten")
+    eq(vim.fn.readfile(r.path)[1], "OLD", "... the old one is where the result says")
+    vim.fn.delete(at("a"), "rf")
+    for _, broken in ipairs({
+      { ok = false, code = 1, stdout = "", stderr = "no such program" },
+      { ok = true, code = 0, stdout = "{", stderr = "" },
+      { ok = true, code = 0, stdout = "[3]", stderr = "" },
+      { ok = true, code = 0, stdout = "3", stderr = "" },
+    }) do
+      answer = broken
+      put("a/x", "X")
+      put("a/dir/in", "IN")
+      same(fates({ "a/x", "a/dir" }), { "failed", "failed" }, "no answer of the program")
+      same(ls("a"), { "dir", "x" }, "... both are there, no link beside")
+    end
+    ok(send({ "a/dir" })[1].err:find("could not be read", 1, true), "... a reason is given")
+    answer = nil
+
+    -- ── a folder and a symlink ──────────────────────────────────────────────
+    put("c/dir/in", ("x"):rep(600))
+    put("c/big/a/in", ("x"):rep(600))
+    put("c/big/b", ("x"):rep(600))
+    local links = uv.fs_symlink(at("c/big"), at("c/link")) ~= nil
+    local items = links and { "c/dir", "c/link" } or { "c/dir" }
+    if not links then
+      H.skipped("recycle_bin: a symlink", "none can be made here")
+    end
+    local stays = vim.tbl_map(function()
+      return "unsure"
+    end, items)
+    has_bin = false
+    same(fates(items), stays, "the drive has no bin: they stay")
+    eq(#scripts, 1, "... with one program")
+    drive = nil
+    same(fates(items), stays, "nobody knows the drive: they stay")
+    eq(#scripts, 0, "... without a program")
+    drive, has_bin = "C", true
+    same(fates({ "c/big", "c/dir" }), { "unsure", "trashed" }, "a folder larger than the bin stays")
+    eq(cat("c/big/a/in"), ("x"):rep(600), "... whole")
+    if links then
+      same(fates({ "c/link" }), { "trashed" }, "a link to it is small")
+      eq(cat("c/big/a/in"), ("x"):rep(600), "... and goes without what it points to")
+    end
+    drive = nil
+    same(fates({ "c/big" }, { unchecked = true }), { "trashed" }, "agreed to: sent as it is")
+    eq(#scripts, 1, "... with the program")
+    drive = "C"
+
+    uv.fs_link = function()
+      return nil, "ENOTSUP"
+    end
+    put("c/lost", "L")
+    has_bin = false
+    same(fates({ "c/lost" }), { "unsure" }, "no hard links: a file is no safer than a folder")
+    has_bin = true
+    put("c/huge", ("x"):rep(1200))
+    same(fates({ "c/huge" }), { "unsure" }, "... nor one larger than the bin")
+    uv.fs_link = real.link
+
+    -- ── several ─────────────────────────────────────────────────────────────
+    empty_bin()
+    put("b/kept", "K")
+    put("b/lost", "L")
+    put("b/dir/in", "IN")
+    put("b/dir/deep/in", "IN")
+    same(
+      fates({ "b/dir/deep/in", "b/lost", "b/kept", "b/none", "b/dir", "b/dir/in", "b/kept" }),
+      { "trashed", "put back", "trashed", "failed", "trashed", "trashed", "trashed" },
+      "several: only what has no bin comes back"
+    )
+    eq(#scripts, 1, "... one program for all")
+    eq(select(2, scripts[1]:gsub("@{Path=", "")), 3, "... each is sent once, with what is in it")
+    same(ls("b"), { "lost" }, "... nothing else is left there")
+    same(ls("bin/dir"), { "deep", "in" }, "... no second link went along")
+    empty_bin()
+    put("b/one", "1")
+    assert(uv.fs_link(at("b/one"), at("b/two")))
+    same(fates({ "b/one", "b/two" }), { "trashed", "trashed" }, "two links of one file")
+    put("b/lost1", "1")
+    assert(uv.fs_link(at("b/lost1"), at("b/lost2")))
+    same(fates({ "b/lost1", "b/lost2" }), { "put back", "put back" }, "... and both lost")
+    vim.fn.delete(at("b"), "rf")
+
+    put("b/one", "1")
+    put("b/lost", "L")
+    local list
+    trash.trash_many({ at("b/one"), at("b/lost") }, function(results)
+      list = results
+    end)
+    vim.wait(5000, function()
+      return list ~= nil
+    end, 5)
+    eq(list[1].ok, true, "trash_many: with a bin")
+    eq(list[2].no_trash, "put back", "trash_many: without")
+    empty_bin()
+
+    local many = {}
+    for i = 1, 400 do
+      many[i] = ("m/%s%d"):format(("n"):rep(60), i)
+      put(many[i], "")
+    end
+    local all = fates(many)
+    ok(#scripts > 1, "a line too long for Windows: more than one program")
+    for _, script in ipairs(scripts) do
+      ok(#script < 32000, "... each one is short enough: " .. #script)
+    end
+    eq(#vim.tbl_filter(function(fate)
+      return fate == "trashed"
+    end, all), 400, "... all are sent")
+    same(fates({}), {}, "nothing at all")
+
+    -- ── a second run while the program is at it ─────────────────────────────
+    put("a/x", "X")
+    put("a/dir/in", "IN")
+    empty_bin()
+    local go, first
+    wait_for = function(done)
+      go = done
+    end
+    bin.send({ at("a/x"), at("a/dir") }, function(results)
+      first = results
+    end)
+    wait_for = nil
+    eq(first, nil, "the program is at it")
+    put("a/x", "X") -- the stand-in has moved it already
+    local again = { "a/x", "a/X", "a", "a/dir/in", "a/dir" }
+    for _, name in ipairs(again) do
+      eq(bin.in_hand(at(name)), true, "in hand: " .. name)
+    end
+    eq(bin.in_hand(at("a/xy")), false, "in hand: not a name that begins like it")
+    put("a/dir/in", "IN")
+    scripts = {}
+    ok(send({ "a/dir/in" })[1].err:find("already", 1, true), "a second run is refused")
+    eq(#scripts, 0, "... no program is started")
+    go()
+    vim.wait(5000, function()
+      return first ~= nil
+    end, 5)
+    eq(bin.in_hand(at("a/x")), false, "done: no longer in hand")
+    vim.fn.delete(at("a"), "rf")
+
+    -- ── WSL ─────────────────────────────────────────────────────────────────
+    system = "wsl"
+    eq(real_handles("/mnt/c/x"), true, "WSL: a Windows drive")
+    eq(real_handles("/home/x"), false, "WSL: the Linux file system")
+    eq(real_handles("/mnt/data/x"), false, "WSL: another mount")
+    same(fates({ "a/x" }), { "failed" }, "WSL: not on a Windows drive")
+    bin.handles = function()
+      return true
+    end
+    put("d/x", "X")
+    put("d/dir/in", "IN")
+    empty_bin()
+    same(fates({ "d/x", "d/dir" }), { "trashed", "trashed" }, "WSL: with a bin")
+    ok(scripts[1]:find("Drive='C'", 1, true), "WSL: a file is only sent with the check for a bin")
+    has_bin = false
+    put("d/x", "X")
+    same(fates({ "d/x" }), { "unsure" }, "WSL: without one")
+    same(ls("d"), { "x" }, "WSL: no link is left beside it")
+    -- a count of links that is an old one
+    has_bin = true
+    for _, case in ipairs({
+      { "the program failed, the count says kept", false, false },
+      { "the program says ok, the file is seen there", true, true },
+      { "the program failed, the file is seen there", false, true },
+    }) do
+      put("g/lost", "L")
+      local stat = real.lstat(at("g/lost"))
+      claims = case[2]
+      meanwhile = function()
+        meanwhile = nil
+        uv.fs_lstat = function(path)
+          local now = real.lstat(path)
+          if path == at("g/lost") then
+            return case[3] and stat or now
+          end
+          if now and path:find("lost.keep-", 1, true) then
+            now.nlink = 2
+          end
+          return now
+        end
+      end
+      local unclear = send({ "g/lost" })[1]
+      uv.fs_lstat, claims = real.lstat, true
+      eq(unclear.ok, false, case[1])
+      eq(vim.fn.readfile(unclear.path)[1], "L", case[1] .. ": the link is kept")
+      vim.fn.delete(at("g"), "rf")
+    end
+    bin.handles = real_handles
+
+    -- ── which drive it is ───────────────────────────────────────────────────
+    local devs = { ["C:/"] = 1, ["C:\\p"] = 1, ["C:\\usb"] = 2, ["/mnt/c"] = 1, ["/mnt/c/p"] = 1 }
+    local where = {
+      ["C:/p"] = "C:\\p",
+      ["C:/usb"] = "C:\\usb",
+      ["Z:/"] = "\\\\server\\share",
+      ["/mnt/c/p"] = "/mnt/c/p",
+      ["/mnt/c/home"] = "/home/x",
+    }
+    uv.fs_realpath = function(path)
+      return where[path]
+    end
+    uv.fs_stat = function(path)
+      return devs[path] and { dev = devs[path] }
+    end
+    system = "windows"
+    eq(real_drive_of("C:\\p\\x"), "C", "a local drive")
+    eq(real_drive_of("C:/usb/x"), nil, "a volume mounted below it")
+    eq(real_drive_of("Z:/x"), nil, "a network drive with a letter")
+    eq(real_drive_of("C:/none/x"), nil, "a folder that is not there")
+    eq(real_counts("Z:/x"), false, "the count of links: not believed on a network drive")
+    eq(real_counts("C:/p/x"), true, "... on a local one it is")
+    system = "wsl"
+    eq(real_drive_of("/mnt/c/p/x"), "C", "WSL: a Windows drive")
+    eq(real_drive_of("/mnt/c/home/x"), nil, "WSL: a link out of it")
+    eq(real_counts("/mnt/c/p/x"), false, "... not in WSL")
+    uv.fs_realpath, uv.fs_stat = real.realpath, real.stat
+
+    -- ── the script: held to "in doubt, no" ──────────────────────────────────
+    system = "windows"
+    local text = bin._scripts({
+      { path = "C:\\it’s", is_dir = true, bin = { letter = "C", size = 0, folder = true } },
+    })[1].text
+    ok(text:find("'C:\\it’’s'", 1, true), "a quote in a name")
+    eq(text:find('"', 1, true), nil, "no double quote")
+    eq(text:find("SilentlyContinue", 1, true), nil, "no error is passed over")
+    for name, last in pairs({
+      ["Get%-Bin"] = "return $max } catch { return 0 } }; ",
+      ["Test%-Fits"] = "return $sum -lt $max } catch { return $false } }; ",
+    }) do
+      local body = text:match("function " .. name .. "%b().-catch.-}.-}; ")
+      ok(body and vim.endswith(body, last), name .. ": every failure in it is a no")
+    end
+    ok(text:find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true), "a volume without a name")
+    ok(text:find("-or -not $e.LinkType", 1, true), "a linked folder is not followed")
+    ok(text:find("if ($sum -ge $max) { return $false }", 1, true), "it stops at the limit")
+
+    -- ── trash_many elsewhere ───────────────────────────────────────────────
+    system = "linux"
+    vim.fn.executable = function()
+      return 0
+    end
+    put("h/a", "A")
+    put("h/b", "B")
+    H.with_patched(vim.env, "XDG_DATA_HOME", at("xdg"), function()
+      local got
+      trash.trash_many({ at("h/a"), at("h/none"), at("h/b") }, function(results)
+        got = results
+      end)
+      vim.wait(5000, function()
+        return got ~= nil
+      end, 5)
+      same(
+        vim.tbl_map(function(res)
+          return res.ok
+        end, got),
+        { true, false, true },
+        "trash_many: one that fails does not stop the rest"
+      )
+      same(ls("xdg/Trash/files"), { "a", "b" }, "trash_many: both are in the trash")
+    end)
+  end)
+
+  run_argv.run_blocking_result, run_argv.run_async_captured = real.blocking, real.async
+  uv.fs_link, uv.fs_lstat, uv.fs_stat, uv.fs_realpath =
+    real.link, real.lstat, real.stat, real.realpath
+  vim.fn.executable = real.executable
+  for name, value in pairs(saved) do
+    package.loaded[name] = value
+  end
+
+  -- ── Windows: the real PowerShell; an item for which there is no bin stays ───
+  if passed and saved["lib.nvim.cross.platform.is_windows"]() then
+    passed, err = pcall(function()
+      put("w/dir/in", ("x"):rep(600))
+      local function look(code)
+        local text = bin._scripts({
+          { path = "C:\\x", is_dir = true, bin = { letter = "C", size = 0, folder = true } },
+        })[1].text
+        local functions = assert(text:match("^(.-)%$targets = "))
+        local res = real.blocking({
+          "powershell",
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          functions .. code,
+        })
+        return vim.trim(res.stdout .. (res.stderr or ""))
+      end
+      local dir = at("w/dir"):gsub("/", "\\")
+      ok(look("Get-Bin 'C'"):find("^%d+$"), "Windows: the bin of C has a size or there is none")
+      eq(look("Get-Bin 'B'"), "0", "Windows: a drive that is not there has no bin")
+      eq(look(("Test-Fits '%s' 601"):format(dir)), "True", "Windows: a folder that fits")
+      eq(look(("Test-Fits '%s' 600"):format(dir)), "False", "Windows: one that does not")
+      eq(look(("Test-Fits '%s-none' 600"):format(dir)), "False", "Windows: one that is not there")
+      local script = bin._scripts({
+        { path = dir, is_dir = true, bin = { letter = "B", size = 0, folder = true } },
+      })[1].text
+      local res =
+        real.blocking({ "powershell", "-NoProfile", "-NonInteractive", "-Command", script })
+      local list = vim.json.decode(res.stdout)
+      eq(list[1].NoBin, true, "Windows: no bin, not sent: " .. res.stdout .. tostring(res.stderr))
+      ok(uv.fs_stat(at("w/dir/in")), "Windows: it is still there")
+    end)
+  end
+  vim.fn.delete(root, "rf")
+  if not passed then
+    error(err, 0)
+  end
+end

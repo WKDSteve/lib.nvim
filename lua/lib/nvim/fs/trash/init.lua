@@ -18,11 +18,17 @@
 ---
 --- local ok, err = trash.trash_blocking("/tmp/some_dir")
 ---```
+---
+--- **Windows** says "done" also for an item it deleted for good, because the drive has no Recycle Bin (a network drive,
+--- a USB stick), the bin is switched off, or the item is larger than the bin. Here such an item stays where it is, and
+--- the third value has `no_trash` set: only then does it make sense to ask whether it may go for good. See
+--- `lib.nvim.fs.trash.recycle_bin`.
 
 require("lib.nvim.fs.trash.@types")
 
 local run = require("lib.nvim.cross.run")
 local run_argv = require("lib.nvim.cross.run_argv")
+local recycle_bin = require("lib.nvim.fs.trash.recycle_bin")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
 local is_macos = require("lib.nvim.cross.platform.is_macos")
 local is_linux = require("lib.nvim.cross.platform.is_linux")
@@ -35,20 +41,6 @@ local uv = vim.uv or vim.loop
 local M = {}
 
 local sh_quote = require("lib.nvim.cross.shell_quote.single")
-
----@internal
----@param path string
----@return string
-local function windows_cmd(path)
-  local is_dir = vim.fn.isdirectory(path) == 1
-  local method = is_dir and "DeleteDirectory" or "DeleteFile"
-  return "Add-Type -AssemblyName Microsoft.VisualBasic; "
-    .. "[Microsoft.VisualBasic.FileIO.FileSystem]::"
-    .. method
-    .. "('"
-    .. ps_escape(path)
-    .. "','OnlyErrorDialogs','SendToRecycleBin')"
-end
 
 -- The path is an argument of the script, never part of its text.
 local MACOS_SCRIPT = [[
@@ -157,11 +149,11 @@ end
 
 ---Send `path` to the OS trash/recycle bin, asynchronously.
 ---@param path string
----@param cb fun(ok: boolean, err: string|nil)
+---@param cb fun(ok: boolean, err: string|nil, result: Lib.Fs.Trash.Result|nil)  `result`: on Windows, see the header
 function M.trash(path, cb)
   if is_windows() and not is_wsl() then
-    run.run(windows_cmd(path), function(ok, res)
-      cb(ok, ok and nil or (res.stderr ~= "" and res.stderr or "trash failed"))
+    recycle_bin.send({ path }, function(results)
+      cb(results[1].ok, results[1].err, results[1])
     end)
     return
   end
@@ -194,13 +186,14 @@ end
 ---@param path string
 ---@return boolean ok
 ---@return string|nil err
+---@return Lib.Fs.Trash.Result|nil result  On Windows, see the header.
 function M.trash_blocking(path)
   if is_windows() and not is_wsl() then
-    local res = run.run_blocking(windows_cmd(path))
-    if res.code == 0 then
-      return true, nil
-    end
-    return false, (res.stderr ~= "" and res.stderr) or "trash failed"
+    local result ---@type Lib.Fs.Trash.Result
+    recycle_bin.send({ path }, function(results)
+      result = results[1]
+    end, { blocking = true })
+    return result.ok, result.err, result
   end
 
   if is_macos() then
@@ -220,6 +213,28 @@ function M.trash_blocking(path)
   end
 
   return false, "unsupported platform"
+end
+
+---Send all of `paths` to the trash, asynchronously: on Windows with one program, elsewhere one after the other. One
+---that fails does not stop the rest.
+---@param paths string[]
+---@param cb fun(results: Lib.Fs.Trash.Result[])  On the main loop; one per path, same order.
+function M.trash_many(paths, cb)
+  if is_windows() and not is_wsl() then
+    return recycle_bin.send(paths, cb)
+  end
+  local results = {}
+  local function step()
+    local path = paths[#results + 1]
+    if not path then
+      return cb(results)
+    end
+    M.trash(path, function(ok, err)
+      results[#results + 1] = { ok = ok, err = err }
+      vim.schedule(step)
+    end)
+  end
+  vim.schedule(step)
 end
 
 ---@internal

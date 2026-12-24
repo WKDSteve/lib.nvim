@@ -208,12 +208,14 @@ return function(H)
       return { code = 0, stderr = "" }
     end, function()
       for _, name in ipairs(names) do
-        ok(win.trash_blocking(name), "Windows: " .. name)
-        local value, after = literal(script, assert(script:find("('", 1, true)) + 1)
+        script = require("lib.nvim.fs.trash.recycle_bin")._scripts({
+          { path = name, is_dir = false },
+        })[1].text
+        local value, after = literal(script, assert(script:find("Path='", 1, true)) + #"Path=")
         eq(value, name, "Windows: the name arrives as it is")
         eq(
-          script:sub(after),
-          ",'OnlyErrorDialogs','SendToRecycleBin')",
+          vim.startswith(script:sub(after), ";IsDir=$false}); "),
+          true,
           "Windows: nothing after it"
         )
 

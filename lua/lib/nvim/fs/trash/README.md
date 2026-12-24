@@ -23,12 +23,36 @@ end)
 local ok, err = trash.trash_blocking("/tmp/some_dir")
 ```
 
+## Windows: no trash, no delete
+
+Windows deletes for good, and calls it a success, where there is no Recycle Bin (a
+network drive with a letter, a USB stick, a bin that is switched off or smaller than
+the item). Here the item stays where it is, `ok` is `false`, and the third value says
+so in a field of its own:
+
+```lua
+trash.trash(path, function(ok, err, result)
+  if result and result.no_trash then
+    -- still there. Only now ask whether it may go for good
+  elseif not ok then
+    vim.notify("trash failed: " .. tostring(err), vim.log.levels.ERROR)
+  end
+end)
+```
+
+A caller that knows only `ok` and `err` reports a failure, with the reason in `err`.
+How it is found out, and what to do after a yes:
+[`fs.trash.recycle_bin`](recycle_bin/README.md). In WSL `fs.trash` uses the Linux
+trash, which refuses what it cannot take; for the Recycle Bin of a file below
+`/mnt/<drive>` call `recycle_bin.send`.
+
 ## Returns
 
 | Function                    | Returns                  | Meaning                                   |
 |------------------------------|---------------------------|--------------------------------------------|
-| `M.trash(path, cb)`           | —, calls `cb(ok, err)`    | Async send-to-trash                        |
-| `M.trash_blocking(path)`      | `boolean, string\|nil`    | Synchronous send-to-trash                  |
+| `M.trash(path, cb)`           | —, calls `cb(ok, err, result)` | Async send-to-trash; `result` on Windows |
+| `M.trash_blocking(path)`      | `boolean, string\|nil, result\|nil` | Synchronous send-to-trash     |
+| `M.trash_many(paths, cb)`     | —, calls `cb(results)`    | Several, async; on Windows with one program. One `{ ok, err?, no_trash?, path? }` per path |
 
 ## Restore
 

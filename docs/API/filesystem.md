@@ -425,9 +425,14 @@ Dispatches to the OS-native mechanism (PowerShell on Windows, Finder via
 fallback otherwise).
 
 ```
-M.trash(path: string, cb: fun(ok: boolean, err: string|nil))   -- async
-M.trash_blocking(path: string): boolean ok, string|nil err
+M.trash(path: string, cb: fun(ok: boolean, err: string|nil, result: table|nil))   -- async
+M.trash_blocking(path: string): boolean ok, string|nil err, table|nil result
+M.trash_many(paths: string[], cb: fun(results: table[]))   -- async, on Windows one program for all
 ```
+
+On Windows an item that would be deleted for good (no Recycle Bin on its drive, or
+one too small) stays, and `result.no_trash` says so. See
+`lib.nvim.fs.trash.recycle_bin` (its README).
 
 ---
 

@@ -181,7 +181,13 @@ dispatches to the OS-native mechanism (PowerShell on Windows, Finder via
 `osascript` on macOS, `gio trash`/`trash-put` on Linux/WSL, with an XDG-move
 fallback).
 
-- **Module:** `lib.nvim.fs.trash` (`trash`, `trash_blocking`)
+Windows deletes for good, and calls it a success, on a drive without a Recycle Bin
+(network, USB stick), with the bin switched off, or for an item larger than it.
+Such an item stays where it is, and the result says so (`no_trash`), so a plugin
+can ask before anything is gone.
+
+- **Module:** `lib.nvim.fs.trash` (`trash`, `trash_blocking`, `trash_many`),
+  `lib.nvim.fs.trash.recycle_bin`
 
 ## File/directory creation with validation
 
