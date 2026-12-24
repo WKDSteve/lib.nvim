@@ -71,19 +71,28 @@ Without the setting nothing is filtered, `debug` included.
 - **Name of a message:** the notifier's `source`, else its prefix without the
   brackets (`create("[gitsuite]")` is `gitsuite`), else a leading `[name]` in
   the message.
-- **Which entry counts:** the whole name, then its first dot-separated segment
-  (`lsp` for `lsp.nvim`), then `"*"`.
+- **Which entry counts:** keys are compared without case (ASCII letters). A key
+  covers its own name and the modules below it at a dot: `"lib.nvim"` covers
+  `lib.nvim` and `lib.nvim.deps`, not `lib.nvimx`; `"lsp"` covers `lsp.nvim`.
+  The longest key that covers the name wins, `"*"` comes last. Two spellings of
+  one name with different levels: the lower level counts, the other entry is
+  reported.
 - **When:** asked at each report, so `setup` may run after the plugins loaded.
   A new `min_level` table replaces the old one; `{}` removes it; a `setup` call
   without the key leaves it.
 - **Hidden messages** are not passed to `vim.notify`, get no toast and are not
-  written to `:messages`, but stay in the history (`:Lib notify history`);
+  written to `:messages` or `lib.nvim.messages`, but stay in the history
+  (`:Lib notify history`, marked `(hidden)`; `entry.hidden` in
+  `popup.history()`). They have a ring of their own with the last 50, so they
+  never push out one of the 200 delivered messages or errors; the history shows
+  both in the order of arrival. `:Lib notify clear` empties both.
   `:Lib notify last` still opens the last message that was delivered.
 - **Covered:** `create()`, `lib.nvim.notify.safe` (and so the notifications of
   `lib.nvim.logger`; its log file is not affected) and `popup.deliver`.
   `popup`'s own `toast_min_level` still applies on top.
-- `:checkhealth lib` lists the entries, and names that no notifier of the
-  session has (a typo, or a plugin not loaded yet).
+- `:checkhealth lib` lists the entries under the name as the plugin spells it,
+  the names that no notifier of the session has (a typo, or a plugin not loaded
+  yet) and how many hidden messages the history holds.
 
 **Limits**
 

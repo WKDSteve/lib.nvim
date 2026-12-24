@@ -52,6 +52,27 @@ return function(H)
     end,
   }
 
+  local function health_report()
+    local out = {}
+    local saved_health, saved_health_mod = {}, package.loaded["lib.health"]
+    for _, kind in ipairs({ "start", "ok", "warn", "error", "info" }) do
+      saved_health[kind] = vim.health[kind]
+      vim.health[kind] = function(msg)
+        out[#out + 1] = kind .. ": " .. msg
+      end
+    end
+    package.loaded["lib.health"] = nil
+    local checked, check_err = pcall(function()
+      require("lib.health").check_notify_levels()
+    end)
+    for kind, fn in pairs(saved_health) do
+      vim.health[kind] = fn
+    end
+    package.loaded["lib.health"] = saved_health_mod
+    ok(checked, check_err)
+    return table.concat(out, "\n")
+  end
+
   local good, err = pcall(function()
     local plain = notify.create("[gitsuite]")
     local sub = notify.create("[lsp.core.winbar]")
@@ -202,24 +223,7 @@ return function(H)
 
     -- :checkhealth
     notify.setup({ min_level = { gitsuite = "warn", gitsiute = "warn", lsp = "info", x = "off" } })
-    local out = {}
-    local saved_health, saved_health_mod = {}, package.loaded["lib.health"]
-    for _, kind in ipairs({ "start", "ok", "warn", "error", "info" }) do
-      saved_health[kind] = vim.health[kind]
-      vim.health[kind] = function(msg)
-        out[#out + 1] = kind .. ": " .. msg
-      end
-    end
-    package.loaded["lib.health"] = nil
-    local checked, check_err = pcall(function()
-      require("lib.health").check_notify_levels()
-    end)
-    for kind, fn in pairs(saved_health) do
-      vim.health[kind] = fn
-    end
-    package.loaded["lib.health"] = saved_health_mod
-    ok(checked, check_err)
-    local report = table.concat(out, "\n")
+    local report = health_report()
     ok(report:find('ok: min_level "gitsuite" = warn', 1, true), report)
     ok(report:find('ok: min_level "lsp" = info', 1, true), "a first segment is a known name")
     ok(report:find('warn: min_level "gitsiute" = warn: no notifier', 1, true), report)
@@ -230,6 +234,127 @@ return function(H)
     reset()
     plain.debug("d")
     eq(#shown, 1, "cleared")
+
+    -- Keys are compared without case; :checkhealth spells the name as the plugin does.
+    local cased = notify.create("[CaseProbe.nvim]")
+    notify.setup({ min_level = { ["caseprobe.NVIM"] = "warn" } })
+    reset()
+    cased.info("hidden")
+    cased.warn("shown")
+    eq(vim.inspect(texts()), vim.inspect({ "[CaseProbe.nvim] shown" }), "keys ignore case")
+    local cased_report = health_report()
+    ok(cased_report:find('ok: min_level "CaseProbe.nvim" = warn', 1, true), cased_report)
+
+    -- Two spellings of one name: the lower level counts, the other one is named.
+    reset()
+    notify.setup({ min_level = { CaseProbe = "error", caseprobe = "info" } })
+    eq(#shown, 1, "one warning for the doubled name")
+    ok(shown[1].msg:find('CaseProbe = "error" (same name as caseprobe)', 1, true), shown[1].msg)
+    reset()
+    cased.info("the lower level of the two")
+    eq(#shown, 1)
+
+    -- A key covers the modules below it at a dot; the longest key wins, "*" comes last.
+    local root = notify.create("[tree.nvim]")
+    local below = notify.create("[tree.nvim.deps]")
+    local deeper = notify.create("[tree.nvim.deps.view]")
+    local beside = notify.create("[tree.nvimx]")
+    notify.setup({ min_level = { ["tree.nvim"] = "warn" } })
+    reset()
+    root.info("root")
+    below.info("below")
+    deeper.info("deeper")
+    beside.info("beside")
+    eq(vim.inspect(texts()), vim.inspect({ "[tree.nvimx] beside" }), "up to the dot")
+    local tree_report = health_report()
+    ok(tree_report:find('ok: min_level "tree.nvim" = warn', 1, true), tree_report)
+
+    notify.setup({
+      min_level = { ["tree.nvim"] = "warn", ["tree.nvim.deps"] = "debug", ["*"] = "error" },
+    })
+    reset()
+    root.info("shorter key")
+    below.info("longer key")
+    deeper.info("longer key, below it")
+    beside.warn("star")
+    eq(
+      vim.inspect(texts()),
+      vim.inspect({
+        "[tree.nvim.deps] longer key",
+        "[tree.nvim.deps.view] longer key, below it",
+      })
+    )
+
+    -- Hidden messages have a ring of their own: they push out nothing that was shown.
+    local noisy = notify.create("[noisy]")
+    local messages = require("lib.nvim.messages")
+    notify.setup({ min_level = { noisy = "warn" } })
+    reset()
+    popup.deliver("first error", L.ERROR, { source = "keep", messages = false })
+    popup.deliver("first shown", L.WARN, { source = "keep" })
+    local stored = #messages.snapshot()
+    for i = 1, 300 do
+      noisy.info("n" .. i)
+    end
+    eq(#messages.snapshot(), stored, "a hidden message takes no place in lib.nvim.messages")
+    local all = popup.history()
+    eq(#all, 52, "two delivered ones and the last 50 hidden ones")
+    eq(all[1].message, "first error")
+    eq(all[2].message, "first shown")
+    eq(all[3].message, "[noisy] n251")
+    eq(all[52].message, "[noisy] n300")
+    ok(all[3].hidden and not all[1].hidden and not all[2].hidden, "hidden ones are marked")
+
+    -- and delivered ones push out no hidden one
+    for i = 1, 250 do
+      popup.deliver("d" .. i, L.WARN, { source = "keep" })
+    end
+    eq(#popup.history("noisy"), 50)
+    eq(#popup.history("keep"), 200)
+
+    -- Both rings come out in the order of arrival, also within one second.
+    reset()
+    local saved_date = os.date
+    rawset(os, "date", function()
+      return "12:00:00"
+    end)
+    local mixed, mix_err = pcall(function()
+      popup.deliver("a", L.WARN)
+      noisy.info("b")
+      popup.deliver("c", L.WARN)
+      noisy.info("d")
+    end)
+    rawset(os, "date", saved_date)
+    ok(mixed, mix_err)
+    eq(
+      vim.inspect(vim.tbl_map(function(e)
+        return e.message
+      end, popup.history())),
+      vim.inspect({ "a", "[noisy] b", "c", "[noisy] d" })
+    )
+
+    -- The buffer of :Lib notify history tells them apart.
+    local buf = popup.show_history()
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    eq(
+      vim.inspect(lines),
+      vim.inspect({
+        "12:00:00 WARN  a",
+        "12:00:00 INFO  (hidden) [noisy] b",
+        "12:00:00 WARN  c",
+        "12:00:00 INFO  (hidden) [noisy] d",
+      })
+    )
+    local ring_report = health_report()
+    ok(ring_report:find("hidden messages kept for `:Lib notify history`: 2", 1, true), ring_report)
+
+    -- clear reaches both rings.
+    popup.clear("noisy")
+    eq(#popup.history(), 2, "clear(source) drops the hidden ones of that source")
+    noisy.info("e")
+    popup.clear()
+    eq(#popup.history(), 0, "clear() drops both")
   end)
 
   notify.setup({ min_level = {} })

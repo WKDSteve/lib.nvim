@@ -29,7 +29,7 @@
 
 ---@class Lib.Notify.SetupOpts
 ---@field popup? boolean Default of `create()`'s `popup` option
----@field min_level? table<string, string|integer> Source name (or `"*"`) to the lowest level shown: "debug"|"info"|"warn"|"error" or a vim.log.levels value
+---@field min_level? table<string, string|integer> Source name (or `"*"`) to the lowest level shown: "debug"|"info"|"warn"|"error" or a vim.log.levels value. Keys ignore case and cover the dot-separated names below them
 
 ---@alias Lib.Notify.CreateFN fun(prefix: string, opts?: Lib.Notify.CreateOpts): Lib.Notify.Notifier
 
