@@ -407,10 +407,11 @@ end
 ---@field owner table   The load of this module that registered it
 
 --- The guards by the number in the command of `write_guard`. Outside this module: the autocmds
---- outlive a reload of it (`package.loaded` cleared), and have to find their functions again.
+--- outlive a reload of it (`package.loaded` cleared), and have to find their functions again. Not a
+--- global (PRIN-10), but an entry of `package.loaded` whose name no reload of `lib.*` matches.
 ---@type { last: integer, by_number: table<integer, Lib.Autocmd.WriteGuardEntry> }
-local guards = rawget(_G, "__lib_nvim_write_guards") or { last = 0, by_number = {} }
-rawset(_G, "__lib_nvim_write_guards", guards)
+local guards = package.loaded["autocmd-write-guards"] or { last = 0, by_number = {} }
+package.loaded["autocmd-write-guards"] = guards
 
 ---@internal
 --- Forget the guards whose autocmd is gone, and take away the one that an earlier load of this

@@ -175,10 +175,14 @@ return function(H)
     vim.api.nvim_del_augroup_by_name("guard-reload")
     register("alone", "one")
     local kept = 0
-    for _, entry in pairs(_G.__lib_nvim_write_guards.by_number) do
+    for _, entry in pairs(package.loaded["autocmd-write-guards"].by_number) do
       kept = kept + (entry.key:find("autocmd_write_guard_spec", 1, true) and 1 or 0)
     end
     eq(kept, 1, "the functions of deleted autocmds are let go")
+    local globals = vim.tbl_filter(function(name)
+      return tostring(name):find("guard") ~= nil
+    end, vim.tbl_keys(_G))
+    eq(table.concat(globals, " "), "", "the store of the guards is no global")
   end)
   package.loaded[NAME] = original
   pcall(vim.api.nvim_del_augroup_by_name, "guard-reload")
