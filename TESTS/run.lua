@@ -203,6 +203,7 @@ local specs = {
   "ui_kit_ask_spec.lua",
   "ui_kit_ask_grace_spec.lua",
   "ui_kit_menu_zindex_spec.lua",
+  "ui_kit_menu_border_spec.lua",
   "ui_kit_confirm_answers_spec.lua",
   "ui_kit_confirm_layout_spec.lua",
   "ui_kit_confirm_keys_spec.lua",
