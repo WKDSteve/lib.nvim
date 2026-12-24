@@ -297,6 +297,7 @@ local specs = {
   "git_log_spec.lua",
   "git_hash_describe_spec.lua",
   "git_checkout_spec.lua",
+  "git_literal_path_spec.lua",
   "git_skip_worktree_spec.lua",
   "git_write_spec.lua",
   "git_session_env_spec.lua",
