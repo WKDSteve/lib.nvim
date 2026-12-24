@@ -27,9 +27,9 @@ return function(H)
       { 'io.exepath("git")', 1, "asks where the program is, starts nothing" },
       { 'executable.exists("git")', 1, "asks whether the program is there, starts nothing" },
       {
-        'vim.system({ "git", "--exec-path" }',
+        'local program = git and git:lower():match("%.exe$") and git or "git"',
         1,
-        "prints a path compiled into git, reads no repository",
+        "started with --exec-path only: prints a path compiled into git, reads no repository",
       },
     },
   }
