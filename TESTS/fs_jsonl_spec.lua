@@ -92,6 +92,25 @@ return function(H)
   eq(records[20000].i, 20000, "... in order")
   eq(info.skipped, 0, "... nothing skipped")
 
+  -- one line over many blocks: put together once, not once per block (that copied gigabytes: 24 MB took all
+  -- memory). Counted in strings and not in seconds, which a loaded machine stretches.
+  local big = put('{"t":"' .. ("x"):rep(8 * 1024 * 1024) .. '"}\n{"n":2}\n')
+  collectgarbage("collect")
+  collectgarbage("stop")
+  local before = collectgarbage("count")
+  records = jsonl.read(big)
+  local used_mb = (collectgarbage("count") - before) / 1024
+  collectgarbage("restart")
+  eq(#records, 2, "a line over many blocks: read, and the one after it")
+  eq(#records[1].t, 8 * 1024 * 1024, "... whole")
+  ok(used_mb < 100, ("... without copying it per block (%d MB)"):format(used_mb))
+  records, info = jsonl.read(big, { max_line_bytes = 1024 })
+  eq(#records, 1, "... with max_line_bytes: dropped")
+  eq(info.skipped, 1, "... and counted once")
+  records, info = jsonl.read(big, { max_bytes = 100000 })
+  eq(#records, 0, "... cut by max_bytes: no line")
+  eq(info.truncated, true, "... and said so")
+
   -- iter
   local next_record, iinfo = jsonl.iter(put('{"n":1}\nbroken\n{"n":2}\n'))
   eq(next_record().n, 1, "iter: first record")
