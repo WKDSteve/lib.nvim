@@ -179,6 +179,12 @@ via stdin" check and the config-file quoting rule — are exposed publicly so
 a caller building its own curl argv (rather than going through
 `fetch_*`/`download*`) can reuse this same logic instead of a second copy.
 
+**Error messages:** the `err` of a failed request is curl's own error line
+(`curl: (6) ...`), or `curl exited <code>` when there is none. The rest of
+stderr can hold the whole request (a curlrc with `verbose` or `trace-ascii`),
+so it is only in `raw_obj.stderr`: do not show that. `error_line(stderr)`
+gives a caller that runs curl itself the same line.
+
 ## `opts` fields (all tiers)
 
 | Field          | Sent as                              | Notes                                                    |

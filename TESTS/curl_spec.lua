@@ -738,6 +738,41 @@ return function(H)
     ok(not failed, "body_stdin + credentials: refused instead of silently dropping one")
   end
 
+  -- a failed request reports curl's own line, not the request that a curlrc with `verbose` adds to stderr
+  do
+    eq(curl.error_line("> X-Key: k\n* closed\r\ncurl: (56) reset\r\n"), "curl: (56) reset", "line")
+    eq(curl.error_line("curl: (6) no host"), "curl: (6) no host", "error_line: the only line")
+    eq(curl.error_line("> say curl: (1)\n"), nil, "error_line: not in the middle of a line")
+    eq(curl.error_line(""), nil, "error_line: nothing written")
+    eq(curl.error_line(nil), nil, "error_line: no stderr")
+
+    -- a port nobody listens on: bound and closed again
+    local port, server = start_server("")
+    stop_server(server)
+    local url = ("http://127.0.0.1:%d/"):format(port)
+    local dest = vim.fn.tempname()
+    local opts = { headers = { ["X-Note"] = "note-value" }, raw_args = { "-v" } }
+    for name, run in pairs({
+      fetch_raw = function()
+        return curl.fetch_raw_blocking(url, opts)
+      end,
+      fetch_json = function()
+        return curl.fetch_json_blocking(url, opts)
+      end,
+      download = function()
+        return curl.download_blocking(url, dest, opts)
+      end,
+    }) do
+      local success, err, raw = run()
+      eq(success, false, name .. ": nobody answers")
+      ok(raw.stderr:find("*", 1, true) ~= nil, name .. ": curl wrote more than its error")
+      ok(
+        err:find("^curl: %(%d+%) [^\n]+$") ~= nil,
+        name .. ": the message is curl's own line: " .. err
+      )
+    end
+  end
+
   -- BUG: opts.query is appended straight onto the URL, and the URL is a
   -- single positional argv element -- never routed through the `-K -`
   -- config path the way credential headers/bearer_token/auth are. Unlike
