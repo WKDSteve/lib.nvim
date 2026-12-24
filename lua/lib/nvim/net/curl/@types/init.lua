@@ -64,3 +64,4 @@
 ---@field download_cached_blocking fun(url: string, opts: Lib.Net.Curl.CachedOpts|nil): boolean, string, { cached: boolean, response?: Lib.Net.Curl.RawResponse }
 ---@field config_quote fun(value: string): string  Escape a value for a curl config file's quoted-string form; public so a caller building its own argv shares this instead of a second copy.
 ---@field is_secret_header fun(name: string): boolean  Whether a header name carries a credential and must go through the config-file path rather than argv.
+---@field error_line fun(stderr: string|nil): string|nil  curl's own error line (`curl: (56) ...`) out of its stderr; nil when there is none. The rest of stderr can hold the request.

@@ -314,12 +314,24 @@ local function failed(obj)
   return obj.code ~= 0 or (obj.signal or 0) ~= 0
 end
 
+---curl's own error line (`curl: (56) ...`) out of what it wrote to stderr, or nil when there is none.
+---
+---With `verbose` or `trace-ascii` in the user's curlrc, stderr also holds the request: every header, the
+---credentials among them, and the body. Only this line is fit for a message; public for a caller that runs
+---curl itself.
+---@param stderr string|nil
+---@return string|nil
+function M.error_line(stderr)
+  return ("\n" .. (stderr or "")):match("\n(curl: [^\r\n]*)")
+end
+
 ---@internal
 ---@param obj vim.SystemCompleted
 ---@return string
 local function failure_message(obj)
-  if obj.stderr and obj.stderr ~= "" then
-    return obj.stderr
+  local line = M.error_line(obj.stderr)
+  if line then
+    return line
   end
   if obj.code == 0 then
     return "curl was killed (signal " .. tostring(obj.signal) .. ")"
