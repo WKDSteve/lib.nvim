@@ -338,6 +338,7 @@ local specs = {
   "net_paginate_spec.lua",
   "trash_restore_spec.lua",
   "to_absolute_spec.lua",
+  "fs_literal_spec.lua",
   "normkey_spec.lua",
   "small_helpers_spec.lua",
   "stdpath_config_root_spec.lua",
