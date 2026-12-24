@@ -302,6 +302,30 @@ return function(H)
     eq(dashed[#dashed], "-odd", tier .. " command: the root is the last word")
   end
 
+  -- the paths are absolute, whichever way they were found
+  do
+    local base = root .. "_relative"
+    vim.fn.mkdir(base .. "/-odd", "p")
+    vim.fn.writefile({ "x" }, base .. "/-odd/$HOME.md")
+    local cwd = assert(uv.cwd())
+    vim.cmd.cd(vim.fn.fnameescape(base))
+    local want = fast.norm(assert(uv.cwd())) .. "/-odd/$HOME.md"
+    for _, tier in ipairs({ "lua", "fd", "rg" }) do
+      for _, dir in ipairs({ "-odd", "./-odd", "-odd/../-odd" }) do
+        local paths
+        fast.list_all(dir, { tier = tier, ignore = "none" }, function(found)
+          paths = found
+        end)
+        vim.wait(10000, function()
+          return paths ~= nil
+        end, 5)
+        eq(table.concat(paths or {}, "|"), want, tier .. ": absolute paths for " .. dir)
+      end
+    end
+    vim.cmd.cd(vim.fn.fnameescape(cwd))
+    vim.fn.delete(base, "rf")
+  end
+
   -- a cancelled listing calls nothing more
   do
     local calls = 0

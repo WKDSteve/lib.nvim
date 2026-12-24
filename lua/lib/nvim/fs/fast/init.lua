@@ -37,6 +37,8 @@ local helper = require("lib.nvim.fs.helper")
 
 local uv = vim.uv or vim.loop
 
+local literal = require("lib.nvim.fs.literal")
+
 local M = {}
 
 --- How many paths the Lua walk hands over at most (the tools have no such limit: they stream).
@@ -668,6 +670,11 @@ end
 ---@return fun() cancel  After it nothing more is called.
 function M.list(root, opts, on_batch, on_done)
   local o = resolve_opts(opts)
+  -- `fd` answers with absolute paths, `rg` and the walk with what they were given, and the helper has a current
+  -- directory of its own
+  if not (root:find("^[/\\]") or root:find("^%a:")) then
+    root = literal.normalize((uv.cwd() or ".") .. "/" .. root)
+  end
   return list(M.norm(root), o, opts and opts.tier or nil, on_batch, on_done)
 end
 
