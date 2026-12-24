@@ -42,11 +42,13 @@ local function cache_key(root, kind, ignore)
 end
 
 ---@internal
+---The entry holds a list of its own, and `recall` hands out a copy of it: callers sort, filter and append in
+---place, and would do that to the answer of everybody else.
 ---@param paths string[]
 ---@param ignore function|nil
 ---@return { paths: string[], ignore: function|nil }
 local function remember(paths, ignore)
-  return { paths = paths, ignore = ignore }
+  return { paths = vim.list_slice(paths), ignore = ignore }
 end
 
 ---@internal
@@ -55,7 +57,7 @@ end
 ---@return string[]|nil
 local function recall(entry, ignore)
   if entry and entry.ignore == ignore then
-    return entry.paths
+    return vim.list_slice(entry.paths)
   end
   return nil
 end
