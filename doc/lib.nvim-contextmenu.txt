@@ -106,9 +106,15 @@ Bind a mouse trigger on `bufnr` that opens get_items() with open(). The kit
 menu is loaded at trigger time, not at bind time — safe to call
 unconditionally from a plugin's setup path.
 
+A mouse key in Normal mode puts the cursor on the clicked line first.
+`click.line` is that line, or nil when none was hit (below the last line, on a
+virtual line): the cursor stays. `click` is nil for a keyboard trigger and with
+an open selection. A click in another window, on a winbar, status line or
+border opens nothing.
+
 Parameters ~
     bufnr       integer
-    get_items   fun():table[]
+    get_items   fun(click?: {line?: integer}):table[]
     opts        table?   { keymap?, modes?, mouse?, desc? }, see
                           |lib.nvim-contextmenu-types|
 

@@ -20,7 +20,12 @@
 ---@field mouse? boolean     Pass `{ mouse = true }` to `menu.open` (default `true`)
 ---@field desc? string       Keymap description (default `"Context menu"`)
 
----@alias Lib.ContextMenu.ItemsProvider fun(): Lib.ContextMenu.Item[]
+---What a click in Normal mode hit; the cursor is on `line` already.
+---@class Lib.ContextMenu.Click
+---@field line? integer  nil when no line was hit (below the last one, on a virtual line): offer nothing that acts on a line
+
+---`click` is nil for a key of the keyboard and while a selection is open. A provider that takes no argument works too.
+---@alias Lib.ContextMenu.ItemsProvider fun(click?: Lib.ContextMenu.Click): Lib.ContextMenu.Item[]
 
 ---Presentation extras for `entry` / `submenu`. `icon` is a field rather than
 ---something a caller prefixes onto the label on purpose: the kit renderer

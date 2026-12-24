@@ -285,6 +285,63 @@ end
 ---@type string[]
 M.RIGHT_CLICKS = { "<RightMouse>", "<2-RightMouse>", "<3-RightMouse>", "<4-RightMouse>" }
 
+---@internal
+--- Whether the pointer is on text of the line `getmousepos()` names. For a pointer below the last line it names the last
+--- one, for one on a virtual line a neighbour; only the row tells them apart. The rows are counted from the top of the
+--- window, so a wrapped line, a closed fold and a scrolled window (sideways too) are measured as they are drawn.
+---@param pos table  A `getmousepos()` answer for the current window, `line` at least 1.
+---@return boolean
+local function on_line(pos)
+  local win = pos.winid
+  local border = vim.api.nvim_win_get_config(win).border
+  local edge = type(border) == "table" and border[2] or "" -- the top one
+  edge = type(edge) == "table" and edge[1] or edge
+  local row = pos.winrow - (edge ~= "" and 1 or 0) - vim.fn.getwininfo(win)[1].winbar
+
+  local view = vim.fn.winsaveview()
+  local fold = vim.fn.foldclosed(pos.line)
+  local line = fold > 0 and fold or pos.line
+  ---@param end_vcol integer|nil  0: up to the line, the virtual lines above it included; nil: with the line
+  ---@return integer
+  local function rows(end_vcol)
+    return view.topfill
+      + vim.api.nvim_win_text_height(win, {
+        start_row = view.topline - 1,
+        start_vcol = view.skipcol,
+        end_row = line - 1,
+        end_vcol = end_vcol,
+      }).all
+  end
+  local above = line <= view.topline and view.topfill or rows(0)
+  return row > above and row <= rows()
+end
+
+---@internal
+--- Put the cursor on the line under the pointer: a mapped mouse key replaces Neovim's own handling of the click, so
+--- nothing else does, and a menu would act on the line the cursor was left on.
+---@return Lib.ContextMenu.Click|nil click  nil when the pointer is not on the text area of the current window
+local function click_here()
+  local pos = vim.fn.getmousepos()
+  -- a buffer-local mapping fires for the CURRENT buffer, whichever window the pointer is over; `line` is 0 on a
+  -- winbar, a status line, a border
+  if pos.winid ~= vim.api.nvim_get_current_win() or pos.line < 1 then
+    return nil
+  end
+  if not on_line(pos) then
+    return {}
+  end
+  vim.api.nvim_win_set_cursor(pos.winid, { pos.line, math.max(0, pos.column - 1) })
+  return { line = pos.line }
+end
+
+---@internal
+---@param lhs string
+---@return boolean
+local function is_mouse_key(lhs)
+  lhs = lhs:lower()
+  return lhs:find("mouse>") ~= nil or lhs:find("drag>") ~= nil or lhs:find("release>") ~= nil
+end
+
 --- Bind a mouse trigger on `bufnr` that opens `get_items()` with the kit
 --- renderer. Nothing is required at bind time, so this is safe to call
 --- unconditionally from a plugin's setup path; the kit menu is loaded when
@@ -296,6 +353,13 @@ M.RIGHT_CLICKS = { "<RightMouse>", "<2-RightMouse>", "<3-RightMouse>", "<4-Right
 --- `<2-RightMouse>`; bound to `<RightMouse>` alone, that one went to Neovim
 --- (extend a selection, or its own PopUp menu) and the menu did not open. A
 --- given `opts.keymap` (one key or a list) is bound exactly as given.
+---
+--- A mouse key in Normal mode moves the cursor to the clicked line before
+--- `get_items(click)` is asked. `click.line` is that line, or nil when none was
+--- hit (below the last line, on a virtual line): the cursor stays, and the
+--- provider leaves out what acts on a line. A click in another window, on a
+--- winbar, status line or border opens nothing. For a key of the keyboard and
+--- with an open selection `click` is nil and the cursor is left alone.
 ---@param bufnr integer
 ---@param get_items Lib.ContextMenu.ItemsProvider
 ---@param opts? { keymap?: string|string[], modes?: string[], mouse?: boolean, desc?: string }
@@ -308,10 +372,23 @@ function M.bind_buffer(bufnr, get_items, opts)
   local modes = opts.modes or { "n", "v" }
   local mouse = opts.mouse ~= false
 
-  local function trigger()
+  ---@param by_mouse boolean
+  local function trigger(by_mouse)
+    local click = nil
+    -- without a screen there is no pointer: somebody runs the mapping from a script, and means the cursor
+    if
+      by_mouse
+      and vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
+      and #vim.api.nvim_list_uis() > 0
+    then
+      click = click_here()
+      if not click then
+        return
+      end
+    end
     -- `get_items` is supplied by another plugin; a raised error here must
     -- not turn a right-click into a raw traceback (ERR-01).
-    local ok, items = pcall(get_items)
+    local ok, items = pcall(get_items, click)
     if not ok then
       -- `items` here is whatever the provider raised, not necessarily a
       -- string -- a table with a throwing `__tostring` would otherwise make
@@ -333,7 +410,10 @@ function M.bind_buffer(bufnr, get_items, opts)
   end
 
   for _, lhs in ipairs(keymaps) do
-    vim.keymap.set(modes, lhs, trigger, {
+    local by_mouse = is_mouse_key(lhs)
+    vim.keymap.set(modes, lhs, function()
+      trigger(by_mouse)
+    end, {
       buffer = bufnr,
       silent = true,
       desc = opts.desc or "Context menu",
