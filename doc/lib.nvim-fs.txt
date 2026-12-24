@@ -43,6 +43,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        read ........................................ |lib.nvim-fs-read|
        read_bounded ........................ |lib.nvim-fs-read_bounded|
        write.to_file ...................... |lib.nvim-fs-write.to_file|
+       write.atomic ......................... |lib.nvim-fs-write.atomic|
        write.append ......................... |lib.nvim-fs-write.append|
        write.async ............................ |lib.nvim-fs-write.async|
        write.batch ............................. |lib.nvim-fs-write.batch|
@@ -508,12 +509,29 @@ Returns `content, err`; never raises. >lua
 ------------------------------------------------------------------------------
 write.to_file({path}, {content})                *lib.nvim-fs-write.to_file*
 
-Function. Truncate-write `content` to `path`, creating parent directories.
-Adds a trailing newline when missing. A write that fails leaves the old
-content. Returns `ok, err`. >lua
+Function. Replace the content of `path`, creating parent directories. Adds a
+trailing newline when missing. Written with |lib.nvim-fs-write.atomic|. Returns
+`ok, err`. >lua
 
     local write_to_file = require("lib.nvim.fs.write.to_file")
     local ok, err = write_to_file("/tmp/out.txt", "hello world")
+<
+------------------------------------------------------------------------------
+write.atomic({path}, {content}, {opts})          *lib.nvim-fs-write.atomic*
+
+Function. Replace the content of `path` byte for byte: a flushed temp file,
+renamed over the target. A write that fails leaves the old content. `opts`:
+`mkdirp` creates the parent folder, `tag` is the infix of the temp name.
+Returns `ok, err`.
+
+A link stays a link, also one that points to nothing yet. A write-protected
+file is refused. A file with hard links, in a folder that takes no new file, or
+whose rename the system refuses is written in place, with a copy of the old
+content on the disk until that is done; when the old content cannot be put
+back, `err` names the copy. >lua
+
+    local atomic = require("lib.nvim.fs.write.atomic")
+    local ok, err = atomic(path, text, { mkdirp = true })
 <
 ------------------------------------------------------------------------------
 write.append({path}, {content})                  *lib.nvim-fs-write.append*

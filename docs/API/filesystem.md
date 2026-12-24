@@ -387,11 +387,20 @@ M.iter(path, opts?): fun(): any|nil next_record, info   -- block-wise, never the
 ```
 
 ### `lib.nvim.fs.write.to_file` (see README)
-Synchronous, byte-exact write (creates parent dir, truncates, binary
-`"wb"`, appends trailing newline if missing).
+Synchronous, byte-exact write (creates parent dir, replaces the content through
+`write.atomic`, appends trailing newline if missing).
 
 ```
 return function(path: string, content: string): boolean, string|nil
+```
+
+### `lib.nvim.fs.write.atomic` (see README)
+Byte-exact write that leaves the old or the new content: temp file, flush,
+rename; in place, with a copy of the old content, where a rename is refused or
+would break a hard link.
+
+```
+return function(path: string, content: string, opts?: { mkdirp?: boolean, tag?: string }): boolean ok, string|nil err
 ```
 
 ### `lib.nvim.fs.write.append` (see README)
