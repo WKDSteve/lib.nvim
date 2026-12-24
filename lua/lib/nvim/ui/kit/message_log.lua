@@ -109,7 +109,7 @@ end
 ---@field package expanded table<table, boolean>  # per-entry override of `collapsed` (true = open)
 ---@field package has_more_older boolean
 ---@field package has_more_newer boolean
----@field package _older_pages integer[]
+---@field package _older_pages { size: integer, left: integer }[]  # pages `load_more("older")` prepended, newest page last (it holds the oldest entries); `left` of `size` are still in the log
 ---@field package _pending table[]  entries parked by `append` until the main loop can draw them
 ---@field package _flush_scheduled boolean
 ---@field package _line_entry (table|nil)[]|nil  # buffer line -> the entry drawn there (nil before the first draw)
@@ -386,8 +386,17 @@ function Handle:_trim()
   if not max_entries or #self.entries <= max_entries then
     return
   end
-  for _ = 1, #self.entries - max_entries do
+  local dropped = #self.entries - max_entries
+  for _ = 1, dropped do
     table.remove(self.entries, 1)
+  end
+  -- The oldest entries are those of the page loaded last: book them off, so that
+  -- `unload_older` does not take what has moved up into their place.
+  for i = #self._older_pages, 1, -1 do
+    local page = self._older_pages[i]
+    local take = math.min(page.left, dropped)
+    page.left = page.left - take
+    dropped = dropped - take
   end
 end
 
@@ -479,7 +488,7 @@ function Handle:load_more(direction)
       merged[#merged + 1] = e
     end
     self.entries = merged
-    self._older_pages[#self._older_pages + 1] = #more
+    self._older_pages[#self._older_pages + 1] = { size = #more, left = #more }
   else
     for _, e in ipairs(more) do
       self.entries[#self.entries + 1] = e
@@ -493,15 +502,16 @@ end
 ---its own page cursor back. Returns whether a page was taken out; false when none was loaded.
 ---@return boolean
 function Handle:unload_older()
-  local count = table.remove(self._older_pages)
-  if not count then
+  local page = table.remove(self._older_pages)
+  if not page then
     return false
   end
-  count = math.min(count, #self.entries) -- a live feed's `max_entries` trim may have dropped some already
-  self.entries = vim.list_slice(self.entries, count + 1)
+  -- Only what a `max_entries` trim has not dropped already goes now; the caller still
+  -- hears the whole page, all of which has left the log.
+  self.entries = vim.list_slice(self.entries, page.left + 1)
   self.has_more_older = type(self.opts.load_more) == "function"
   if type(self.opts.on_unload) == "function" then
-    pcall(self.opts.on_unload, "older", count)
+    pcall(self.opts.on_unload, "older", page.size)
   end
   self:_redraw()
   return true
