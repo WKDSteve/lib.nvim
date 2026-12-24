@@ -17,7 +17,6 @@ more in it. Here that item stays:
 - On a network drive and from WSL the number of links can be out of date. A file
   is only sent there like a folder. When it is not clear what became of it, the
   second link stays and the result names it.
-
 - What is sent together has to fit into the bin together, files too. Otherwise the
   last ones would push out the first. What does not fit stays (`"full"`).
   It has a trash, only not with the others. So say that in the question, and
@@ -26,8 +25,12 @@ more in it. Here that item stays:
 
 The size of a folder is added up in the PowerShell that deletes it, up to the size
 of the bin: a folder with very many files takes longer. A linked folder in it is
-not followed; what cannot be read means "too large". The size of the bin counts,
+not followed; what cannot be read stays (`"unsure"`). The size of the bin counts,
 not what is free in it: Windows makes room by throwing out the oldest items.
+
+When Neovim is left while the program runs, it waits up to 10 s for it
+(`LEAVE_MS`). After that a file can have its second link left beside it, or, when
+it would have been lost, only that one: `name.keep-…` is the file itself.
 
 ## Usage
 

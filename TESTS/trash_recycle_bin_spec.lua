@@ -251,7 +251,7 @@ return function(H)
     -- ── the program may still be at it ──────────────────────────────────────
     answer = { ok = false, code = 124, stdout = "", stderr = "timed out" }
     put("a/x", "X")
-    local late = send({ "a/x" })[1]
+    late = send({ "a/x" })[1]
     eq(late.ok, false, "a timeout")
     eq(cat("a/x"), "X", "... the file is there")
     eq(
@@ -278,6 +278,47 @@ return function(H)
     uv.fs_lstat = real.lstat
     eq(cat("a/x"), "X", "... the item beside it is still there")
     vim.fn.delete(at("a"), "rf")
+
+    -- ── Neovim is left meanwhile ────────────────────────────────────────────
+    local function leave()
+      vim.api.nvim_exec_autocmds("VimLeavePre", { group = "lib.nvim.fs.trash.recycle_bin" })
+    end
+    vim.fn.delete(at("a"), "rf")
+    put("a/lost", "L")
+    wait_for = function(done)
+      vim.defer_fn(done, 100)
+    end
+    late = nil
+    bin.send({ at("a/lost") }, function(results)
+      late = results
+    end)
+    ok(ls("a")[1]:find("^lost%.keep%-"), "left while the program runs: the second link is there")
+    local began = uv.hrtime()
+    leave()
+    same(ls("a"), { "lost" }, "... it is waited for, the file is back and nothing beside it")
+    eq(late and late[1].no_trash, "put back", "... with the answer")
+    ok((uv.hrtime() - began) / 1e6 < bin.LEAVE_MS - 1000, "... no longer than it takes")
+    local done_later
+    wait_for = function(done)
+      done_later = done
+    end
+    bin.LEAVE_MS = 50
+    bin.send({ at("a/lost") }, function(results)
+      late = results
+    end)
+    leave()
+    eq(cat("a/" .. ls("a")[1]), "L", "it takes too long: the second link stays, whole")
+    late, wait_for = nil, nil
+    done_later()
+    vim.wait(5000, function()
+      return late ~= nil
+    end, 5)
+    began = uv.hrtime()
+    bin.LEAVE_MS = 5000
+    leave()
+    ok((uv.hrtime() - began) / 1e6 < 2500, "nothing runs: no waiting")
+    vim.fn.delete(at("a"), "rf")
+    empty_bin()
 
     -- ── a folder and a symlink ──────────────────────────────────────────────
     put("c/dir/in", ("x"):rep(600))
@@ -445,22 +486,6 @@ return function(H)
     end, 5)
     eq(bin.in_hand(at("a/x")), false, "done: no longer in hand")
     vim.fn.delete(at("a"), "rf")
-
-    -- ── leaving Neovim meanwhile ────────────────────────────────────────────
-    put("a/x", "X")
-    empty_bin()
-    first = nil
-    wait_for = function(done)
-      vim.defer_fn(done, 50)
-    end
-    bin.send({ at("a/x") }, function(results)
-      first = results
-    end)
-    wait_for = nil
-    vim.api.nvim_exec_autocmds("VimLeavePre", { group = "LibNvimRecycleBin" })
-    eq(first and first[1].ok, true, "leaving waits for the program")
-    same(ls("a"), {}, "... and no second link stays behind")
-    vim.api.nvim_del_augroup_by_name("LibNvimRecycleBin")
 
     -- ── WSL ─────────────────────────────────────────────────────────────────
     system = "wsl"
