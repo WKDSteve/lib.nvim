@@ -4,7 +4,9 @@
 --- `lib.nvim.fs.globbable` plus the other characters of a folder name that
 --- `vim.fn.glob`/`globpath` read as pattern syntax: `[ ] * ? { }`, the `,`
 --- that separates the directories of `globpath`, `$` and `` ` `` (expanded),
---- and the backslash. Outside Windows each gets a backslash in front.
+--- and the backslash. Outside Windows each gets a backslash in front. So does
+--- a `%`, `#` or `<` at the start, which stands for the current or alternate
+--- file there; `%NAME%` is no variable for glob, on Windows neither.
 ---
 --- The answer is a *pattern*, for glob only: it is not a path any more, and
 --- `uv.fs_*` or `readdir` find nothing under it. `globbable` stays the one to
@@ -24,7 +26,7 @@ local is_windows = require("lib.nvim.cross.platform.is_windows")
 return function(root)
   local path = globbable(root)
   if is_windows() then
-    return (path:gsub("[%[$`]", "[%0]"))
+    return (path:gsub("[%[$`]", "[%0]"):gsub("^[%%#<]", "[%0]"))
   end
-  return (path:gsub("[\\%[%]*?{},$`]", "\\%0"))
+  return (path:gsub("[\\%[%]*?{},$`]", "\\%0"):gsub("^[%%#<]", "\\%0"))
 end
