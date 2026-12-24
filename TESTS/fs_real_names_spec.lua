@@ -206,6 +206,50 @@ return function(H)
       detect.scan(real .. "/detect")
     end)
     eq(table.concat(scanned, " "), real .. "/detect/lua/only_real.lua", "patterns.detect: the root")
+
+    -- ── dev scanners over sibling repos ─────────────────────────────────
+    local helper = table.concat({
+      "local function helper(x, y)",
+      "  local total = x + y",
+      "  if total > 10 then",
+      "    return total * 2",
+      "  end",
+      "  return total",
+      "end",
+      "local last_sent_at = 0",
+      "local pending_timer = nil",
+      "local function push(t)",
+      "  if t - last_sent_at >= 150 then last_sent_at = t return end",
+      "  if pending_timer then pending_timer:stop() end",
+      "  pending_timer = (vim.uv or vim.loop).new_timer()",
+      "  pending_timer:start(150, 0, function() end)",
+      "end",
+      "local t0 = vim.uv.hrtime()",
+      "local say = vim.notify",
+    }, "\n")
+    local repos = real .. "/repos"
+    write(repos .. "/one.nvim/lua/one.lua", helper)
+    write(repos .. "/two.nvim/lua/two.lua", helper)
+    write(repos .. "/two.nvim/lua/TESTS/t.lua", helper)
+
+    ---@return string  the files a scanner reported, sorted, each once
+    local function files_of(findings)
+      local seen, out = {}, {}
+      for _, f in ipairs(findings) do
+        local name = f.repo .. "/" .. f.file
+        if not seen[name] then
+          seen[name] = true
+          out[#out + 1] = name
+        end
+      end
+      table.sort(out)
+      return table.concat(out, " ")
+    end
+    local both = "one.nvim/lua/one.lua two.nvim/lua/two.lua"
+    eq(files_of(require("lib.nvim.dev.handrolled_scan").scan(repos)), both, "handrolled_scan")
+    eq(files_of(require("lib.nvim.dev.notify_scan").scan(repos)), both, "notify_scan")
+    local groups = require("lib.nvim.dev.duplicates").scan(repos)
+    eq(groups[1] and table.concat(groups[1].repos, " "), "one.nvim two.nvim", "duplicates")
   end
 
   vim.env.LIB_REAL_SPEC = "val"

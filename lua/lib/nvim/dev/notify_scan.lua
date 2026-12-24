@@ -126,16 +126,15 @@ local function scan_repo(repo_dir, repo)
   for _, sub in ipairs({ "lua", "plugin" }) do
     local base = repo_dir .. "/" .. sub
     if vim.fn.isdirectory(base) == 1 then
-      for name, kind in
-        vim.fs.dir(base, {
-          depth = 20,
-          skip = function(dir)
-            return not SKIP_DIRS[dir]
-          end,
-        })
-      do
-        if kind == "file" and name:sub(-4) == ".lua" then
-          files[#files + 1] = sub .. "/" .. name
+      -- not `vim.fs.dir`: it expands `$NAME` in `base` and lists another folder
+      local found = require("lib.nvim.fs.collect_recursive").files(base, {
+        ignore = function(path, is_dir)
+          return is_dir and SKIP_DIRS[path:sub(#base + 2)] == true
+        end,
+      })
+      for _, path in ipairs(found) do
+        if path:sub(-4) == ".lua" then
+          files[#files + 1] = sub .. "/" .. path:sub(#base + 2)
         end
       end
     end
