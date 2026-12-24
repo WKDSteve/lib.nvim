@@ -391,7 +391,8 @@ function M.open(opts)
     -- mount, took the hooks of a compare that was already open away (its query was never
     -- re-run again). The autocmd goes with the prompt buffer, which is wiped when the
     -- state is left; `record = false` as for every throwaway hook (see `lib.nvim.ui.kit.surface`).
-    autocmd.create({ "TextChangedI", "TextChanged" }, function()
+    -- `TextChangedP`: the one that fires while a completion popup is open, see `lib.nvim.ui.kit.live_input`.
+    autocmd.create({ "TextChangedI", "TextChangedP", "TextChanged" }, function()
       schedule_change(pbuf)
     end, {
       buffer = pbuf,
