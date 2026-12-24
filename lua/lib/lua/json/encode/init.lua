@@ -12,7 +12,10 @@
 ---
 --- Semantics:
 ---   * strings        -> escaped per RFC 8259 (control chars as \u00XX)
----   * numbers        -> integers without trailing ".0"; NaN/Inf are an error
+---   * numbers        -> integers without trailing ".0", other values in the
+---                       shortest spelling that reads back the same; NaN,
+---                       Inf and integers in 2^53..2^64 (exclusive of 2^53,
+---                       where digits are already lost) are an error
 ---   * booleans, nil  -> true/false/null (nil only representable as a value
 ---                       inside nothing — top-level nil encodes to "null")
 ---   * lib.lua.null.NULL -> "null" (the shared sentinel for an explicit null
@@ -79,10 +82,27 @@ local function encode_number(n)
   -- Integral values without a fractional marker ("1", not "1.0").
   -- math.type exists on Lua 5.3+; the modulo check covers 5.1/LuaJIT.
   ---@diagnostic disable-next-line: deprecated
-  if (math.type and math.type(n) == "integer") or (n % 1 == 0 and math.abs(n) < 2 ^ 53) then
+  if math.type and math.type(n) == "integer" then
+    return tostring(n), nil
+  end
+  local size = math.abs(n)
+  if n % 1 == 0 and size <= 2 ^ 53 then
     return string.format("%.0f", n), nil
   end
-  return string.format("%.14g", n), nil
+  -- A double does not hold every integer up here: an ID read from text has
+  -- most likely lost digits already. Past the 64-bit range it is a float.
+  if size > 2 ^ 53 and size <= 2 ^ 64 then
+    return nil, ("cannot encode %.17g: integers beyond 2^53 are not exact"):format(n)
+  end
+  -- The shortest spelling that reads back as the same double.
+  local text
+  for digits = 15, 17 do
+    text = string.format("%." .. digits .. "g", n)
+    if tonumber(text) == n then
+      break
+    end
+  end
+  return text, nil
 end
 
 -- =========================================================

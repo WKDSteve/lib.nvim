@@ -28,8 +28,12 @@ Both `encode` and `pretty` return `encoded_string, nil` on success, or
 ## Semantics
 
 * **strings** — escaped per RFC 8259, control characters as `\u00XX`.
-* **numbers** — integers render without a trailing `.0`; `NaN`/`Infinity` are
-  a hard error (`nil, "cannot encode NaN"` / `"cannot encode Infinity"`).
+* **numbers** — integers render without a trailing `.0`, other values in the
+  shortest spelling that reads back as the same double. `NaN`/`Infinity` are a
+  hard error (`nil, "cannot encode NaN"` / `"cannot encode Infinity"`), and so
+  is a number above `2^53` and up to `2^64` in size: a double does not hold
+  every integer there, so an ID read from text has most likely lost digits.
+  Keep such IDs as strings.
 * **booleans / `nil`** — `true`/`false`/`null`. A bare top-level `nil` encodes
   to `"null"`.
 * **tables** — contiguous `1..n` integer keys encode as a JSON array
