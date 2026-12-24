@@ -18,7 +18,9 @@
 local M = {}
 
 local uv, fn = vim.uv or vim.loop, vim.fn
+local atomic = require("lib.nvim.fs.write.atomic")
 local mkdirp = require("lib.nvim.fs.mkdirp")
+local read = require("lib.nvim.fs.read")
 
 ---@internal
 ---@return boolean
@@ -105,7 +107,8 @@ function M.supported()
 end
 
 ---@internal
----Materialize the helper script under `stdpath("cache")`, once per session.
+---Materialize the helper script under `stdpath("cache")`. A file that is there is only taken when it
+---holds this very text: it can be the one of an older lib.nvim, or one cut short while it was written.
 ---
 ---`stdpath("cache")` is where Neovim *would* keep its cache, not a directory
 ---it promises already exists: nothing creates it until something writes
@@ -119,14 +122,15 @@ end
 local function ensure_script()
   local dir = fn.stdpath("cache")
   local path = dir .. "/lib_nvim_fs_lock.ps1"
-  if fn.filereadable(path) == 1 then
+  if read(path) == PS_SCRIPT then
     return path, nil
   end
   local made, mkerr = mkdirp(dir)
   if not made then
     return nil, tostring(mkerr)
   end
-  local ok, err = pcall(fn.writefile, vim.split(PS_SCRIPT, "\n"), path)
+  -- atomic: another Neovim's PowerShell may be reading it
+  local ok, err = atomic(path, PS_SCRIPT)
   if not ok then
     return nil, tostring(err)
   end

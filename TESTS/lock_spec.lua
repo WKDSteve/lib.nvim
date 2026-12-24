@@ -155,6 +155,33 @@ return function(H)
     end
   end
 
+  -- The helper script in the cache folder is this version's, whatever lay there before.
+  do
+    local cache = dir .. "cache"
+    vim.fn.mkdir(cache, "p")
+    local script = cache .. "/lib_nvim_fs_lock.ps1"
+    write_file(script, "# of an older version")
+    local ran
+    H.with_patched(vim.fn, "has", function(what)
+      return what == "win32" and 1 or 0
+    end, function()
+      H.with_patched(vim.fn, "stdpath", function()
+        return cache
+      end, function()
+        H.with_patched(vim, "system", function(argv)
+          ran = argv
+        end, function()
+          lock.who(dir .. "unlocked.txt", function() end)
+        end)
+      end)
+    end)
+    ok(ran and vim.tbl_contains(ran, script), "who: runs the script of the cache folder")
+    ok(
+      table.concat(vim.fn.readfile(script), "\n"):find("RmStartSession", 1, true) ~= nil,
+      "who: a script of another version is replaced"
+    )
+  end
+
   -- The probe must not disturb an open uv handle on an unrelated file, i.e.
   -- it acts on exactly the path it was given.
   do
