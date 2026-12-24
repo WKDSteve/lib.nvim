@@ -7,6 +7,8 @@ local tree = require("lib.nvim.bindings.usercmd.composer.tree")
 local format = require("lib.nvim.bindings.usercmd.composer.format")
 local write_to_file = require("lib.nvim.fs.write.to_file")
 
+local uv = vim.uv or vim.loop
+
 local M = {}
 
 local BEGIN = "<!-- lib.nvim:composer -->"
@@ -131,10 +133,17 @@ function M.write(entries, path, mode)
   local body = M.render(entries)
   if mode == "section" then
     local existing = ""
-    local f = io.open(path, "r")
+    local f, open_err = io.open(path, "r")
+    local content, read_err
     if f then
-      existing = f:read("*a") or ""
+      content, read_err = f:read("*a")
       f:close()
+    end
+    if content then
+      existing = content
+    elseif f or uv.fs_lstat(path) then
+      -- there, but not readable: what is written now would be all that is left of it
+      return false, ("could not read %s: %s"):format(path, tostring(open_err or read_err))
     end
     return write_to_file(path, splice_section(existing, body))
   end
