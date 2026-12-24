@@ -203,7 +203,8 @@ function M.who(path, cb, opts)
 
   local exe = (fn.executable("pwsh") == 1) and "pwsh" or "powershell"
   local timeout = (opts and opts.timeout) or 60000
-  vim.system(
+  local started, why = pcall(
+    vim.system,
     { exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", path },
     -- Its own working directory, not Neovim's: on Windows a process's cwd
     -- holds that folder, and the folder asked about is usually the one Neovim
@@ -236,6 +237,9 @@ function M.who(path, cb, opts)
       cb(holders, nil)
     end)
   )
+  if not started then
+    cb(nil, "PowerShell could not be started: " .. tostring(why))
+  end
 end
 
 ---Ready-made human-readable diagnosis: path facts, a live rename probe, and
@@ -246,7 +250,8 @@ end
 function M.report(path, cb)
   local lines = {
     "path:   " .. path,
-    "exists: " .. (fn.filereadable(path) == 1 and "yes" or "NO"),
+    -- not `filereadable`: a folder, and a file that may not be read, are there, too
+    "exists: " .. (uv.fs_stat(path) and "yes" or "NO"),
   }
 
   local ok, err = M.probe(path)

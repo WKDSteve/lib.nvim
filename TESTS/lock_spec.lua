@@ -182,6 +182,24 @@ return function(H)
     )
   end
 
+  -- A PowerShell that cannot be started is an answer, not an error out of `who`; a folder exists.
+  do
+    local got
+    H.with_patched(vim.fn, "has", function(what)
+      return what == "win32" and 1 or 0
+    end, function()
+      H.with_patched(vim, "system", function()
+        error("ENOENT: no such file or directory")
+      end, function()
+        lock.report((dir:gsub("/$", "")), function(lines)
+          got = table.concat(lines, "\n")
+        end)
+      end)
+    end)
+    ok(got and got:find("could not be started", 1, true), "report: says that PowerShell is missing")
+    ok(got:find("exists: yes", 1, true) ~= nil, "report: a folder exists")
+  end
+
   -- The probe must not disturb an open uv handle on an unrelated file, i.e.
   -- it acts on exactly the path it was given.
   do
