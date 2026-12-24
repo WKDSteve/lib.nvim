@@ -274,6 +274,7 @@ local specs = {
   "cache_spec.lua",
   "cache_invocation_spec.lua",
   "frecency_spec.lua",
+  "frecency_two_instances_spec.lua",
   "cwd_spec.lua",
   "project_store_spec.lua",
   "harvest_spec.lua",
