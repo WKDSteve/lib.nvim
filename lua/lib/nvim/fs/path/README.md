@@ -25,7 +25,8 @@ Otherwise it tries, in order: `raw` joined onto the Git root of the current
 working directory (via `lib.nvim.git`'s `repo_root()`), then `raw` resolved
 against the cwd directly — the first candidate that is `filereadable` wins;
 if neither is readable, the last candidate (the cwd-relative one) is returned
-anyway.
+anyway. Nothing in the name is expanded: `~/a` is the file `a` in a folder called
+`~`.
 
 ### `joinpath(parts)`
 
