@@ -44,8 +44,9 @@ local M = {}
 --- why. `cache.disk` backs the original bytes up next to it before
 --- returning here (and refuses the later save when it could not), so
 --- proceeding with an empty set below does not lose anything -- but staying
---- silent about it would, since nothing else ever surfaces the cause. A warning (not a hard refusal) keeps this from
---- blocking every future `mark_seen` behind one broken file.
+--- silent about it would, since nothing else ever surfaces the cause. A
+--- warning (not a hard refusal) keeps this from blocking every future
+--- `mark_seen` behind one broken file.
 ---@param cache_opts Lib.Cache.Opts|nil
 ---@return table<string, boolean>
 local function load_seen(cache_opts)
