@@ -250,6 +250,33 @@ return function(H)
     "fd command: the options become fd's switches"
   )
 
+  -- Windows, Neovim up to 0.11: a program of the open project is not the tool
+  do
+    local windows = package.loaded["lib.nvim.cross.platform.is_windows"]
+    package.loaded["lib.nvim.cross.platform.is_windows"] = function()
+      return true
+    end
+    package.loaded["lib.nvim.fs.fast"] = nil -- (no program resolved yet)
+    local fresh = require("lib.nvim.fs.fast")
+    local here = true
+    local tiers = {}
+    H.with_patched(vim.fn, "executable", function(name)
+      return name == "rg" and 1 or 0
+    end, function()
+      H.with_patched(vim.fn, "exepath", function(name)
+        return (here and uv.cwd() or "/tools") .. "/" .. name .. ".exe"
+      end, function()
+        tiers[1] = fresh.tier()
+        here = false
+        tiers[2] = fresh.tier()
+      end)
+    end)
+    package.loaded["lib.nvim.fs.fast"] = fast
+    package.loaded["lib.nvim.cross.platform.is_windows"] = windows
+    eq(tiers[1], "lua", "Windows: an rg.exe in the current directory is not started")
+    eq(tiers[2], "rg", "Windows: the one on PATH is")
+  end
+
   -- a relative root may start with a dash: it is a folder, not a switch
   for _, tier in ipairs({ "fd", "rg" }) do
     local dashed = fast.command(tier, tier, "-odd", {})
