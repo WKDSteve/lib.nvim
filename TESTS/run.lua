@@ -152,6 +152,7 @@ local specs = {
   "view_file_spec.lua",
   "markdown_link_cursor_spec.lua",
   "window_previous_spec.lua",
+  "normal_buffer_edit_spec.lua",
   "run_argv_spec.lua",
   "run_spec.lua",
   "spawn_env_spec.lua",
