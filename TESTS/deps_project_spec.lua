@@ -400,6 +400,32 @@ return function(H)
     eq(after.failed, nil, "scan: the next scan of that root walks again")
     eq(after.keys["*.lua"].count, 4, "scan: and counts normally")
 
+    -- A scan with a filter of its own is not the answer for somebody without it, from the cache or a running walk.
+    project.forget()
+    local function no_lua(path)
+      return path:sub(-4) == ".lua"
+    end
+    local filtered, plain
+    project.scan(root, { ignore = no_lua }, function(s)
+      filtered = s
+    end)
+    project.scan(root, nil, function(s)
+      plain = s
+    end)
+    vim.wait(5000, function()
+      return filtered ~= nil and plain ~= nil
+    end, 5)
+    eq(filtered.keys["*.lua"], nil, "filter: applied")
+    ok(plain.keys["*.lua"], "filter: a running walk with a filter is not shared with a plain one")
+    project.forget()
+    await(function(done)
+      project.scan(root, { ignore = no_lua }, done)
+    end)
+    local unfiltered = await(function(done)
+      project.scan(root, nil, done)
+    end)
+    ok(unfiltered.keys["*.lua"], "filter: nor is its cached scan")
+
     -- Limits.
     project.forget()
     local capped = await(function(done)

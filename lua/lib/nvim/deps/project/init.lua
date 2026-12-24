@@ -43,10 +43,10 @@ local DEFAULT_TTL = 600
 
 -- --------------------------------------------------------------------- scan
 
----@type table<string, Lib.Deps.Project.Scan> root -> last complete scan
+---@type table<string, { scan: Lib.Deps.Project.Scan, ignore: function|nil }> root -> last complete scan, and the caller's filter it was made with
 local CACHE = {}
 
----@type table<string, { waiters: (fun(scan: Lib.Deps.Project.Scan))[], cancel: fun() }> root -> walk in progress
+---@type table<string, { waiters: (fun(scan: Lib.Deps.Project.Scan))[], ignore: function|nil, cancel: fun() }> root and filter -> walk in progress
 local INFLIGHT = {}
 
 ---@internal
@@ -148,7 +148,9 @@ end
 ---same or smaller limits). Not cached: an unreadable root (a momentarily
 ---unreadable root would otherwise answer "nothing here" for the whole TTL)
 ---and a failed walk. Two callers asking for the same root while a walk is
----running share it (with the first caller's limits).
+---running share it (with the first caller's limits). A cached scan and a
+---running walk answer only callers with the same `opts.ignore` (the same
+---function, or none).
 ---
 ---`on_done` always runs on the main loop, also for a cache hit.
 ---@param root string
@@ -167,7 +169,9 @@ function M.scan(root, opts, on_done)
     max_ms = opts.max_ms or defaults.max_ms,
   }
 
-  local hit = CACHE[root]
+  local cached = CACHE[root]
+  -- counted with another filter it is the answer to another question
+  local hit = cached and cached.ignore == opts.ignore and cached.scan or nil
   if hit and not opts.refresh and os.time() - hit.at < ttl and covers(hit, limits) then
     local cancelled = false
     vim.schedule(function()
@@ -180,10 +184,12 @@ function M.scan(root, opts, on_done)
     end
   end
 
-  local flight = INFLIGHT[root]
+  -- (the flight holds the filter, so its address names no other one meanwhile)
+  local key = root .. "\0" .. tostring(opts.ignore)
+  local flight = INFLIGHT[key]
   if not flight then
-    flight = { waiters = {}, cancel = function() end }
-    INFLIGHT[root] = flight
+    flight = { waiters = {}, ignore = opts.ignore, cancel = function() end }
+    INFLIGHT[key] = flight
     local walk_opts = {
       ignore = opts.ignore or M.default_ignore(),
       max_files = limits.max_files,
@@ -191,8 +197,8 @@ function M.scan(root, opts, on_done)
       max_ms = limits.max_ms,
     }
     flight.cancel = require("lib.nvim.deps.project.walk").run(root, walk_opts, function(result)
-      if INFLIGHT[root] == flight then
-        INFLIGHT[root] = nil
+      if INFLIGHT[key] == flight then
+        INFLIGHT[key] = nil
       end
       ---@type Lib.Deps.Project.Scan
       local scan = {
@@ -206,7 +212,7 @@ function M.scan(root, opts, on_done)
         at = os.time(),
       }
       if not result.failed and not result.root_unreadable then
-        CACHE[root] = scan
+        CACHE[root] = { scan = scan, ignore = opts.ignore }
       end
       -- Over a copy: a waiter may cancel itself (or a later one, which then
       -- stays quiet) while it runs, and one that raises must not starve the rest.
@@ -232,8 +238,8 @@ function M.scan(root, opts, on_done)
         break
       end
     end
-    if #flight.waiters == 0 and INFLIGHT[root] == flight then
-      INFLIGHT[root] = nil
+    if #flight.waiters == 0 and INFLIGHT[key] == flight then
+      INFLIGHT[key] = nil
       flight.cancel()
     end
   end
