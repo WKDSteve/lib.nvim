@@ -19,6 +19,9 @@
 ---Open a file by its real name; raises Neovim's own error.
 ---@alias Lib.Buffer.OpenLiteral fun(path: string, opts?: Lib.Buffer.OpenLiteralOpts)
 
+---Hold a place or a range; the returned function answers where it is by now, nil when it is lost.
+---@alias Lib.Buffer.Hold fun(buf: integer, from: integer[], to?: integer[]): fun(): integer[]|nil
+
 ---A single positional text edit. Rows are 0-indexed, columns are byte
 ---offsets, `end_row`/`end_col` are exclusive -- the same convention as
 ---`nvim_buf_set_text`/LSP `TextEdit`.
