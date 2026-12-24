@@ -59,11 +59,9 @@ M.basenames = {
 --- Lua-style patterns (used by Telescope / grep-like tools).
 --- @type string[]
 M.patterns = {
-  --- CDX: matches literal "package.lock.json" — npm's lockfile is
-  --- "package-lock.json", so this pattern never fires. Likely `package%-lock%.json`.
-  "package%.lock.json",
-  "pnpm%-lock.yaml",
-  "yarn.lock",
+  "package%-lock%.json",
+  "pnpm%-lock%.yaml",
+  "yarn%.lock",
 
   "%.class",
   "%.pyc",
@@ -111,13 +109,14 @@ function M.as_luals_patterns()
   return out
 end
 
---- Combine basenames and patterns for Telescope file_ignore_patterns.
+--- Combine basenames and patterns for Telescope file_ignore_patterns. Telescope reads each entry as a Lua
+--- pattern, so the names are escaped: the `-` in "zig-cache" would be a repetition and never match the folder.
 --- @return string[]
 function M.as_telescope_patterns()
   local out = {}
 
   for _, name in ipairs(M.basenames) do
-    out[#out + 1] = name
+    out[#out + 1] = vim.pesc(name)
   end
 
   for _, pat in ipairs(M.patterns) do
