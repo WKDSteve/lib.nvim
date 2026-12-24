@@ -134,6 +134,58 @@ return function(H)
   local abc2 = o("scratch://abc-x-y.log", { "again" })
   ok(api.nvim_buf_is_valid(abc2) and abc2 ~= abc, "a wiped name opens a new buffer")
 
+  -- `:bdelete` keeps number and name but resets the options; the buffer came
+  -- back as a file buffer, "modified" after its first content.
+  local function is_scratch(buf, what)
+    local bo = vim.bo[buf]
+    eq(bo.buftype, "nofile", what .. ": buftype")
+    eq(bo.bufhidden, "hide", what .. ": bufhidden")
+    eq(bo.swapfile, false, what .. ": swapfile")
+    eq(bo.modeline, false, what .. ": modeline")
+    eq(bo.buflisted, false, what .. ": buflisted")
+    eq(bo.modified, false, what .. ": not modified")
+  end
+  local swapfile, modeline = vim.go.swapfile, vim.go.modeline
+  vim.go.swapfile, vim.go.modeline = true, true
+  local file = vim.fn.tempname() .. "-ons.log"
+  vim.fn.writefile({ "on disk" }, file)
+  for _, name in ipairs({ "scratch://deleted[1].log", file }) do
+    local d = o(name, { "first" })
+    is_scratch(d, "fresh")
+
+    vim.cmd("silent! only | enew")
+    vim.cmd("bdelete " .. d)
+    eq(vim.bo[d].buftype, "", "fixture: :bdelete reset the options")
+    eq(o(name, { "second" }, { modifiable = false }), d, "after :bdelete: same buffer")
+    is_scratch(d, "after :bdelete")
+    eq(vim.bo[d].modifiable, false, "after :bdelete: opts.modifiable holds")
+    eq(lines_of(d), "second", "after :bdelete: its content")
+
+    vim.cmd("silent! only | enew")
+    vim.cmd("bdelete " .. d)
+    eq(o(name), d, "after :bdelete, no lines: same buffer")
+    is_scratch(d, "after :bdelete, no lines")
+    eq(lines_of(d), "", "after :bdelete, no lines: empty, the file of that name is not read")
+
+    -- Opened by hand in between: loaded again, but as a file buffer.
+    vim.cmd("silent! only | enew")
+    vim.cmd("bdelete " .. d)
+    vim.cmd("buffer " .. d)
+    eq(vim.bo[d].buftype, "", "fixture: :buffer does not bring the options back")
+    vim.cmd("enew")
+    eq(o(name, { "third" }), d, "after :bdelete and :buffer: same buffer")
+    is_scratch(d, "after :bdelete and :buffer")
+    api.nvim_buf_delete(d, { force = true })
+  end
+
+  -- Someone's open file of that name is not turned into a scratch buffer.
+  local theirs = vim.fn.bufadd(file)
+  vim.fn.bufload(theirs)
+  eq(o(file), theirs, "an open file of that name is found")
+  eq(vim.bo[theirs].buftype, "", "an open file of that name keeps its buftype")
+  vim.go.swapfile, vim.go.modeline = swapfile, modeline
+  vim.fn.delete(file)
+
   -- Bad names fail loudly.
   ok(not pcall(open, ""), "empty name raises")
   ok(not pcall(open, nil), "nil name raises")

@@ -255,6 +255,11 @@ and `*`, `?`, `[`, `%`, `#` in a name are plain characters, not wildcards.
 A plain name (without `scheme://`) is stored as an absolute path below the
 cwd, like any `nvim_buf_set_name`. An empty name raises.
 
+`:bdelete` keeps the buffer but resets its options; the next call makes it a
+scratch buffer again (`nofile`, `bufhidden=hide`, no swapfile, no modeline,
+unlisted). A loaded buffer of that name that this function did not create
+keeps its options.
+
 ---
 
 ### `is_usable_window(winid) -> boolean` / `target_window(opts?) -> winid|nil`
