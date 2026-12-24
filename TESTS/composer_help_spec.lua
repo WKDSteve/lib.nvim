@@ -308,6 +308,18 @@ return function(H)
     "Verb ab ",
     "insert: control characters never reach the line"
   )
+  -- A pick is one token, whatever is in it: read back it is the value that was picked.
+  for _, quotes in ipairs({ false, true }) do
+    for _, value in ipairs({ "my key", [[C:\my dir\]], [[--name=a b\ c]], [["quoted" x]], "it's" }) do
+      s = help.parse_line("Verb set ", quotes)
+      local back = help.parse_line(help.insertion(s, { insert = value }), quotes)
+      eq(
+        table.concat(back.committed, "|"),
+        "set|" .. value,
+        ("insert: %s stays one value (quotes: %s)"):format(value, tostring(quotes))
+      )
+    end
+  end
 
   -- ------------------------------------------------------------ ui items
   local items, first = help_ui.build_items(arg_level.items)
@@ -940,6 +952,31 @@ return function(H)
     eq(help.open(root, open_state, { restore = "Demo go " }), true, "open: a pick opens")
     eq(#fed_keys, 1, "open: a pick feeds the line once")
     eq(fed_keys[1], ":Demo go show ", "open: ... with the pick on it")
+
+    -- The typed part of a value with a blank is escaped; the values it is compared with are not.
+    local blanks = tree.build({
+      {
+        path = { "set" },
+        args = { { name = "key", type = "enum", enum = { "my key", "my kite", "other" } } },
+        run = noop,
+      },
+    })
+    for _, typed in ipairs({ { [[Demo set my\ ke]], false }, { [[Demo set "my ke]], true } }) do
+      reset()
+      local offered = {}
+      ui_script = function(rows, o)
+        for _, row in ipairs(rows) do
+          if row.insert then
+            offered[#offered + 1] = row
+          end
+        end
+        o.on_pick(offered[1])
+        return true
+      end
+      help.open(blanks, help.parse_line(typed[1], typed[2]), {})
+      eq(#offered, 1, "open: narrowed by what was typed: " .. typed[1])
+      eq(fed_keys[1], [[:Demo set my\ key ]], "open: ... and the pick is one token")
+    end
 
     -- Esc: the typed line comes back, once, however often the cancel path fires.
     reset()

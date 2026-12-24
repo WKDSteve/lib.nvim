@@ -40,6 +40,7 @@ local mapped
 ---@field base      string    # command line up to (excluding) the token being typed
 ---@field committed string[]  # finished tokens after the verb
 ---@field lead      string    # the token being typed ("" when the line ends in a space)
+---@field quotes?   boolean   # the verb reads `'...'` / `"..."` itself (`spec.quotes`)
 
 --- Whether the help is on for a verb spec.
 ---@param spec Lib.UserCmd.Composer.Spec|nil
@@ -150,16 +151,22 @@ function M.parse_line(line, quotes)
   if not base:match("%s$") then
     base = base .. " "
   end
-  return { name = name, base = base, committed = tokens, lead = lead }
+  return { name = name, base = base, committed = tokens, lead = lead, quotes = quotes }
 end
 
 --- The command line after picking `entry`: everything before the typed
---- token, then the pick (and a space unless it continues, like `--type=`).
+--- token, then the pick (and a space unless it continues, like `--type=`). The
+--- pick is one token: a blank or backslash in it is escaped, and so is the quote
+--- it starts with where the verb reads quotes itself.
 ---@param state Lib.UserCmd.Composer.Help.State
 ---@param entry Lib.UserCmd.Composer.Help.Entry
 ---@return string
 function M.insertion(state, entry)
-  local text = (entry.insert or ""):gsub("%c", "")
+  local plain = (entry.insert or ""):gsub("%c", "")
+  local text = escape(plain)
+  if state.quotes and text:match("^[\"']") then
+    text = "\\" .. text
+  end
   return state.base .. text .. (entry.partial and "" or " ")
 end
 
@@ -252,7 +259,14 @@ function M.open(root, state, opts)
   -- in `enum`, a `desc` that is no string) must not cost the user the line the
   -- key has already left, nor the caller its fallback.
   local opened = false
-  local ok, result = pcall(entries_mod.compute, root, state.committed, state.lead)
+  -- What is offered is compared with the value typed so far, not with its escapes.
+  local lead = state.lead
+  if state.quotes and lead ~= "" then
+    lead = quoted_tokens.split_quoted(lead)[1].value
+  else
+    lead = unescape(lead)
+  end
+  local ok, result = pcall(entries_mod.compute, root, state.committed, lead)
   if ok then
     local ok_ui, shown =
       pcall(require("lib.nvim.bindings.usercmd.composer.help.ui").open, result.items, {
@@ -342,7 +356,8 @@ function M.on_dispatch(name, spec, root, tokens, reason, fallback, cmd_opts)
     .. bang
     .. " "
     .. (#tokens > 0 and (table.concat(vim.tbl_map(escape, tokens), " ") .. " ") or "")
-  local state = { name = name, base = base, committed = tokens, lead = "" }
+  local state =
+    { name = name, base = base, committed = tokens, lead = "", quotes = spec.quotes == true }
   local title = reason and (":" .. name .. " - " .. reason) or nil
   -- Scheduled: the command that called us is still on the stack, and a float
   -- opened inside it is closed again by the command line's own redraw.
