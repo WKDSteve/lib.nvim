@@ -73,6 +73,7 @@ return function(H)
   dm.close(res)
 
   -- tab
+  local bufs_before = #vim.api.nvim_list_bufs()
   res = assert(dm.open_n_way({ a, b, c, d }, "tab"))
   eq(#res.windows, 4, "four-way diff")
   ok(vim.api.nvim_get_current_tabpage() ~= start_tab, "the tab view opens a new tab")
@@ -81,6 +82,7 @@ return function(H)
     ok(diff_on(w), "diff on in the tab view")
   end
   dm.close(res)
+  eq(#vim.api.nvim_list_bufs(), bufs_before, "the tab view leaves no empty buffer behind")
   vim.api.nvim_set_current_tabpage(start_tab)
   vim.cmd("silent! tabonly")
 
