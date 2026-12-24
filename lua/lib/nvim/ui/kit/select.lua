@@ -31,6 +31,7 @@
 
 local chooser = require("lib.nvim.ui.kit.chooser")
 local hook = require("lib.nvim.ui.kit.hook")
+local modal = require("lib.nvim.ui.kit.modal")
 
 local M = {}
 
@@ -211,11 +212,18 @@ function M.open(opts)
     -- The chooser closes the surface BEFORE invoking on_select (submit()
     -- calls close(), then the callback), so on_close alone cannot tell a
     -- dismissal from a selection. Defer one tick to let a real selection
-    -- flip `chose` first.
+    -- flip `chose` first. Until then the kit counts as busy: a question waiting in `kit.ask`
+    -- would open before `on_cancel` has run, and the next dialog opened there would answer it.
     surf:on_close(function()
+      local release = modal.hold()
       vim.schedule(function()
+        local ok, err = true, nil
         if not chose then
-          cancel()
+          ok, err = pcall(cancel)
+        end
+        release()
+        if not ok then
+          error(err, 0)
         end
       end)
     end)

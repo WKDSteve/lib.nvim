@@ -202,6 +202,7 @@ local specs = {
   "ui_kit_confirm_keys_spec.lua",
   "ui_kit_confirm_hotkeys_spec.lua",
   "ui_kit_ask_modal_spec.lua",
+  "ui_kit_select_cancel_order_spec.lua",
   "ui_kit_dialog_hook_spec.lua",
   "ui_kit_lazy_spec.lua",
   "window_close_on_focus_lost_spec.lua",
