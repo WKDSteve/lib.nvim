@@ -140,6 +140,43 @@ return function(H)
     ui_kit.ask_calls[#ui_kit.ask_calls].on_answer("Yes, finish", 2)
     eq(accepted_list[3], true, "and it answers")
 
+    -- typed: the button only leads on, the word decides; both steps can say no
+    local typed_list = {}
+    local function typed_step(choice)
+      dialog.typed("For good?", "delete", function(yes)
+        typed_list[#typed_list + 1] = yes
+      end)
+      local asked = ui_kit.ask_calls[#ui_kit.ask_calls]
+      asked.on_answer(choice)
+      return asked
+    end
+    local step = typed_step(nil)
+    eq(step.choices, "&Cancel\nD&elete …", "typed: no button is picked with d")
+    eq(step.default, 1, "typed: cancel is focused")
+    typed_step("Cancel")
+    same(typed_list, { false, false }, "typed: dismissed, cancelled")
+    eq(#ui_kit.input_calls, 0, "typed: no line then")
+    for _, text in ipairs({ "d", "", " delete " }) do
+      typed_step("Delete …")
+      ui_kit.input_calls[#ui_kit.input_calls].on_submit(text)
+    end
+    typed_step("Delete …")
+    ui_kit.input_calls[#ui_kit.input_calls].on_cancel()
+    same(typed_list, { false, false, false, false, true, false }, "typed: only the word is a yes")
+    ui_kit.input_calls = {}
+    local ways = {}
+    for _, choice in ipairs({ "To the trash", "Cancel", "Delete …" }) do
+      dialog.typed("For good?", "delete", function(yes, instead)
+        ways[#ways + 1] = { yes, instead }
+      end, { instead = "To the &trash" })
+      step = ui_kit.ask_calls[#ui_kit.ask_calls]
+      step.on_answer(choice)
+    end
+    eq(step.choices, "&Cancel\nTo the &trash\nD&elete …", "typed: a third button between them")
+    ui_kit.input_calls[1].on_submit("delete")
+    same(ways, { { false, true }, { false, false }, { true, false } }, "typed: the less final way")
+    ui_kit.input_calls = {}
+
     -- input: callback style (vim.ui.input) and kit style
     got = {}
     used = dialog.input({ prompt = "Name", default = "x" }, function(v)

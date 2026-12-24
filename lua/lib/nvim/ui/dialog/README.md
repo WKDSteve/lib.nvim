@@ -92,3 +92,15 @@ stays a native call and is listed in the exception list of the rule against nati
 ## `yesno`
 
 `dialog.yesno(question, yes_label, cb, opts)`: "No" is the first and focused button, `Yes, <label>` the second, `n`/`y` are keys, `cb(accepted)` once (`false` when dismissed). `opts.unprompted` asks through `ask` (waits behind an open dialog, ignores typed-ahead keys); `kind`, `title`, `max_wait_ms` are passed on.
+
+## `typed`
+
+`dialog.typed(question, word, cb, opts)`: before something is lost for good, at a moment the user did not pick. First the
+question (through `ask`) with "Cancel" focused and a second button that only leads on; then a line in which `word` has to
+be typed. `cb(yes)` once. No key typed ahead can say yes. Without a UI nobody can answer it: check
+`#vim.api.nvim_list_uis() > 0` first and say why nothing was done. `opts.instead` (`"To the &trash"`) is a third button
+for a way that is less final: `cb(false, true)`, with nothing to type.
+
+```lua
+dialog.typed("There is no trash for a.txt. Delete it for good?", "delete", function(yes) end)
+```

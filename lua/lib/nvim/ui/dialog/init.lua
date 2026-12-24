@@ -358,6 +358,50 @@ function M.yesno(question, yes_label, cb, opts)
   })
 end
 
+--- The question before something is lost for good, asked at a moment the person did not pick. Two steps, because it
+--- opens under hands that are typing for something else:
+---
+---   1. the question, through `ask`, with "Cancel" (focused) and one more button. That one only leads on, so no key at all
+---      is dangerous here, and its key is not the first letter of the word (`d` deletes in many lists);
+---   2. a line in which `word` has to be typed. Anything else, an empty line or <Esc> is a no.
+---
+--- `opts.instead` is the label of a third button, for a way that is less final: `cb(false, true)`, nothing to type. Its key
+--- is the one its `&` marks, or none.
+---
+--- `cb(yes, instead)` is called once. Without a UI nobody can type: check that before, and say why nothing was done.
+---@param question string
+---@param word string  # what has to be typed, two letters or more; also the label of the second button
+---@param cb fun(yes: boolean, instead: boolean)
+---@param opts? { title?: string, max_wait_ms?: integer, instead?: string }
+---@return Lib.UI.Dialog.Backend backend  # of the first step
+function M.typed(question, word, cb, opts)
+  opts = opts or {}
+  local on = word:sub(1, 1):upper() .. word:sub(2) .. " …"
+  return M.ask({
+    question = question,
+    choices = "&Cancel\n"
+      .. (opts.instead and opts.instead .. "\n" or "")
+      .. on:sub(1, 1)
+      .. "&"
+      .. on:sub(2),
+    default = 1,
+    kind = "danger",
+    title = opts.title,
+    max_wait_ms = opts.max_wait_ms,
+    on_answer = function(choice)
+      if choice ~= on then
+        return cb(
+          false,
+          choice ~= nil and opts.instead ~= nil and choice == opts.instead:gsub("&", "", 1)
+        )
+      end
+      M.input({ prompt = ('Type "%s" to go on: '):format(word) }, function(text)
+        cb(text ~= nil and vim.trim(text) == word, false)
+      end)
+    end,
+  })
+end
+
 --- Map `vim.fn.confirm`'s fifth argument to a kit `kind`.
 local KIND_OF_TYPE = { Error = "danger", Warning = "warn", Info = "info" }
 
