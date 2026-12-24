@@ -93,6 +93,7 @@ local specs = {
   "notify_popup_spec.lua",
   "notify_popup_fallback_spec.lua",
   "notify_min_level_spec.lua",
+  "notify_min_level_fast_spec.lua",
   "pick_spec.lua",
   "pick_core_query_spec.lua",
   "pick_core_fzf_spec.lua",
