@@ -259,18 +259,54 @@ function M.ensure_command()
   end)
 end
 
+---@internal
+--- Close the playground when its tab is the only one left (`:tabclose` refuses that one): its windows close, and
+--- if there is no other, the last of them goes back to a buffer the user has.
+---@param bufs integer[] the playground's own buffers
+---@param from_buf integer the buffer the playground was opened from
+---@param options table<string, any> window options as they were before the playground set its own
+local function leave_last_tab(bufs, from_buf, options)
+  local own = {}
+  for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+    if vim.tbl_contains(bufs, api.nvim_win_get_buf(win)) then
+      own[#own + 1] = win
+    end
+  end
+  for _, win in ipairs(own) do
+    if not pcall(api.nvim_win_close, win, true) then
+      -- the last window: Neovim always shows some buffer
+      local target = api.nvim_buf_is_loaded(from_buf) and from_buf or nil
+      for _, buf in ipairs(api.nvim_list_bufs()) do
+        target = target or (vim.bo[buf].buflisted and buf or nil)
+      end
+      if target then
+        api.nvim_win_set_buf(win, target)
+      else
+        api.nvim_win_call(win, function()
+          vim.cmd("enew")
+        end)
+      end
+      for name, value in pairs(options) do
+        api.nvim_set_option_value(name, value, { win = win })
+      end
+    end
+  end
+end
+
 --- Open the live theme playground in a new tab (config left, preview right).
 ---@return integer config_buf, integer preview_buf
 function M.open()
   M.ensure_command()
 
-  vim.cmd("tabnew")
-  local config_win = api.nvim_get_current_win()
+  local from_buf = api.nvim_get_current_buf()
   local config_buf = api.nvim_create_buf(false, true)
+  -- The tab opens on the config buffer itself. `:tabnew` would open it on an empty buffer of its own, which stays
+  -- in the buffer list once the playground is gone, however it was closed.
+  vim.cmd(("tab sbuffer %d"):format(config_buf))
+  local config_win = api.nvim_get_current_win()
   api.nvim_set_option_value("bufhidden", "wipe", { buf = config_buf })
   api.nvim_set_option_value("filetype", "lua", { buf = config_buf })
   api.nvim_buf_set_lines(config_buf, 0, -1, false, initial_lines())
-  api.nvim_win_set_buf(config_win, config_buf)
 
   vim.cmd("rightbelow vsplit") -- preview window to the right
   local preview_win = api.nvim_get_current_win()
@@ -278,6 +314,8 @@ function M.open()
   api.nvim_set_option_value("bufhidden", "wipe", { buf = preview_buf })
   api.nvim_set_option_value("modifiable", false, { buf = preview_buf })
   api.nvim_win_set_buf(preview_win, preview_buf)
+  local options =
+    { wrap = vim.wo[preview_win].wrap, winhighlight = vim.wo[preview_win].winhighlight }
   api.nvim_set_option_value("wrap", false, { win = preview_win })
 
   -- Live re-render as the config changes, debounced (SEC-50): eval_config
@@ -340,9 +378,13 @@ function M.open()
     if orig_scheme and orig_scheme ~= vim.g.colors_name then
       pcall(vim.cmd.colorscheme, orig_scheme)
     end
-    pcall(function()
-      vim.cmd("tabclose")
-    end)
+    if #api.nvim_list_tabpages() > 1 then
+      pcall(function()
+        vim.cmd("tabclose")
+      end)
+    else
+      leave_last_tab({ config_buf, preview_buf }, from_buf, options)
+    end
   end
   for _, b in ipairs({ config_buf, preview_buf }) do
     vim.keymap.set("n", "q", close, { buffer = b, nowait = true })
