@@ -169,6 +169,7 @@ its `run.lua` entry. `run.lua` is the authority for what runs.
 | `cli_script_template_spec.lua` | `templates/cli_script.lua` in a real child Neovim: the arguments reach `MODULE.run` unchanged, its number is the exit code (0/1/2), stdout stays the module's alone, and exit 3 with a message on stderr when the module raises or `lib.nvim` is nowhere. |
 | `terminal_host_osc_spec.lua` | `lib.nvim.terminal.host` (detection from an env table: WezTerm/iTerm2/Konsole/Kitty/Windows Terminal, empty variable, tmux hint) and `lib.nvim.terminal.osc` (sanitize, `user_var` name check and base64, tmux envelope, one-call `send`). |
 | `frecency_spec.lua` | `lib.nvim.frecency`: one handle per namespace (two handles on one file overwriting each other on flush is the kind of bug that surfaces months later), scoring, and persistence. |
+| `trash_names_spec.lua` | `fs.trash` hands every file name over literally on macOS, Linux and Windows; stand-ins record the arguments, the real trash is never used. |
 | `cwd_spec.lua`    | `lib.nvim.fs.chdir` (scopes, normalization, rejection), `lib.nvim.fs.dir_guard` (revert/bypass/update/release, `on_violation`), and `find_root`'s `skip_dirs` / `max_depth` bounds on both the plain and chain-caching paths. |
 | `project_store_spec.lua` | `lib.nvim.store.project`: per-project persisted key/value storage. |
 | `harvest_spec.lua` | `lib.nvim.harvest.{scope,render,sink,emit}`: collecting and rendering buffer/window "harvest" data through its scope/sink pipeline. |

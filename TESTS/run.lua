@@ -339,6 +339,7 @@ local specs = {
   "root_policy_spec.lua",
   "net_paginate_spec.lua",
   "trash_restore_spec.lua",
+  "trash_names_spec.lua",
   "to_absolute_spec.lua",
   "normkey_spec.lua",
   "small_helpers_spec.lua",
