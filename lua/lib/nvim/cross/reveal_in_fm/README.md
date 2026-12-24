@@ -20,13 +20,13 @@ and preview paths — are *open with the default app*, i.e.
 ## Platform dispatch
 
 - **Windows (native)**: [`win_reveal.ps1`](win_reveal.ps1), which runs
-  `explorer.exe /select,<path>` for a revealed file, `explorer.exe <dir>`
+  `explorer.exe /select,"<path>"` for a revealed file, `explorer.exe <dir>`
   otherwise, and then **brings the resulting window to the foreground** (see
   [below](#why-windows-needs-a-powershell-step)). The path is converted to
   backslashes first — explorer.exe does not reliably accept forward slashes,
   and `/select,C:/x/y` in particular opens the wrong folder instead of
-  failing. `/select,` and the path are a single argument: a space after the
-  comma makes explorer.exe drop the path and open Documents.
+  failing. A space after the comma makes explorer.exe drop the path and open
+  Documents; without the quotes it splits the path at a comma.
 - **WSL**: the same script through `powershell.exe`, after converting both
   the target and the script path with `wslpath -w`. When the target has no
   Windows-side equivalent, falls back to the Linux managers below.
@@ -66,7 +66,10 @@ instead of a guessed window title.
 
 If PowerShell or the script cannot be found, the module falls back to the
 plain `explorer.exe` spawn: a window behind other windows still beats no
-window.
+window. For a file that is [`explorer.lua`](explorer.lua), which hands over
+`/select,"<path>"` as it is: libuv would put the quotes around the whole
+argument. `select_args(path)` builds that text without starting anything. WSL
+quotes the argument itself, so there a path with a comma opens its folder.
 
 ## Usage
 
