@@ -32,22 +32,36 @@ local M = {}
 ---@field suffix? string                Suffix of the temporary copy (default ".tmp").
 
 ---@internal
---- A path ends where the next byte cannot continue a file name.
+--- Whether the character `c` (one byte, or a whole UTF-8 sequence) is part of a file name. Of those beyond ASCII
+--- letters are; a blank or a punctuation mark (a quote, an arrow, an ellipsis) stands beside the path.
 ---@param c string
 ---@return boolean
-local function continues_name(c)
-  return c ~= "" and c:match("[%w_%-%.~]") ~= nil
+local function in_name(c)
+  if c == "" or c:byte() < 128 then
+    return c:match("^[%w_%-%.~]") ~= nil
+  end
+  -- (not callable in a fast event: a letter is the likelier one, and a path left alone does no harm)
+  local ok, class = pcall(vim.fn.charclass, c)
+  return not ok or class > 1
 end
 
 ---@internal
---- A path starts where the previous byte cannot belong to a longer path: not a name character and not a
+--- A path ends where the next character cannot continue a file name.
+---@param after string  The text behind the hit (the first character of it is enough).
+---@return boolean
+local function continues_name(after)
+  return in_name(after:match("^[%z\1-\127\192-\255][\128-\191]*") or after:sub(1, 1))
+end
+
+---@internal
+--- A path starts where the previous character cannot belong to a longer path: not a name character and not a
 --- separator (`/srv/home/me` must not match the root `/home/me`).
 --- Exception: a root right behind a URL scheme (`oil:///home/me`, `file:///C:/x`, `term://~/x`) starts there.
 ---@param before string  The text in front of the hit (a window of it is enough).
 ---@return boolean
 local function continues_path(before)
-  local c = before:sub(-1)
-  if c == "" or c:match("[%w_%-%.~/\\]") == nil then
+  local c = before:match("[%z\1-\127\192-\255][\128-\191]*$") or before:sub(-1)
+  if c ~= "/" and c ~= "\\" and not in_name(c) then
     return false
   end
   return before:find("%a[%w+.%-]*://+$") == nil
@@ -88,7 +102,7 @@ local function boundary_replace(content, needle, replacement)
       break
     end
     if
-      continues_name(content:sub(e + 1, e + 1))
+      continues_name(content:sub(e + 1, e + 4))
       or continues_path(content:sub(math.max(1, s - 40), s - 1))
       or (needle == "~" and not is_home(content, s))
     then

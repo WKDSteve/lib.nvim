@@ -56,6 +56,21 @@ return function(H)
       "remap: not replaced in the middle of another path either"
     )
 
+    -- a letter beyond ASCII continues a name, a quotation mark or an arrow does not
+    for _, other in ipairs({ "/home/meü/x", "/home/me日本/x", "ü/home/me/x", "/home/me\252/x" }) do
+      eq(portable.make(other, { home }), other, "make: another folder's name: " .. other)
+    end
+    eq(
+      portable.make("„/home/me“ /home/me→/home/me… /home/me/ü", { home }),
+      "„{{HOME}}“ {{HOME}}→{{HOME}}… {{HOME}}/ü",
+      "make: punctuation beyond ASCII ends a path"
+    )
+    eq(
+      portable.resolve("/oldü/x /old/ü", {}, { remap = { ["/old"] = "/new" } }),
+      "/oldü/x /new/ü",
+      "remap: a letter beyond ASCII continues a name"
+    )
+
     -- of two remapped prefixes the longer one wins, whatever the order of the table
     for i = 1, 20 do
       local old = "/old" .. i
