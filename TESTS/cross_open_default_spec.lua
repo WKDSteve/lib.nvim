@@ -1,6 +1,5 @@
 -- TESTS/cross_open_default_spec.lua -- cross.open_default: which launcher a URL and a path get on
--- Windows. A path goes the way of a URL: in some calls explorer.exe splits its argument at commas.
--- A URL must go to rundll32 url.dll,FileProtocolHandler (ShellExecute in-process): given
+-- Windows, on every machine but the workstation (cross_open_default_role_spec.lua). A URL must go to rundll32 url.dll,FileProtocolHandler (ShellExecute in-process): given
 -- a URL with `?`, `&` or a `%xx` escape, explorer.exe opens the Documents folder in a hidden
 -- window instead of the browser and exits 1 as on success (measured 2026-10-14).
 ---@diagnostic disable: missing-fields
@@ -26,6 +25,12 @@ return function(H)
   end
 
   local captured
+  ---The program that was started, without its folder (cross_open_default_role_spec.lua looks at that).
+  local function program()
+    return captured[1]:match("[^/\\]*$")
+  end
+  local role = vim.env.NVIM_MACHINE_ROLE
+  vim.env.NVIM_MACHINE_ROLE = nil
   run.run_detached = function(argv)
     captured = argv
     return true
@@ -36,13 +41,13 @@ return function(H)
     local URL = "https://example.com/a?b=1&c=%3F"
 
     ok(open_default(URL), "a URL is dispatched")
-    eq(captured[1], "rundll32.exe", "windows: a URL goes to rundll32")
+    eq(program(), "rundll32.exe", "windows: a URL goes to rundll32")
     eq(captured[2], "url.dll,FileProtocolHandler", "through the ShellExecute entry point")
     eq(captured[3], URL, "with the URL untouched: ?, & and %xx survive")
     eq(#captured, 3, "and nothing else")
 
     ok(open_default("www.example.com/x?y=1"), "a www. target is a URL too")
-    eq(captured[1], "rundll32.exe", "and also goes to rundll32")
+    eq(program(), "rundll32.exe", "and also goes to rundll32")
 
     -- Non-http schemes are handed over untouched, not mangled into a path.
     for _, uri in ipairs({
@@ -52,7 +57,7 @@ return function(H)
       "magnet:?xt=urn:btih:abc",
     }) do
       ok(open_default(uri), uri .. " is dispatched")
-      eq(captured[1], "rundll32.exe", uri .. " goes to rundll32")
+      eq(program(), "rundll32.exe", uri .. " goes to rundll32")
       eq(captured[3], uri, uri .. " arrives unchanged")
     end
     -- rundll32 reads the rest of its command line as the address.
@@ -83,7 +88,7 @@ return function(H)
     -- A drive letter or a relative path is still a path.
     for _, path in ipairs({ "C:\\x", "C:/x/y.txt", "./rel.txt", "rel.txt" }) do
       ok(open_default(path), path .. " is dispatched")
-      eq(captured[1], "rundll32.exe", path .. " goes to rundll32")
+      eq(program(), "rundll32.exe", path .. " goes to rundll32")
       ok(
         captured[3]:find("\\", 1, true) and not captured[3]:find("/", 1, true),
         path .. " stays a path"
@@ -172,13 +177,13 @@ return function(H)
       return true
     end
     ok(open_default(URL), "wsl: a URL is dispatched")
-    eq(captured[1], "rundll32.exe", "wsl: a URL goes to rundll32")
+    eq(program(), "rundll32.exe", "wsl: a URL goes to rundll32")
     eq(captured[3], URL, "untouched")
     H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function()
       return "\\\\wsl.localhost\\Distro\\srv\\a, b\\"
     end, function()
       ok(open_default("/srv/a, b/"), "wsl: a folder is dispatched")
-      eq(captured[1], "rundll32.exe", "wsl: a path goes to rundll32")
+      eq(program(), "rundll32.exe", "wsl: a path goes to rundll32")
       eq(
         captured[3],
         "\\\\wsl.localhost\\Distro\\srv\\a, b",
@@ -230,6 +235,7 @@ return function(H)
   end)
 
   run.run_detached = real_detached
+  vim.env.NVIM_MACHINE_ROLE = role
   -- Iterate the names, not `pairs(saved)`: a module that was not loaded before has no entry in
   -- `saved`, so `pairs` skipped it and the mock (is_windows/is_wsl = true) leaked into every
   -- later spec of the run.

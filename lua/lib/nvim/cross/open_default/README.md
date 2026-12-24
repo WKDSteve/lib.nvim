@@ -12,8 +12,8 @@ plugins (markdown.nvim's own copy, for one, has no WSL handling at all).
 Platform dispatch:
 
 - **Windows (native)**: `rundll32 url.dll,FileProtocolHandler <target>`
-  (ShellExecute), a path absolute and with backslashes. A path not to
-  `explorer.exe`: that splits its argument at commas in some calls.
+  (ShellExecute), a path absolute and with backslashes. On the
+  [workstation](#nvim_machine_role) a path goes to `explorer.exe` instead.
   Deliberately not `cmd.exe /C start`: its tokenizer treats a bare `&` as a
   command separator and cuts any link with 2+ query params. And a URL not to
   `explorer.exe`: given `?`, `&` or a `%xx` escape it opens the Documents folder
@@ -21,14 +21,29 @@ Platform dispatch:
   address: a `"` in a URL goes as `%22`, and a URL with a control character
   returns `false` and a message, as does a path with either (WSL likewise).
 - **WSL**: a URL goes straight to `rundll32`; a filesystem path is
-  converted to its Windows equivalent via `wslpath -w` and handed to
-  `rundll32` as well; if `wslpath` fails to produce a path, falls back to `xdg-open`
+  converted to its Windows equivalent via `wslpath -w` and handed to the same
+  program as on Windows; if `wslpath` fails to produce a path, falls back to `xdg-open`
   for a Linux-side file with no Windows-side equivalent, or returns
   `false, "cannot determine how to open: " .. target"` if `xdg-open` isn't
   present either.
 - **macOS**: `open <target>`.
 - **Linux (other)**: `xdg-open <target>`; returns `false` with an error if
   `xdg-open` isn't on PATH.
+
+### `NVIM_MACHINE_ROLE`
+
+On Windows and WSL this environment variable decides which program opens a file
+or a folder. It is read on every call, in any case.
+
+| `NVIM_MACHINE_ROLE` | file, folder | URL (also `file:`) |
+| --- | --- | --- |
+| `workstation` | `explorer.exe <path>` | `rundll32.exe` |
+| anything else, empty, not set | `rundll32.exe` | `rundll32.exe` |
+
+Both start by their full path, from `%SystemRoot%` (else `%windir%`); on WSL from
+the `system32` folder of Windows on `$PATH`. Without either it is the bare name.
+`explorer.exe` exits 1 also when it opened the path, which `opts.on_exit` reports
+as it is.
 
 A path that exists under exactly the given name is opened under that name: `$` and
 `%` are ordinary characters in a file name (`notes/$HOME.md`), only a leading `~` is

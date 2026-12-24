@@ -37,8 +37,11 @@ return function(H)
   vim.fn.executable = function()
     return 1
   end
+  local role = vim.env.NVIM_MACHINE_ROLE
+  vim.env.NVIM_MACHINE_ROLE = nil
   vim.fn.jobstart = function(argv, o)
-    argvs[#argvs + 1] = argv
+    -- the program without its folder
+    argvs[#argvs + 1] = vim.list_extend({ argv[1]:match("[^/\\]*$") }, argv, 2)
     if o and o.on_exit then
       o.on_exit(1, 0)
     end
@@ -115,6 +118,7 @@ return function(H)
     eq(argvs[1], { "xdg-open", urls[1] }, "linux: xdg-open as before")
   end)
 
+  vim.env.NVIM_MACHINE_ROLE = role
   vim.fn.has, vim.fn.executable = real_has, real_executable
   vim.fn.jobstart, vim.system, vim.ui.open = real.jobstart, real.system, real.ui_open
   for _, name in ipairs(names) do
