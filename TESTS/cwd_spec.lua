@@ -246,6 +246,17 @@ return function(H)
 
     local chained = find_root({ markers = { ".git" }, max_depth = 2, cache_chain = true })
     H.eq(chained.find(root .. "/a/b/c/x.lua"), nil, "max_depth also bounds the chain walk")
+    -- What one walk leaves in the cache is no wrong answer to the next, in either order.
+    H.eq(
+      normkey(chained.find(root .. "/a/b")),
+      root,
+      "... a folder closer to the root still finds it"
+    )
+    H.eq(normkey(chained.find(root .. "/a")), root, "... and so does the next one")
+    H.eq(chained.find(root .. "/a/b/c"), nil, "... the far one stays without")
+    chained.clear()
+    H.eq(normkey(chained.find(root .. "/a/b")), root, "max_depth, chain: the closer folder first")
+    H.eq(chained.find(root .. "/a/b/c/x.lua"), nil, "... its cached root is too far for the other")
   end
 
   vim.cmd("noautocmd cd " .. vim.fn.fnameescape(original_cwd))
