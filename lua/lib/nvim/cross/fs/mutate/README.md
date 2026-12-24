@@ -62,7 +62,11 @@ local ok, err = mutate.rename_file(old, new, { excl = true })
 A file that turns up between looking and writing is not lost: the new name is given with a hard link, which never
 replaces anything. Where there are none (FAT, some network shares) an empty file, or for a folder an empty folder, made
 exclusively takes the name first, and the rename replaces that; only what somebody writes into this very file in the
-instant before the rename would be lost. An older lib.nvim ignores `excl`; `mutate.has_excl` tells.
+instant before the rename would be lost.
+
+`rename_file` from `Foo.txt` to `foo.txt` works with `excl` where the file system ignores case: the target that is there
+is the file itself. `mutate.is_respelling(src, dst)` answers that question alone. It is true only when both names are one
+file and the folder lists one entry of that name, so two hard links `Foo` and `foo` under Linux stay two files. An older lib.nvim ignores `excl`; `mutate.has_excl` tells.
 
 ### Links
 

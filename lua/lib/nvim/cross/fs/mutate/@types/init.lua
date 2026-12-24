@@ -19,6 +19,7 @@
 ---@field delete_file fun(path: string, opts?: Lib.Cross.Fs.Mutate.RetryOpts): boolean, string|nil
 ---@field copy_file fun(src: string, dst: string, opts?: Lib.Cross.Fs.Mutate.TargetOpts): boolean, string|nil # the old `dst` stays until the copy is complete
 ---@field rename_file fun(src: string, dst: string, opts?: Lib.Cross.Fs.Mutate.TargetOpts): boolean, string|nil
+---@field is_respelling fun(src: string, dst: string): boolean # `dst` is the name of `src` in other upper and lower case, and the file system ignores case
 ---@field mkdir_p fun(path: string, opts?: Lib.Cross.Fs.Mutate.RetryOpts): boolean, string|nil
 ---@field rmdir fun(path: string, opts?: Lib.Cross.Fs.Mutate.RetryOpts): boolean, string|nil
 ---@field symlink fun(target: string, link_path: string, is_dir?: boolean, opts?: Lib.Cross.Fs.Mutate.RetryOpts): boolean, string|nil
