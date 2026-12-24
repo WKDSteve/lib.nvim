@@ -336,6 +336,148 @@ return function(H)
   end)
   H.eq(ok, false, "fetch: a hash the remote does not have fails")
   H.ok(type(ferr) == "string" and ferr ~= "", "fetch: ...with a reason")
+  ok, ferr = await(function(done)
+    ref.fetch_async({ dir = clone, sha = o1:sub(1, 8) }, { remote = "elsewhere" }, done)
+  end)
+  H.eq(ok, false, "fetch: a remote the repository does not have is no path either")
+  H.eq(ferr, "the repository has no remote elsewhere", "fetch: ...and the reason says so")
+
+  -- ── a repository that names programs in its own configuration ────────────
+  -- The program only leaves a file in the temporary folder. POSIX: it is a shell script.
+  if vim.fn.has("win32") == 0 then
+    local box = F.tmpdir("-programs")
+    local marker, program = box .. "/ran", box .. "/program"
+    F.write(program, ('#!/bin/sh\necho x > "%s"\nexit 1\n'):format(marker))
+    vim.uv.fs_chmod(program, 493) -- 0755
+    local function ran()
+      local yes = vim.uv.fs_stat(marker) ~= nil
+      vim.fn.delete(marker)
+      return yes
+    end
+
+    -- lines_async: a signed commit that changes a file with a diff driver
+    local shown = F.init("-shown")
+    F.write(shown .. "/.gitattributes", "*.txt diff=spec\n")
+    F.write(shown .. "/a.txt", "one\n")
+    local parent = F.commit(shown, "one\n")
+    F.write(shown .. "/a.txt", "changed\n")
+    F.git(shown, { "add", "-A" })
+    F.write(
+      box .. "/object",
+      table.concat({
+        "tree " .. F.git(shown, { "write-tree" }),
+        "parent " .. parent,
+        "author t <t@e.invalid> 1700000000 +0000",
+        "committer t <t@e.invalid> 1700000000 +0000",
+        "gpgsig -----BEGIN PGP SIGNATURE-----",
+        " ",
+        " none",
+        " -----END PGP SIGNATURE-----",
+        "",
+        "signed",
+        "",
+      }, "\n")
+    )
+    local signed = F.git(shown, { "hash-object", "-t", "commit", "-w", box .. "/object" })
+    for _, key in ipairs({
+      "diff.spec.textconv",
+      "diff.spec.command",
+      "diff.external",
+      "gpg.program",
+      "core.pager",
+      "core.fsmonitor",
+    }) do
+      F.git(shown, { "config", key, program })
+    end
+    F.git(shown, { "config", "log.showSignature", "true" })
+    ran()
+    for _, patch in ipairs({ false, true }) do
+      lines, err = await(function(done)
+        ref.lines_async(
+          { status = "local", sha = signed, full = signed, dir = shown },
+          { patch = patch },
+          done
+        )
+      end)
+      local what = patch and "lines with the patch" or "lines"
+      H.eq(err, nil, what .. ": no error")
+      H.ok(
+        table.concat(lines or {}, "\n"):find(patch and "+changed" or "a.txt", 1, true) ~= nil,
+        what .. ": the commit is shown"
+      )
+      H.eq(ran(), false, what .. ": no program of the repository ran")
+    end
+
+    -- fetch_async: hooks
+    F.git(origin, { "checkout", "-q", "main" })
+    F.write(origin .. "/h.txt", "z\n")
+    local o3 = F.commit(origin, "origin three\n")
+    for _, hook in ipairs({ "reference-transaction", "pre-auto-gc" }) do
+      F.write(clone .. "/.git/hooks/" .. hook, ('#!/bin/sh\necho x > "%s"\n'):format(marker))
+      vim.uv.fs_chmod(clone .. "/.git/hooks/" .. hook, 493)
+    end
+    ok, ferr = await(function(done)
+      ref.fetch_async({ dir = clone, sha = o3:sub(1, 8) }, nil, done)
+    end)
+    H.ok(ok, "fetch: works beside the hooks: " .. tostring(ferr))
+    H.eq(ran(), false, "fetch: no hook of the repository ran")
+
+    -- fetch_async: a setting of the repository that starts a program
+    for _, key in ipairs({
+      "core.sshCommand",
+      "core.askPass",
+      "core.gitProxy",
+      "core.alternateRefsCommand",
+      "credential.helper",
+      "credential.https://example.invalid.helper",
+      "remote.origin.uploadpack",
+      "remote.origin.vcs",
+      "fetch.bundleURI",
+    }) do
+      F.git(clone, { "config", key, program })
+      ok, ferr = await(function(done)
+        ref.fetch_async({ dir = clone, sha = o3:sub(1, 8) }, nil, done)
+      end)
+      H.eq(ok, false, "fetch: refused with " .. key)
+      H.ok(
+        tostring(ferr):lower():find("sets " .. key:lower(), 1, true) ~= nil,
+        "fetch: ...and the reason names it: " .. tostring(ferr)
+      )
+      H.eq(ran(), false, "fetch: ...without running it")
+      F.git(clone, { "config", "--unset", key })
+    end
+
+    -- fetch_async: a transport that is a command, allowed by the repository itself
+    F.git(clone, { "remote", "set-url", "origin", "ext::" .. program })
+    F.git(clone, { "config", "protocol.ext.allow", "always" })
+    ok = await(function(done)
+      ref.fetch_async({ dir = clone, sha = o3:sub(1, 8) }, nil, done)
+    end)
+    H.eq(ok, false, "fetch: no ext transport")
+    H.eq(ran(), false, "fetch: ...so its command did not run")
+    F.git(clone, { "config", "--unset", "protocol.ext.allow" })
+    F.git(clone, { "remote", "set-url", "origin", origin })
+
+    -- the user's own configuration stays in force: the same settings there do not stop a fetch
+    local global = box .. "/gitconfig"
+    F.write(
+      global,
+      ('[core]\n\tsshCommand = "%s"\n[credential]\n\thelper = store\n'):format(program)
+    )
+    local before = vim.env.GIT_CONFIG_GLOBAL
+    vim.env.GIT_CONFIG_GLOBAL = global
+    ok, ferr = await(function(done)
+      ref.fetch_async({ dir = clone, sha = o3:sub(1, 8) }, nil, done)
+    end)
+    H.ok(ok, "fetch: a setting of the user is no reason to refuse: " .. tostring(ferr))
+    F.git(clone, { "remote", "set-url", "origin", "ssh://git@example.invalid/r.git" })
+    ok = await(function(done)
+      ref.fetch_async({ dir = clone, sha = o3:sub(1, 8) }, nil, done)
+    end)
+    H.eq(ok, false, "fetch: the stand-in for ssh fails")
+    H.eq(ran(), true, "fetch: ...and it was the user's sshCommand that was asked")
+    vim.env.GIT_CONFIG_GLOBAL = before
+  end
 
   F.cleanup()
 end
