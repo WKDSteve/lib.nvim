@@ -24,7 +24,10 @@ What counts as a program:
   `desktop`, `app`, ...). On Windows and WSL a longer list, on Windows also
   everything in `PATHEXT`. A folder counts only as a macOS bundle.
 - **By file**, on Linux and macOS: a regular file with an executable bit. A
-  symlink is judged by its own name and by what it leads to.
+  symlink is judged by its own name and by what it leads to. The bit does not
+  count when both names are those of a document, image, sound or video (`pdf`,
+  `png`, `mp3`, `mp4`, ...): a viewer opens them, and on some drives (NTFS, FAT)
+  every file has the bit. The list of programs comes first.
 
 A link is read as it stands and decoded, with and without what follows a `#` or
 `?`. A file on another computer is not touched to answer.

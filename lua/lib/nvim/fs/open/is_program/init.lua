@@ -6,7 +6,8 @@
 ---
 --- By name: the types a system runs or that point at something it runs, the same list on every
 --- system (a share or a stick carries them over), on Windows and WSL a longer one with `PATHEXT`.
---- By file: on Linux and macOS a regular file with an executable bit.
+--- By file: on Linux and macOS a regular file with an executable bit, unless its name says document, image, sound
+--- or video: those open in a viewer, and on some drives (NTFS, FAT) every file has the bit.
 ---
 --- `link` also refuses a file on another computer: reading it already signs in there.
 
@@ -32,6 +33,14 @@ local EVERYWHERE = set([[
 local WINDOWS = set([[
   appinstaller appx appxbundle chm diagcab jnlp library-ms msh msix msixbundle mst ps1xml psc1 psd1 psm1 py pyc pyw pyz
   pyzw search-ms settingcontent-ms shb shs theme themepack website xbap xll
+]])
+
+--- Types a viewer opens, whatever the executable bit says.
+local SHOWN = set([[
+  csv doc docx epub htm html log md odp ods odt pdf ppt pptx rtf txt xls xlsx
+  avif bmp gif heic ico jpeg jpg png svg tif tiff webp
+  aac flac m4a mp3 oga ogg opus wav wma
+  avi flv m4v mkv mov mp4 mpeg mpg ogv webm wmv
 ]])
 
 --- Folders macOS runs; any other folder is only shown, whatever its name ends with.
@@ -87,14 +96,17 @@ function M.path(path)
   local on_windows = native or wsl
   local stat = uv.fs_stat(path)
   local folder = stat ~= nil and stat.type == "directory"
+  local shown = true
   for _, name in ipairs({ path, stat and uv.fs_realpath(path) or nil }) do
     local ext = extension(name, on_windows)
     if runs(ext, native, on_windows) and (not folder or BUNDLES[ext]) then
       return true
     end
+    shown = shown and SHOWN[ext or ""] == true
   end
   -- under WSL every file of a Windows drive has the bit, and Windows does not look at it
   return not on_windows
+    and not shown
     and stat ~= nil
     and stat.type == "file"
     and require("bit").band(stat.mode, 73) ~= 0 -- 0111
