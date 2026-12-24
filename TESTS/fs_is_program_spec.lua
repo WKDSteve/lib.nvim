@@ -75,6 +75,9 @@ return function(H)
         eq(is_program.link(link), REMOTE, os_name .. ": " .. link)
       end
       eq(is_program.link("file:///C:/dir/a.py"), PROGRAM, os_name .. ": a script Windows runs")
+      for ext in ("appinstaller chm diagpkg msix msu pyw settingcontent-ms wsb"):gmatch("%S+") do
+        eq(is_program.link("file:///C:/dir/a." .. ext), PROGRAM, os_name .. ": " .. ext)
+      end
       eq(is_program.link("file:///C:/dir/a.exe:s"), PROGRAM, os_name .. ": a stream of a program")
     end)
   end
