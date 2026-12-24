@@ -188,6 +188,35 @@ return function(H)
     eq(read(path), "original", name .. " write: the original stays")
   end
 
+  -- ── a backup is no more open than the original ──
+  -- (the mode is stubbed and read off the exclusive open: Windows has no such bits to look at afterwards)
+  local function mode_of_backup(original_mode)
+    local mode_path = folder("mode_" .. tostring(original_mode)) .. "/s.json"
+    local real_stat, real_open, asked = uv.fs_stat, uv.fs_open, nil
+    H.with_patched(uv, "fs_stat", function(p)
+      if p == mode_path then
+        return original_mode and { type = "file", mode = original_mode } or nil
+      end
+      return real_stat(p)
+    end, function()
+      H.with_patched(uv, "fs_open", function(p, flags, mode, ...)
+        if flags == "wx" then
+          asked = mode
+        end
+        return real_open(p, flags, mode, ...)
+      end, function()
+        backup, saved = quarantine(mode_path, "x")
+      end)
+    end)
+    eq(saved, true, "mode: saved")
+    return asked
+  end
+  eq(mode_of_backup(33152), 384, "a 0600 original: 0600")
+  eq(mode_of_backup(33184), 416, "a 0640 original: 0640")
+  eq(mode_of_backup(33060), 420, "a read-only 0444 original: 0644, the owner can still write")
+  eq(mode_of_backup(33261), 420, "a 0755 original: no execute bit")
+  eq(mode_of_backup(nil), 420, "no original: 0644")
+
   -- ── bad arguments are answered, nothing is made ──
   dir = folder("bad_args")
   path = dir .. "/s.json"
