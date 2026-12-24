@@ -11,6 +11,7 @@
 ---
 --- `link` also refuses a file on another computer: reading it already signs in there.
 
+local uri_decode = require("lib.lua.strings.links").uri_decode -- `vim.uri_decode` is deprecated in Neovim 0.13
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -185,7 +186,7 @@ function M.link(target)
         end
       end
     end
-    rest = vim.uri_decode(rest)
+    rest = uri_decode(rest)
   end
   return nil
 end
