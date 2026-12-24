@@ -296,6 +296,7 @@ local specs = {
   "deps_pip_spec.lua",
   "deps_files_probe_spec.lua",
   "deps_spec_pkg_values_spec.lua",
+  "deps_health_python_spec.lua",
   "contextmenu_spec.lua",
   "contextmenu_catalog_spec.lua",
   "contextmenu_catalog_drift_spec.lua",
