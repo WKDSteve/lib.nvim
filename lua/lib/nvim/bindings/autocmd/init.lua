@@ -333,17 +333,18 @@ function M.create(event, callback, opts)
 
   -- The pcall wrapper turns a crashing callback into one notification instead
   -- of a stack trace on every event, which is what almost every caller wants.
-  -- Two callbacks want the opposite, and both are load-bearing:
+  -- One callback wants the opposite: the one that returns `true` to delete its
+  -- own autocmd -- wrapped, the return value is discarded and it fires forever.
   --
-  --   * a `BufWritePre` guard that calls `error()` to CANCEL the write --
-  --     wrapped, the write goes through and the guard silently does nothing;
-  --   * a callback that returns `true` to delete its own autocmd -- wrapped,
-  --     the return value is discarded and it fires forever.
+  -- That used to be a reason to bypass this module altogether, which cost it
+  -- its record and its row in the generated table. `raw` keeps the record and
+  -- gives up only the wrapper.
   --
-  -- Those used to be reasons to bypass this module altogether, which cost them
-  -- their record and their row in the generated table. `raw` keeps the record
-  -- and gives up only the wrapper.
-  if opts.raw ~= true then
+  -- `raw` does NOT make a `BufWritePre` callback able to cancel the write: the
+  -- error is shown, and a typed `:w` or `:wq` writes the file all the same. It
+  -- stops only a write inside a `pcall`, so a test hides it. `write_guard`
+  -- is the way that works.
+  if opts._command == nil and opts.raw ~= true then
     local user_cb = callback
     callback = function(args)
       local ok, err = pcall(user_cb, args)
@@ -359,7 +360,8 @@ function M.create(event, callback, opts)
     desc = opts.desc,
     once = opts.once == true,
     nested = opts.nested == true,
-    callback = callback,
+    callback = opts._command == nil and callback or nil,
+    command = opts._command,
   }
   -- `pattern` and `buffer` are mutually exclusive in nvim_create_autocmd;
   -- a buffer-scoped request must win outright, or every buffer-local autocmd
@@ -396,6 +398,52 @@ function M.create(event, callback, opts)
   }
 
   return id
+end
+
+---@type (fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil)[]  By the number in the command of `write_guard`
+local guards = {}
+
+---@internal
+--- What the autocmd of `write_guard` executes: nothing, or a `throw`.
+---@param index integer
+---@return string command
+function M._run_guard(index)
+  local guard = guards[index]
+  if not guard then
+    return "" -- this module was reloaded; whoever reloads it registers the guard again
+  end
+  local file = vim.fn.expand("<afile>")
+  local ok, verdict = pcall(guard, {
+    event = "BufWritePre",
+    buf = tonumber(vim.fn.expand("<abuf>")),
+    file = file,
+    match = vim.fn.expand("<amatch>"),
+  })
+  if ok and (verdict == nil or verdict == true) then
+    return ""
+  end
+  local reason = verdict and tostring(verdict) or file
+  return "throw " .. vim.fn.string("write refused: " .. reason:gsub("%s*[\r\n]+%s*", " "))
+end
+
+--- Ask `guard` before a buffer is written, and cancel the write when it refuses.
+---
+--- `guard` returns `true` (or nothing) to let the write go on, or the reason as a string; `false`
+--- and an error refuse, too. The reason is shown and the file is not touched.
+---
+--- An `error()` in a Lua callback does not cancel a typed `:w`; only a Vimscript `throw` in the
+--- autocmd itself does, which is what this registers. `:noautocmd w` gets past it.
+---@param guard fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil
+---@param opts LibAutocmdOpts|nil  `raw` has no meaning here
+---@return integer autocmd_id
+function M.write_guard(guard, opts)
+  opts = vim.tbl_extend("force", {}, opts or {})
+  opts.src = opts.src or caller_site()
+  guards[#guards + 1] = guard
+  opts._command = ("execute v:lua.require'lib.nvim.bindings.autocmd'._run_guard(%d)"):format(
+    #guards
+  )
+  return M.create("BufWritePre", guard, opts)
 end
 
 --- Call `callback` whenever a buffer's `'modified'` flag may have changed.
