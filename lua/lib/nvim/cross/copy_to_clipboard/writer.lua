@@ -89,7 +89,10 @@ local function try(w, i)
     end)
   end
   -- `vim.system` raises when the program cannot be started at all.
-  local ok = pcall(vim.system, argv, { stdin = w.text, timeout = M.TIMEOUT_MS }, on_exit)
+  -- No output pipes: the child that `wl-copy`, `xclip` and `xsel` leave behind to keep the selection
+  -- would hold them open, and `on_exit` only runs once they are closed.
+  local opts = { stdin = w.text, timeout = M.TIMEOUT_MS, stdout = false, stderr = false }
+  local ok = pcall(vim.system, argv, opts, on_exit)
   if not ok then
     try(w, i + 1)
   end
