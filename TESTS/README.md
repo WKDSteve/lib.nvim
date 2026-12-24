@@ -276,6 +276,18 @@ sidecar (older, or on a diverged branch), since that would quietly take the
 fixture back to an older list; `--force` overrides. The spec compares only when
 HEAD contains the fixture's commit. Commit fixture and sidecar together.
 
+## Test sheets
+
+`sheets/*.sheet.lua` are played by testing.nvim in a real child editor
+(`testing sheets run --sheet <id>` in this checkout); neither `run.lua` nor CI
+plays them. They are data and require nothing of testing.nvim. `sheets/minit.lua`
+is the init of the child.
+
+| Sheet | What it shows |
+| --- | --- |
+| `lib.copy-to-clipboard` | `copy_to_clipboard` with a callback and no provider, with slow stand-ins for the clipboard tools: no freeze, `true`, the last of two copies wins, text unchanged, nothing lost by `:qa` right after. Skipped on Windows and WSL. |
+| `lib.copy-to-clipboard-x11` | The same through the real `xclip`, on an Xvfb display of its own (never the clipboard of the session). Skipped without Linux, `Xvfb` or `xclip`. |
+
 ## Adding a spec
 
 Create `<name>_spec.lua` returning `function(H) … end` (use `H.eq` / `H.ok` /
