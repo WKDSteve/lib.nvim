@@ -128,11 +128,9 @@ function M.scan(root)
 
   for _, repo in ipairs(candidate_repos(root)) do
     local base = root .. "/" .. repo .. "/lua"
-    local files = vim.fs.find(function(name)
-      return name:match("%.lua$") ~= nil
-    end, { path = base, type = "file", limit = math.huge })
-    for _, path in ipairs(files) do
-      local fd = io.open(path, "r")
+    -- not `vim.fs.find`: it expands `$NAME` in `base` and searches another folder
+    for _, path in ipairs(require("lib.nvim.fs.collect_recursive").files(base)) do
+      local fd = path:match("%.lua$") and io.open(path, "r")
       if fd then
         local text = fd:read("*a")
         fd:close()
