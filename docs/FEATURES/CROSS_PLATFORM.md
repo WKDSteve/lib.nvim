@@ -72,8 +72,8 @@ default application, or show it *in* the file manager without opening it.
 - **Module:** `lib.nvim.cross.open_default`, `lib.nvim.cross.reveal_in_fm`
 
 `open_default` uses `rundll32 url.dll,FileProtocolHandler <target>` on Windows
-(not `cmd.exe /C start`, which reads `&` as its own, nor `explorer.exe`, which
-splits a path at commas in some calls), the same on WSL with paths through `wslpath -w`
+(not `cmd.exe /C start`, which reads `&` as its own; with
+`NVIM_MACHINE_ROLE=workstation` a path goes to `explorer.exe`), the same on WSL with paths through `wslpath -w`
 first, and uses `open`/`xdg-open` on macOS/Linux. `reveal_in_fm` selects a
 file in its parent directory by default (`reveal = true`) and, on
 Windows/WSL, routes through a bundled PowerShell script
