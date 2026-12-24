@@ -37,6 +37,60 @@ local function join(path, name)
   return path .. sep .. name
 end
 
+local NETRW_LONG, NETRW_WIDE = 1, 2
+
+---The part of `line` in the display cells `from` .. `from + width - 1`.
+---@param line string
+---@param from integer 0-based
+---@param width integer
+---@return string
+local function cells(line, from, width)
+  local out, at = {}, 0
+  for _, char in ipairs(vim.fn.split(line, "\\zs")) do
+    if at >= from and at < from + width then
+      out[#out + 1] = char
+    end
+    at = at + vim.fn.strdisplaywidth(char)
+  end
+  return table.concat(out)
+end
+
+---The entry the cursor names in a netrw listing, read the way netrw reads it itself (`s:NetrwGetWord`):
+---`<cfile>` stops at a space. Nil on the banner, where the line is no entry.
+---@param buf integer
+---@return string|nil
+local function netrw_entry(buf)
+  local banner = vim.w.netrw_bannercnt
+  if type(banner) == "number" and vim.fn.line(".") < banner then
+    return nil
+  end
+  local style = vim.w.netrw_liststyle or vim.g.netrw_liststyle
+  local line = vim.api.nvim_get_current_line()
+  if style == NETRW_WIDE then
+    -- several names per line, each padded to the column width
+    local width = vim.b[buf].netrw_cpf
+    if type(width) ~= "number" or width < 1 then
+      return nil
+    end
+    line = cells(line, math.floor(vim.fn.virtcol(".") / width) * width, width)
+  elseif style == NETRW_LONG then
+    line = line:gsub("  .*$", "") -- size and time follow at least two blanks
+  else
+    -- the tree style indents with one bar per level
+    local found = 1
+    while found > 0 do
+      line, found = line:gsub("^| ", "")
+      if found == 0 then
+        line, found = line:gsub("^│ ", "")
+      end
+    end
+    line = line:gsub("\t%s*%-%->.*$", "") -- a symlink's target
+  end
+  -- netrw marks a symlink with "@" and an executable with "*"
+  local name = line:gsub("%s+$", ""):gsub("@$", ""):gsub("%*$", "")
+  return name
+end
+
 ---@type Lib.Explorer.Adapter[]
 local BUILTIN = {
   {
@@ -77,8 +131,11 @@ local BUILTIN = {
     filetypes = { "netrw" },
     current_path = function(buf)
       local dir = vim.b[buf].netrw_curdir
-      local file = vim.fn.expand("<cfile>")
-      if type(dir) == "string" and dir ~= "" and file ~= "" then
+      if type(dir) ~= "string" or dir == "" then
+        return nil
+      end
+      local file = netrw_entry(buf) or vim.fn.expand("<cfile>")
+      if file ~= "" then
         return join(dir, file)
       end
       return nil
