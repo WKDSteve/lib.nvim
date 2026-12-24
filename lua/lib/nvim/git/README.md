@@ -583,6 +583,15 @@ is cached for the session, `missing` for 30 seconds (`opts.cache = false` skips 
 Every git call goes through `run_async`; a missing object is never lazily fetched. A server that refuses a fetch by
 hash leaves the commit `missing` and `fetch_async` reports git's message. A short hash cannot be named to a server: `fetch_async` then fetches the remote's branches (resolve again afterwards).
 
+A repository can name programs in its own configuration, and `repo@hash` leads into any clone on the disk. So
+`lines_async` runs `git show` without a textconv, an external diff, signature checks and fsmonitor. `fetch_async` runs
+without hooks, automatic maintenance, submodules and the `ext::` transport, and answers `false` with the setting in
+`err` where the repository's own configuration sets one of `core.sshCommand`, `core.askPass`, `core.gitProxy`,
+`core.alternateRefsCommand`, a credential helper, `remote.<name>.uploadpack`, `remote.<name>.vcs` or
+`fetch.bundleURI` -- also when you set it there yourself; in your global configuration it is used as always (there with
+`includeIf "gitdir:..."` for one repository). The check reads scopes and needs git 2.26; without them the fetch is
+refused. A remote the repository does not have is refused as well.
+
 ## Diagnostics cleanup helper
 
 ```lua
