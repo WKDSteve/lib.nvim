@@ -10,7 +10,8 @@
 --- removed again, or registered for one buffer). `unknown`: registered, declared nowhere under the root; for commands
 --- and keymaps that is mostly other plugins, so scan the root that holds what you expect to see.
 
-local glob_escape = require("lib.nvim.fs.glob_escape")
+local collect_recursive = require("lib.nvim.fs.collect_recursive")
+local fs_literal = require("lib.nvim.fs.literal")
 
 local M = {}
 
@@ -195,11 +196,13 @@ end
 ---@return Lib.Dev.RegistrationSite[] sites  In file and line order.
 function M.scan(root, kind_name)
   local kind = assert(M.KINDS[kind_name], "unknown registration kind: " .. tostring(kind_name))
-  local files = vim.fn.globpath(glob_escape(root), "**/*.lua", true, true)
+  -- not `globpath`: it expands `$NAME` in `root` (no escape for that on Windows)
+  root = fs_literal.home(root):gsub("\\", "/"):gsub("/+$", "")
+  local files = collect_recursive.files_with_ext(root, { "lua" }, { dirs = {}, hidden = false })
   table.sort(files)
   local sites = {}
   for _, path in ipairs(files) do
-    scan_file((path:gsub("\\", "/")), kind, sites)
+    scan_file(path, kind, sites)
   end
   return sites
 end

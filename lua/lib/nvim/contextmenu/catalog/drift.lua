@@ -66,7 +66,13 @@ end
 ---@return string
 local function plugin_text(dir)
   local parts = {}
-  for _, f in ipairs(vim.fn.glob(dir .. "/lua/**/*.lua", true, true)) do
+  -- not `glob`: it expands `$NAME` in `dir`
+  local files = require("lib.nvim.fs.collect_recursive").files_with_ext(
+    dir .. "/lua",
+    { "lua" },
+    { dirs = {}, hidden = false }
+  )
+  for _, f in ipairs(files) do
     parts[#parts + 1] = read(f) or ""
   end
   return table.concat(parts, "\n")
