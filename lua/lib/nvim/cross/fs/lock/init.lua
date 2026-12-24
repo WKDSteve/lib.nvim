@@ -142,11 +142,18 @@ end
 ---is deliberate: it is the operation that actually trips over a missing
 ---`FILE_SHARE_DELETE`, so a reader-only lock that would never break a rename
 ---does not produce a false alarm.
+---
+---The name it is parked under is one nobody has: `fs_rename` silently replaces what lies there, and that can be the
+---very file an earlier probe could not put back.
 ---@param path string  Absolute path to test.
 ---@return boolean ok  True when the path could be renamed and restored.
 ---@return string|nil err  libuv error of the failed rename, or a restore failure.
 function M.probe(path)
-  local probe_path = path .. ".libnvim-lockprobe"
+  local probe_path, n = path .. ".libnvim-lockprobe", 1
+  while uv.fs_lstat(probe_path) do
+    n = n + 1
+    probe_path = ("%s.libnvim-lockprobe-%d"):format(path, n)
+  end
   local ok, err = uv.fs_rename(path, probe_path)
   if not ok then
     return false, tostring(err)

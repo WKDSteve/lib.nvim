@@ -48,6 +48,21 @@ return function(H)
     ok(tostring(perr):match("^ENOENT") ~= nil, "probe: surfaces the libuv code: " .. tostring(perr))
   end
 
+  -- A file parked by an earlier probe that could not put it back is the only copy there is.
+  do
+    local path = dir .. "parked.txt"
+    write_file(path, "new")
+    write_file(path .. ".libnvim-lockprobe", "parked")
+    eq(lock.probe(path), true, "probe: works beside a parked file")
+    eq(vim.fn.readfile(path)[1], "new", "probe: the file itself is back")
+    eq(
+      (H.read_lines(path .. ".libnvim-lockprobe"))[1],
+      "parked",
+      "probe: a file parked by an earlier probe is not replaced"
+    )
+    eq(#vim.fn.readdir(dir, "v:val =~ '^parked'"), 2, "probe: no further artifact")
+  end
+
   -- ---------------------------------------------------------- M.supported
 
   eq(lock.supported(), is_windows, "supported() tracks the platform")
