@@ -319,6 +319,34 @@ return function(H)
     if uv.os_uname().sysname == "Linux" then
       ok(w.handles() >= 3, "watch on Linux: one handle per folder")
     end
+    -- Linux: a folder that is deleted and made again (a build folder, a branch switched) is watched again
+    if uv.os_uname().sysname == "Linux" then
+      local again = root .. "/again"
+      local before = w.handles()
+      vim.fn.mkdir(again .. "/deep", "p")
+      vim.wait(5000, function()
+        return w.handles() == before + 2
+      end, 10)
+      eq(w.handles(), before + 2, "watch: new folders are watched")
+      vim.fn.delete(again, "rf")
+      vim.wait(5000, function()
+        return w.handles() == before
+      end, 10)
+      eq(w.handles(), before, "watch: the handles of a deleted folder are given back")
+      vim.fn.mkdir(again, "p")
+      vim.wait(5000, function()
+        return w.handles() == before + 1
+      end, 10)
+      -- (the quiet after the last event, so that what follows is seen for itself)
+      vim.wait(200)
+      seen = {}
+      vim.fn.writefile({ "x" }, again .. "/file.txt", "b")
+      vim.wait(5000, function()
+        return seen[again] == true
+      end, 10)
+      ok(seen[again], "watch: a folder made again is watched")
+      vim.fn.delete(again, "rf")
+    end
     w.stop()
     w.stop()
     os.remove(target .. "/new.txt")
