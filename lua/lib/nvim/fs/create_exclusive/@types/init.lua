@@ -9,5 +9,6 @@ local CreateExclusive = {}
 
 ---@class Lib.Fs.CreateExclusiveOpts
 ---@field mode? integer  Permission bits of the new file, less the umask (default 420, `0644`).
+---@field sync? boolean  Flush the bytes to the disk before answering (default false).
 
 return CreateExclusive

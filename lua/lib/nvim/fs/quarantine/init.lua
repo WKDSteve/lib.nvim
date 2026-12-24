@@ -83,7 +83,9 @@ return function(path, content, opts)
     return nil, false, "invalid arguments: max_copies must be a number of at least 1"
   end
 
-  local create_opts = { mode = backup_mode(path) }
+  -- flushed: the file that replaces the original is (`fs.write.atomic`), and a power cut must not leave that
+  -- one whole beside an empty backup
+  local create_opts = { mode = backup_mode(path), sync = true }
   for n = 1, math.floor(max_copies) do
     local backup_path = path .. ".corrupt" .. (n > 1 and ("." .. n) or "")
     if not uv.fs_lstat(backup_path) then

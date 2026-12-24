@@ -38,6 +38,9 @@ It never raises.
   through.
 - **Bounded.** When all `max_copies` names hold other data the call fails;
   nothing is deleted to make room.
-- **No half backup.** A failed or short write removes the file again.
+- **On the disk.** A new backup is flushed before `ok` is `true`, so a power cut
+  cannot leave the replaced original next to an empty backup.
+- **No half backup.** A failed or short write, flush or close removes the file
+  again.
 
 `lib.nvim.cache.disk` uses it for a cache file it cannot decode.

@@ -47,6 +47,6 @@ The module is a callable table.
 
 | | |
 |---|---|
-| `create(path, content, opts?)` | `opts.mode`: permission bits of the new file, less the umask (default `0644`). `true, nil`, or `false, err`. `err` is `"exists"` when the file was present, else `invalid arguments: ...` / `open failed: ...` / `write failed: ...` / `close failed: ...`. |
+| `create(path, content, opts?)` | `opts.mode`: permission bits of the new file, less the umask (default `0644`). `opts.sync`: flush to the disk before answering (default off). `true, nil`, or `false, err`. `err` is `"exists"` when the file was present, else `invalid arguments: ...` / `open failed: ...` / `write failed: ...` / `sync failed: ...` / `close failed: ...`. |
 | `create.EXISTS` | `"exists"`: the error for a file that was already there. |
 | `create.is_exists(err)` | Whether `err` is `EXISTS`. Compare through this, not against the word. |
