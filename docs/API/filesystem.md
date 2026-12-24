@@ -411,8 +411,8 @@ return function(path: string, content: string): boolean ok, string|nil err
 ```
 
 ### `lib.nvim.fs.write.async` (see README)
-Asynchronous counterpart: creates parent dir synchronously, then writes via
-libuv without blocking.
+Asynchronous counterpart: creates parent dir synchronously, then writes as
+`write.atomic` does, without blocking. Writes of one file keep their order.
 
 ```
 return function(path: string, content: string, cb: fun(ok: boolean, err: string|nil))

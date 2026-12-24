@@ -6,6 +6,7 @@
 ---@class Lib.Cross.Fs.Mutate.RetryOpts
 ---@field attempts? integer Maximum attempts including the first (default `3` on Windows, `1` elsewhere)
 ---@field backoff_ms? integer Base delay between attempts, doubled each round (default `50`)
+---@field wait? fun(ms: integer) How to pass the time between two attempts (default `vim.wait`)
 ---@field on_retry? fun(attempt: integer, err: string) Called before each retry, e.g. to release own handles on the path
 
 ---@class Lib.Cross.Fs.Mutate

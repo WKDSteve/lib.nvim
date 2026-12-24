@@ -391,6 +391,7 @@ local specs = {
   "fs_json_write_spec.lua",
   "fs_write_to_file_atomic_spec.lua",
   "fs_write_atomic_cases_spec.lua",
+  "fs_write_async_spec.lua",
   "fs_etag_spec.lua",
   "fs_latest_file_spec.lua",
   "clipboard_image_spec.lua",

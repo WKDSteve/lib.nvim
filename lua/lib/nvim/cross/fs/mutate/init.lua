@@ -64,7 +64,7 @@ M.defaults = {
 ---event loop keeps running during it, since that is what lets pending libuv
 ---handle-close callbacks actually complete and release the very handle that
 ---caused the failure. `uv.sleep` would block the loop and guarantee the retry
----hits the identical state.
+---hits the identical state. A coroutine hands in `opts.wait`, which suspends it.
 ---
 ---@param op fun(): boolean|nil, string|nil  Returns libuv-style ok, err.
 ---@param opts? Lib.Cross.Fs.Mutate.RetryOpts
@@ -94,7 +94,7 @@ function M.retry(op, opts)
       -- Escalating backoff: 50ms, 100ms, 200ms, … An AV scan or an indexer
       -- pass takes longer than a watcher close, so a flat delay would either
       -- be wastefully long for the common case or too short for the rare one.
-      vim.wait(
+      (cfg.wait or vim.wait)(
         retry_backoff.delay(attempt, { base_ms = backoff_ms, factor = 2, max_ms = math.huge })
       )
     end

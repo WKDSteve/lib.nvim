@@ -27,7 +27,7 @@
 --- - While a lock is contended the call blocks the editor loop (`vim.wait` in steps of 10 ms). For that reason a
 ---   contended call cannot run in a fast-event context (a uv timer or another libuv callback): it raises E5560
 ---   instead of answering `locked`. An uncontended call works there; `vim.schedule` the call when the context is
----   unknown.
+---   unknown. A coroutine that must not block hands in `opts.wait`, which suspends it instead.
 ---
 --- `info.code` says why: `locked` (someone holds it right now, another process or your own call further up the
 --- stack; asking again can help, `retryable`), `lock_stuck` (a lock that nobody will release: older than the takeover
@@ -163,6 +163,7 @@ end
 return function(path, fn, opts)
   opts = opts or {}
   local create = opts.create_exclusive or create_exclusive
+  local wait = opts.wait or vim.wait
   if type(path) ~= "string" or path:find("\0", 1, true) then
     -- libuv cuts a path at its first NUL: the lock would be made for (and the caller would write) another file
     return nil,
@@ -228,7 +229,7 @@ return function(path, fn, opts)
         ("%s is being written by another process (%s: %s)"):format(path, lock, tostring(err)),
         { code = "locked", retryable = true, lock = lock }
     end
-    vim.wait(10)
+    wait(10)
   end
   local ran, res, res2, res3 = pcall(fn)
   release(lock, token)
