@@ -440,6 +440,7 @@ M.trash_blocking(path: string): boolean ok, string|nil err, table|nil result
 M.trash_many(paths: string[], cb: fun(results: table[]))   -- async, on Windows one program for all
 M.identity(path: string): table|nil
 M.is_same(path: string, identity: table|nil): boolean
+M.for_good(path: string, no_trash: string, identity: table|nil, cb: fun(result: table))   -- after a yes
 ```
 
 On Windows an item that would be deleted for good (no Recycle Bin on its drive, or

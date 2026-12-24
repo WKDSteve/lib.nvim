@@ -82,26 +82,32 @@ return function(H)
   local function powershell(script)
     scripts[#scripts + 1] = script
     local out = {}
+    local used = tonumber(script:match("^%$used = @{C=%[int64%](%d+)}; "))
+    used = used or assert(script:find("^%$used = @{}; ")) and 0
     for item in assert(script:match("%$targets = @(%b())")):gmatch("@{Path=[^}]*}") do
       local path = item:match("Path='([^']*)'"):gsub("\\", "/")
       local checked = item:find("Drive='C'", 1, true)
       local size = tonumber(item:match("Size=(%d+)") or 0)
       if item:find("Folder=$true", 1, true) then
-        ok(script:find("function Test-Fits(", 1, true), "the function it calls is in the script")
+        ok(script:find("function Get-Size(", 1, true), "the function it calls is in the script")
         size = weight(path)
       end
       if checked then
         ok(script:find("function Get-Bin(", 1, true), "the function it calls is in the script")
       end
-      if checked and (not has_bin or bin_size <= size) then
-        out[#out + 1] = { Ok = false, NoBin = true }
+      local limit = has_bin and bin_size or 0
+      local held = limit == 0 and item:find("Held=$true", 1, true)
+      if checked and not held and size >= limit - used then
+        out[#out + 1] = { Ok = false, NoBin = true, Full = used > 0 }
       else
-        if has_bin and not path:find("lost", 1, true) then
+        if has_bin and not path:find("lost", 1, true) and not item:find("Gone=$true", 1, true) then
           assert(uv.fs_rename(path, at("bin/" .. vim.fs.basename(path))))
         else
           eq(vim.fn.delete(path, "rf"), 0, "the stand-in deletes")
         end
-        out[#out + 1] = claims and { Ok = true } or { Ok = false, Err = "said no" }
+        out[#out + 1] = claims and { Ok = true, Drive = checked and "C", Size = size }
+          or { Ok = false, Err = "said no" }
+        used = used + (checked and size or 0)
       end
     end
     if meanwhile then
@@ -227,6 +233,20 @@ return function(H)
     end
     ok(send({ "a/dir" })[1].err:find("could not be read", 1, true), "... a reason is given")
     answer = nil
+    wait_for = function()
+      error("boom")
+    end
+    local late
+    bin.send({ at("a/dir") }, function(results)
+      late = results
+    end)
+    wait_for = nil
+    eq(late, nil, "the program cannot be started: no answer before the call has returned")
+    vim.wait(5000, function()
+      return late ~= nil
+    end, 5)
+    ok(late[1].err:find("boom", 1, true), "... but one after it")
+    empty_bin()
 
     -- ── the program may still be at it ──────────────────────────────────────
     answer = { ok = false, code = 124, stdout = "", stderr = "timed out" }
@@ -324,6 +344,35 @@ return function(H)
     same(fates({ "b/lost1", "b/lost2" }), { "put back", "put back" }, "... and both lost")
     vim.fn.delete(at("b"), "rf")
 
+    empty_bin()
+    -- the bin takes 1000: what goes together must fit together, or the last pushes out the first
+    for name, size in pairs({
+      ["k/one"] = 600,
+      ["k/two/in"] = 300,
+      ["k/three"] = 300,
+      ["k/four/in"] = 50,
+    }) do
+      put(name, ("x"):rep(size))
+    end
+    local four = { "k/one", "k/two", "k/three", "k/four" }
+    same(fates(four), { "trashed", "trashed", "full", "trashed" }, "together larger than the bin")
+    eq(#scripts, 1, "... one program for all")
+    same(ls("k"), { "three" }, "... no second link is left beside it")
+    same(fates({ "k/three" }), { "trashed" }, "... alone it fits")
+    put("k/one", ("x"):rep(600))
+    put("k/two/in", ("x"):rep(600))
+    r = send({ "k/one", "k/two" })[2]
+    eq(r.no_trash, "full", "a folder after a file")
+    ok(r.err:find("too small for all", 1, true), "... the reason")
+    empty_bin()
+    has_bin = false
+    put("k/one", "1")
+    put("k/three", "3")
+    same(fates({ "k/one", "k/three" }), { "put back", "put back" }, "no bin at all: files are held")
+    has_bin = true
+    vim.fn.delete(at("k"), "rf")
+    empty_bin()
+
     put("b/one", "1")
     put("b/lost", "L")
     local list
@@ -340,16 +389,31 @@ return function(H)
     local many = {}
     for i = 1, 400 do
       many[i] = ("m/%s%d"):format(("n"):rep(60), i)
-      put(many[i], "")
+      put(many[i], "xx")
     end
     local all = fates(many)
     ok(#scripts > 1, "a line too long for Windows: more than one program")
     for _, script in ipairs(scripts) do
       ok(#script < 32000, "... each one is short enough: " .. #script)
     end
+    eq(
+      scripts[2]:find("$used = @{C=[int64]", 1, true),
+      1,
+      "... it knows what the one before it sent"
+    )
     eq(#vim.tbl_filter(function(fate)
       return fate == "trashed"
     end, all), 400, "... all are sent")
+    empty_bin()
+    for i = 1, 400 do
+      put(many[i], "xxx")
+    end
+    all = fates(many)
+    eq(#vim.tbl_filter(function(fate)
+      return fate == "full"
+    end, all), 67, "... 333 of three bytes fit into 1000")
+    vim.fn.delete(at("m"), "rf")
+    empty_bin()
     same(fates({}), {}, "nothing at all")
 
     -- ── a second run while the program is at it ─────────────────────────────
@@ -485,18 +549,20 @@ return function(H)
     eq(text:find("SilentlyContinue", 1, true), nil, "no error is passed over")
     for name, last in pairs({
       ["Get%-Bin"] = "return $max } catch { return 0 } }; ",
-      ["Test%-Fits"] = "return $sum -lt $max } catch { return $false } }; ",
+      ["Get%-Size"] = "return $sum } catch { return -2 } }; ",
     }) do
       local body = text:match("function " .. name .. "%b().-catch.-}.-}; ")
       ok(body and vim.endswith(body, last), name .. ": every failure in it is a no")
     end
     ok(text:find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true), "a volume without a name")
+    ok(text:find("$room = $bins[$d] - $used[$d];", 1, true), "what this run has sent is taken off")
+    ok(text:find("if ($d) { $used[$d] += $n };", 1, true), "... and counted once it is sent")
     ok(text:find("-or -not $e.LinkType", 1, true), "a linked folder is not followed")
-    ok(text:find("if ($sum -ge $max) { return $false }", 1, true), "it stops at the limit")
     ok(
       text:find("$t.Path.Length + $t.Long -ge 260", 1, true),
-      "a path that is too long for the bin"
+      "a folder with a path that is too long for the bin"
     )
+    ok(text:find("if ($sum -ge $room) { return -1 }", 1, true), "it stops at the limit")
 
     -- ── trash_many elsewhere, what lies at a place ──────────────────────────
     system = "linux"
@@ -538,6 +604,44 @@ return function(H)
     eq(trash.is_same(at("i"), id), true, "identity: a folder with something new in it")
     eq(trash.identity(at("none")), nil, "identity: nothing there")
     eq(trash.is_same(at("none"), nil), false, "identity: nothing is not the same as nothing")
+
+    -- ── after a yes ─────────────────────────────────────────────────────────
+    empty_bin()
+    system = "windows"
+    local function yes(name, no_trash, seen)
+      local got
+      scripts = {}
+      trash.for_good(at(name), no_trash, seen or trash.identity(at(name)), function(res)
+        got = res
+      end)
+      eq(got, nil, "for_good: never before the call has returned")
+      vim.wait(5000, function()
+        return got ~= nil
+      end, 5)
+      return got
+    end
+    for _, why in ipairs({ "put back", "unsure", "full" }) do
+      put("j/x", "X")
+      eq(yes("j/x", why).ok, true, "for_good: a file, " .. why)
+      eq(uv.fs_lstat(at("j/x")), nil, "for_good: gone")
+      eq(#scripts, 0, "for_good: a file needs no program")
+    end
+    put("j/dir/in", "IN")
+    eq(yes("j/dir", "unsure").ok, true, "for_good: a folder")
+    eq(cat("bin/dir/in"), "IN", "for_good: there was a bin after all")
+    empty_bin()
+    put("j/dir/in", ("x"):rep(2000))
+    eq(yes("j/dir", "full").ok, true, "for_good: a folder there is no room for")
+    same({ ls("j"), ls("bin") }, { {}, {} }, "for_good: gone, nothing is pushed out of the bin")
+    put("j/x", "X")
+    local before = trash.identity(at("j/x"))
+    assert(uv.fs_unlink(at("j/x")))
+    put("j/x/in", "IN")
+    local refused = yes("j/x", "put back", before)
+    eq(refused.ok, false, "for_good: something else lies there")
+    ok(refused.err:find("not what the question was about", 1, true), "for_good: the reason")
+    eq(cat("j/x/in"), "IN", "for_good: whole")
+    eq(yes("j/none", "unsure").ok, false, "for_good: nothing there")
   end)
 
   run_argv.run_blocking_result, run_argv.run_async_captured = real.blocking, real.async
@@ -569,9 +673,9 @@ return function(H)
       local dir = at("w/dir"):gsub("/", "\\")
       ok(look("Get-Bin 'C'"):find("^%d+$"), "Windows: the bin of C has a size or there is none")
       eq(look("Get-Bin 'B'"), "0", "Windows: a drive that is not there has no bin")
-      eq(look(("Test-Fits '%s' 601"):format(dir)), "True", "Windows: a folder that fits")
-      eq(look(("Test-Fits '%s' 600"):format(dir)), "False", "Windows: one that does not")
-      eq(look(("Test-Fits '%s-none' 600"):format(dir)), "False", "Windows: one that is not there")
+      eq(look(("Get-Size '%s' 601"):format(dir)), "600", "Windows: a folder that fits")
+      eq(look(("Get-Size '%s' 600"):format(dir)), "-1", "Windows: one that does not")
+      eq(look(("Get-Size '%s-none' 600"):format(dir)), "-2", "Windows: one that is not there")
       local script = bin._scripts({
         { path = dir, is_dir = true, bin = { letter = "B", size = 0, folder = true } },
       })[1].text
@@ -582,8 +686,36 @@ return function(H)
       ok(uv.fs_stat(at("w/dir/in")), "Windows: it is still there")
       -- a file with a path of 260 characters: Windows would delete the folder for good
       local long = 260 - #at("w/dir/in")
-      eq(look(("Test-Fits '%s' 601 %d"):format(dir, long - 1)), "True", "Windows: a path of 259")
-      eq(look(("Test-Fits '%s' 601 %d"):format(dir, long)), "False", "Windows: a path of 260")
+      eq(look(("Get-Size '%s' 601 %d"):format(dir, long - 1)), "600", "Windows: a path of 259")
+      eq(look(("Get-Size '%s' 601 %d"):format(dir, long)), "-2", "Windows: a path of 260")
+
+      -- a bin of 700 bytes; `gone`, so that nothing goes to the real one
+      local three = {}
+      for i, size in ipairs({ 600, 600, 50 }) do
+        put("w/" .. i .. "/in", ("x"):rep(size))
+        three[i] = {
+          path = at("w/" .. i):gsub("/", "\\"),
+          is_dir = true,
+          bin = { letter = "C", size = 0, folder = true },
+          gone = true,
+        }
+      end
+      -- after something was sent: nobody can tell of these, that is not "does not fit"
+      three[4] = vim.tbl_extend("force", three[3], { path = at("w/none"):gsub("/", "\\") })
+      put("w/5/in", "x")
+      three[5] = vim.tbl_extend("force", three[3], { path = at("w/5"):gsub("/", "\\") })
+      three[5].bin = { letter = "C", size = 0, folder = true, long = 260 - #at("w/5/in") }
+      script = bin
+        ._scripts(three)[1].text
+        :gsub("%$targets = ", "function Get-Bin($l) { return 700 }; %0", 1)
+      res = real.blocking({ "powershell", "-NoProfile", "-NonInteractive", "-Command", script })
+      list = vim.json.decode(res.stdout)
+      eq(list[1].Ok, true, "Windows: the first fits: " .. res.stdout .. tostring(res.stderr))
+      same({ list[2].NoBin, list[2].Full }, { true, true }, "Windows: the second does not")
+      eq(list[3].Ok, true, "Windows: a small one after it does")
+      same({ list[4].NoBin, list[4].Full }, { true, false }, "Windows: one that cannot be read")
+      same({ list[5].NoBin, list[5].Full }, { true, false }, "Windows: one with too long a path")
+      same(ls("w"), { "2", "5", "dir" }, "Windows: only those are left")
     end)
   end
   vim.fn.delete(root, "rf")

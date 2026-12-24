@@ -18,6 +18,12 @@ more in it. Here that item stays:
   is only sent there like a folder. When it is not clear what became of it, the
   second link stays and the result names it.
 
+- What is sent together has to fit into the bin together, files too. Otherwise the
+  last ones would push out the first. What does not fit stays (`"full"`).
+  It has a trash, only not with the others. So say that in the question, and
+  offer `fs.trash.trash(path)` for it alone, too (`opts.instead` of `typed`).
+  Windows then throws out the oldest items, which can be those just sent.
+
 The size of a folder is added up in the PowerShell that deletes it, up to the size
 of the bin: a folder with very many files takes longer. A linked folder in it is
 not followed; what cannot be read means "too large". The size of the bin counts,
@@ -39,12 +45,9 @@ bin.send(paths, function(results)
 end)
 ```
 
-After a yes: compare the item with what it was when the question came
-(`fs.trash.identity`, `is_same`), then
-
-- `no_trash == "put back"`: a file, delete it (`uv.fs_unlink`);
-- `no_trash == "unsure"`: `bin.send({ path }, cb, { unchecked = true })`. There
-  may be a bin after all, and Windows decides.
+After a yes: `fs.trash.for_good(path, result.no_trash, id, cb)`, with the `id` that
+`fs.trash.identity(path)` gave before the question. Ask with
+`lib.nvim.ui.dialog.typed`: the answer of the program comes whenever it is done.
 
 ## Functions
 
@@ -58,7 +61,8 @@ After a yes: compare the item with what it was when the question came
 | `hold(paths, skip?)`, `settle(held, results)` | the second link, for a caller that runs a program of its own |
 
 `opts`: `blocking` (wait; `cb` has run when `send` returns), `timeout_ms`,
-`unchecked` (send without any check, after the person agreed).
+`unchecked` (send without any check, after the person agreed), `for_good` (delete
+without the bin, after the person agreed).
 
 A result is `{ ok, err?, no_trash?, path? }`; `path` is where the item lies when it
 did not go, not always its old place.

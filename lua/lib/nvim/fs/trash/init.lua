@@ -262,6 +262,34 @@ function M.is_same(path, id)
   return id ~= nil and vim.deep_equal(M.identity(path), id)
 end
 
+---Delete what has no trash, after the person agreed that it goes for good. Only what the question was about: when
+---something else lies there by now, or it was written to, it stays.
+---
+---A file is unlinked: not the call that would take a folder with all that is in it. A folder or a link is handed to
+---Windows once more, because there may be a bin after all; only one that would push others out of the bin (`"full"`) is
+---deleted without it.
+---@param path string
+---@param no_trash Lib.Fs.Trash.NoTrash  Of its result.
+---@param id Lib.Fs.Trash.Identity?  What the question was about.
+---@param cb fun(result: Lib.Fs.Trash.Result)  On the main loop, never before the call has returned.
+function M.for_good(path, no_trash, id, cb)
+  local result
+  if not M.is_same(path, id) then
+    result = { ok = false, err = "it is not what the question was about any more", path = path }
+  elseif id.type == "file" then
+    local ok, err = uv.fs_unlink(path)
+    result = ok and { ok = true } or { ok = false, err = tostring(err), path = path }
+  else
+    local how = no_trash == "full" and { for_good = true } or { unchecked = true }
+    return recycle_bin.send({ path }, function(results)
+      cb(results[1])
+    end, how)
+  end
+  vim.schedule(function()
+    cb(result)
+  end)
+end
+
 ---@internal
 ---PowerShell that puts the newest recycle-bin entry deleted from `path` back.
 ---

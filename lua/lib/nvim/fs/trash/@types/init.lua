@@ -1,11 +1,15 @@
 ---@meta
 ---@module 'lib.nvim.fs.trash.@types'
 
+---`"put back"`: the program would have deleted it for good; `"unsure"`: nobody can tell, it was not sent; `"full"`: it would
+---have pushed others of the same run out of the bin, it was not sent.
+---@alias Lib.Fs.Trash.NoTrash "put back"|"unsure"|"full"
+
 ---@class Lib.Fs.Trash.Result
 ---@field ok boolean
 ---@field err? string
 ---@field late? boolean  The program was ended by a timeout: it may have been at it still.
----@field no_trash? "put back"|"unsure"  It is still there for want of a trash: the program would have deleted it for good, or nobody can tell and it was not started.
+---@field no_trash? Lib.Fs.Trash.NoTrash  It is still there for want of a trash.
 ---@field path? string  Where it lies, when it did not go: not always its old place.
 
 ---@class Lib.Fs.Trash.Identity
@@ -22,6 +26,7 @@
 ---@field restore_blocking fun(path: string): boolean, string|nil Put the newest trashed copy of `path` back, synchronously; never overwrites.
 ---@field trash_blocking fun(path: string): boolean, string|nil, Lib.Fs.Trash.Result|nil Send `path` to the OS trash/recycle bin, synchronously.
 ---@field identity fun(path: string): Lib.Fs.Trash.Identity|nil What lies at `path`, to be compared later.
+---@field for_good fun(path: string, no_trash: Lib.Fs.Trash.NoTrash, id: Lib.Fs.Trash.Identity|nil, cb: fun(result: Lib.Fs.Trash.Result)) Delete what has no trash, after the person agreed.
 ---@field is_same fun(path: string, id: Lib.Fs.Trash.Identity|nil): boolean Whether it is still that.
 
 return {}
