@@ -195,7 +195,7 @@ function M.open(opts)
     if not api.nvim_buf_is_valid(prompt.bufnr) then
       return ""
     end
-    return api.nvim_buf_get_lines(prompt.bufnr, 0, 1, false)[1] or ""
+    return input.read_line(prompt.bufnr)
   end
 
   ---@param lines string[]
@@ -509,6 +509,7 @@ function M.open(opts)
 
   -- Debounced query notifications.
   local function schedule_change()
+    input.keep_one_line(prompt.bufnr, prompt.winid)
     pending = true
     change.call()
   end
