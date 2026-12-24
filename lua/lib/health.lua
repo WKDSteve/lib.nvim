@@ -45,6 +45,16 @@ local OPTIONAL = {
   { "images", "images.nvim", "image preview (lib.nvim.image_preview), first choice" },
   { "snacks", "snacks.nvim", "image preview (lib.nvim.image_preview), second choice" },
   { "image", "image.nvim", "image preview (lib.nvim.image_preview), third choice" },
+  {
+    "docmap",
+    "docmap.nvim",
+    "module usage table (lib.nvim.dev.pattern_usage); without it a docmap.nvim checkout is needed beside lib.nvim",
+  },
+  {
+    "runtime-analysis",
+    "runtime-analysis.nvim",
+    'usage counts of require("lib") (lib.strategies.telemetry_wrap)',
+  },
   { "mason-registry", "mason.nvim", "installing project tools (lib.nvim.deps.project)" },
   { "neo-tree", "neo-tree.nvim", "path under the cursor and reload (lib.nvim.explorer)" },
   { "nvim-tree", "nvim-tree.lua", "path under the cursor and reload (lib.nvim.explorer)" },
