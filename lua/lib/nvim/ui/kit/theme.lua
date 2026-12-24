@@ -232,8 +232,13 @@ function M.border_glyphs(resolved)
   -- `single`'s, which would misrepresent any preset shaped this way. Order
   -- per `:h nvim_open_win`: topleft, top, topright, right, bottomright,
   -- bottom, bottomleft, left.
-  if type(b) == "table" and #b == 8 then
-    return { tl = b[1], tr = b[3], br = b[5], bl = b[7], h = b[2], v = b[4] }
+  if type(b) == "table" and #b > 0 then
+    -- As `nvim_open_win` reads it: a cell may be `{ char, highlight }`, a short list is repeated.
+    local function cell(i)
+      local c = b[(i - 1) % #b + 1]
+      return type(c) == "table" and c[1] or c
+    end
+    return { tl = cell(1), tr = cell(3), br = cell(5), bl = cell(7), h = cell(2), v = cell(4) }
   end
   return SETS.single
 end
