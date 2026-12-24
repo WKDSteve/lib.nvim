@@ -26,6 +26,7 @@
 --- author. This is a function a plugin exposes behind its own command, or calls
 --- from CI.
 
+local atomic = require("lib.nvim.fs.write.atomic")
 local util = require("lib.nvim.bindings.docs_util")
 
 local M = {}
@@ -208,12 +209,10 @@ function M.write(opts)
   end
 
   local path = opts.dir .. "/" .. FILE
-  local fd, err = io.open(path, "w")
-  if not fd then
+  local ok, err = atomic(path, content)
+  if not ok then
     return false, ("could not write %s: %s"):format(path, tostring(err)), {}
   end
-  fd:write(content)
-  fd:close()
 
   return true, nil, { FILE }
 end

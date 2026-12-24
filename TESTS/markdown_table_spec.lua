@@ -443,68 +443,26 @@ return function(H)
     eq(sok, true, "an already formatted read-only file is not even opened for writing")
     eq(serr, nil, "and reports no error")
 
-    -- a failed write puts the original bytes back and reports the failure
+    -- a failed write leaves the original bytes and reports the failure
     local orig = "| A | B |\n|---|---|\n| xxxx | y |\n"
     local fpath = vim.fn.tempname() .. ".md"
     local wf = assert(io.open(fpath, "wb"))
     wf:write(orig)
     wf:close()
-    local real_open = io.open -- luacheck: ignore 122
-    local calls = 0
-    io.open = function(p, mode) -- luacheck: ignore 122
-      if p == fpath and mode == "wb" then
-        calls = calls + 1
-        if calls == 1 then
-          real_open(p, "wb"):close() -- the truncation a real open does
-          return {
-            write = function()
-              return nil, "No space left on device"
-            end,
-            close = function()
-              return true
-            end,
-          }
-        end
-      end
-      return real_open(p, mode)
-    end
-    local wfok, wferr = T.format_file(fpath, { header_align = "left", entry_align = "left" })
-    io.open = real_open -- luacheck: ignore 122
+    local wfok, wferr
+    local fs_write = vim.uv.fs_write
+    H.with_patched(vim.uv, "fs_write", function(fd, text, at)
+      fs_write(fd, text:sub(1, 3), at)
+      return nil, "ENOSPC: no space left on device", "ENOSPC"
+    end, function()
+      wfok, wferr = T.format_file(fpath, { header_align = "left", entry_align = "left" })
+    end)
     local back = assert(io.open(fpath, "rb"))
     local after = back:read("a")
     back:close()
     vim.fn.delete(fpath)
     eq(wfok, false, "a failed write is reported")
-    ok(wferr and wferr:find("No space left", 1, true) ~= nil, "with the reason")
-    eq(after, orig, "and the original bytes are restored")
-
-    -- when the restore fails too, the user is told the file may be damaged
-    local dpath = vim.fn.tempname() .. ".md"
-    local df = assert(io.open(dpath, "wb"))
-    df:write(orig)
-    df:close()
-    local open_real = io.open -- luacheck: ignore 122
-    io.open = function(p, mode) -- luacheck: ignore 122
-      if p == dpath and mode == "wb" then
-        open_real(p, "wb"):close()
-        return {
-          write = function()
-            return nil, "No space left on device"
-          end,
-          close = function()
-            return true
-          end,
-        }
-      end
-      return open_real(p, mode)
-    end
-    local dok, derr = T.format_file(dpath, { header_align = "left", entry_align = "left" })
-    io.open = open_real -- luacheck: ignore 122
-    vim.fn.delete(dpath)
-    eq(dok, false, "a failed write with a failed restore is reported")
-    ok(
-      derr and derr:find("could not be restored", 1, true) ~= nil,
-      "and says the file may be damaged"
-    )
+    ok(wferr and wferr:find("no space left", 1, true) ~= nil, "with the reason")
+    eq(after, orig, "and the original bytes are there")
   end
 end

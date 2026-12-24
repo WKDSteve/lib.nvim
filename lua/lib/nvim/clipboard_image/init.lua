@@ -11,6 +11,8 @@
 --- The result is checked for the PNG signature, so a text clipboard that a tool
 --- printed anyway is never stored as an image.
 
+local atomic = require("lib.nvim.fs.write.atomic")
+
 local M = {}
 
 local PNG_SIGNATURE = "\137PNG\r\n\26\n"
@@ -119,12 +121,10 @@ local function finish(spec, path, res)
     if data:sub(1, #PNG_SIGNATURE) ~= PNG_SIGNATURE then
       return false, "the clipboard holds no PNG image"
     end
-    local fh, ferr = io.open(path, "wb")
-    if not fh then
-      return false, ("cannot write %s: %s"):format(path, tostring(ferr))
+    local ok, werr = atomic(path, data)
+    if not ok then
+      return false, ("cannot write %s: %s"):format(path, tostring(werr))
     end
-    fh:write(data)
-    fh:close()
     return true, nil
   end
 

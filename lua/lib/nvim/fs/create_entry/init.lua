@@ -13,6 +13,7 @@ local mkdirp = require("lib.nvim.fs.mkdirp")
 local is_valid_filename = require("lib.nvim.fs.is_valid_filename")
 
 local fn = vim.fn
+local uv = vim.uv or vim.loop
 
 ---@internal
 ---True when `path` ends with a `/` or `\` separator.
@@ -77,11 +78,15 @@ return function(parent_dir, name)
     return false, nil, "mkdir failed: " .. tostring(err)
   end
 
-  local file, open_err = io.open(full_path, "w")
-  if not file then
+  -- "wx": a file that is there after all (one that cannot be read, or made since the look above) is not emptied.
+  local fd, open_err, code = uv.fs_open(full_path, "wx", 438) -- 0666, less the umask
+  if not fd then
+    if code == "EEXIST" then
+      return false, nil, "file already exists: " .. full_path
+    end
     return false, nil, "open failed: " .. (open_err or full_path)
   end
-  file:close()
+  uv.fs_close(fd)
 
   return true, "file", full_path
 end
