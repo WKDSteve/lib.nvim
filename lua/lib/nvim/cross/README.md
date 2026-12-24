@@ -50,6 +50,9 @@ cross.run.env.apply(spawn_opts)   -- same, folded into a vim.system opts table
 
 cross.open_default(target) -- open a path/URL with the OS default handler
 cross.reveal_in_fm(path, opts) -- show a path in the system file manager
+
+-- not part of the facade, require it directly:
+require("lib.nvim.cross.batch_argv").check(argv) -- may this argv start a Windows .cmd/.bat?
 ```
 
 Note that `cross.fs.cwd` (`lib.nvim.cross.fs._cwd`) and `cross.uv.fs`

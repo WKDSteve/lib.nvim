@@ -378,6 +378,7 @@ local specs = {
   "core_has_exec_spec.lua",
   "cross_detached_spec.lua",
   "cross_open_default_spec.lua",
+  "cross_batch_argv_spec.lua",
   "cross_reveal_macos_spec.lua",
   "cross_open_default_container_spec.lua",
   "cross_open_default_literal_spec.lua",

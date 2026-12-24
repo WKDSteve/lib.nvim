@@ -1,0 +1,127 @@
+---@module 'lib.nvim.cross.batch_argv'
+--- Says whether an argv may start a Windows batch file (`.cmd` / `.bat`).
+---
+--- Windows runs such a file through `cmd.exe /c`, which reads the whole command line again.
+--- libuv (`uv.spawn`, `vim.system`, `jobstart`) quotes for the C runtime only, and only a word
+--- with white space or a double quote, so `a&b.ts` reaches cmd.exe bare and `&` starts a second
+--- command. No quoting is right for every batch file (`%VAR%` cannot be quoted, a batch file may
+--- expand its arguments twice), so a word cmd.exe would read is refused, never quoted.
+---
+--- This is for argument LISTS. For a line typed into a terminal see `cross.shell_quote`.
+---
+--- Refused, when the program is a batch file on native Windows:
+---
+---   - in any word: `^ % ! & | < > "` and every control character (line break, TAB, NUL, ...);
+---   - `(` or `)` in an argument libuv does not quote (no white space): inside a block of the
+---     batch file it ends the block;
+---   - a program path cmd.exe would split or take apart: `( ) , ; =` or a leading `@` when libuv
+---     leaves it bare, `( ) @` when libuv quotes it (cmd.exe then drops the quotes);
+---   - white space in the program path AND in an argument: with more than two quotes on the line
+---     cmd.exe removes the first and the last, and the words are no longer quoted.
+---
+--- The program path has to be the one that is started (a resolved path, `...\tool.cmd`): a bare
+--- name is not looked up here.
+---
+---   local ok, err = require("lib.nvim.cross.batch_argv").check(argv)
+---   if not ok then
+---     return notify.error("not started: " .. err)
+---   end
+
+local is_windows = require("lib.nvim.cross.platform.is_windows")
+
+local M = {}
+
+--- What cmd.exe reads in a word, quoted or not, or cannot be kept from expanding.
+local ALWAYS = '[%z\1-\31\127^%%!&|<>"]'
+
+--- Whether `program` names a batch file. Windows ignores dots and blanks at the end of a file name,
+--- so `tool.cmd.` runs the same file as `tool.cmd`.
+---@param program any
+---@return boolean
+function M.is_batch(program)
+  if type(program) ~= "string" then
+    return false
+  end
+  local name = program:gsub("[. ]+$", ""):lower()
+  return name:find("%.cmd$") ~= nil or name:find("%.bat$") ~= nil
+end
+
+--- libuv's own rule for wrapping a word of a Windows command line in double quotes.
+---@param word string
+---@return boolean
+local function quoted_by_libuv(word)
+  return word == "" or word:find('[ \t"]') ~= nil
+end
+
+---@param word string
+---@return string  # the word on one line, safe to show
+local function shown(word)
+  return (word:gsub("[%z\1-\31\127]", "?"))
+end
+
+---@param index integer
+---@param word string
+---@param what string
+---@return false
+---@return string
+local function refuse(index, word, what)
+  local which = index == 1 and "the program path" or ("argument %d"):format(index - 1)
+  return false,
+    ("cmd.exe would read %s as more than a name (%s): %s"):format(which, what, shown(word))
+end
+
+--- May `argv` be started as it is?
+---
+--- `true` for everything that is no batch file, and everywhere but on native Windows.
+---@param argv string[] Program first, every element a string
+---@return boolean ok
+---@return string|nil err  # why it must not be started
+function M.check(argv)
+  if type(argv) ~= "table" or type(argv[1]) ~= "string" then
+    return false, "argv must be a list of strings"
+  end
+  if not is_windows() or not M.is_batch(argv[1]) then
+    return true
+  end
+  -- not `#argv`: it may stop at a hole and leave the words behind it unchecked
+  local count = 0
+  for k in pairs(argv) do
+    if type(k) == "number" and k > count and k % 1 == 0 then
+      count = k
+    end
+  end
+
+  local program_quoted = quoted_by_libuv(argv[1])
+  for i = 1, count do
+    local word = argv[i]
+    if type(word) ~= "string" then
+      return false, ("argv[%d] is not a string"):format(i)
+    end
+    local found = word:match(ALWAYS)
+    if found then
+      return refuse(i, word, found:find("%c") and "a control character" or ("`" .. found .. "`"))
+    end
+    if i == 1 then
+      if program_quoted then
+        found = word:match("[()@]")
+      else
+        found = word:match("[(),;=]") or word:match("^@")
+      end
+      if found then
+        return refuse(i, word, "`" .. found .. "`")
+      end
+    elseif quoted_by_libuv(word) then
+      if program_quoted then
+        return refuse(i, word, "a blank in it and in the program path: cmd.exe drops the quotes")
+      end
+    else
+      found = word:match("[()]")
+      if found then
+        return refuse(i, word, "`" .. found .. "`")
+      end
+    end
+  end
+  return true
+end
+
+return M

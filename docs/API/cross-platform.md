@@ -347,6 +347,20 @@ contract as above: handle closed first, called on the main loop.
 return function(cmd: string, args: string[], opts: table): uv.uv_process_t?
 ```
 
+### `lib.nvim.cross.batch_argv` (see README)
+Says whether an argument list may start a Windows batch file. A `.cmd` / `.bat`
+runs through `cmd.exe /c`, which reads the command line again, and libuv quotes
+only for the C runtime: a file called `a&b.ts` would start a second command.
+Words cmd.exe would read are refused, never quoted. Call it before `uv.spawn`,
+`spawn_capture`, `vim.system` or `jobstart` when the program is a batch file and
+an argument carries a file or folder name. Always `true` off native Windows and
+for other programs.
+
+```
+check(argv: string[]): boolean ok, string|nil err
+is_batch(program: string): boolean
+```
+
 ### `lib.nvim.cross.uv.spawn_capture` (see README)
 Async spawn of an argv command (no shell) with buffered stdout/stderr
 capture and an optional timeout. On timeout the process is killed
