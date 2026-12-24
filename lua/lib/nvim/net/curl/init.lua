@@ -179,8 +179,8 @@ local function config_line_max()
 end
 
 ---@internal
----One line of the config for a value that is not a header. What the config cannot carry is refused, since curl
----would send a shortened value; the message names the value's kind and size, never the value.
+---One line of the config. What the config cannot carry is refused: curl would send a shortened value, and lose
+---the lines after it. The message names the value's kind and size, never the value.
 ---@param option string  # curl's long option name
 ---@param what string  # for the message
 ---@param value string
@@ -188,7 +188,8 @@ end
 ---@return string
 local function config_line(option, what, value, instead)
   local reason
-  -- Windows reads the config in text mode, where Ctrl-Z ends the input.
+  -- Windows reads the config in text mode, where Ctrl-Z ends the input: curl (8.18, 8.23) sends what came before it and
+  -- exits with 0 (checked on Windows).
   if value:find("%z") then
     reason = "contains a NUL byte"
   elseif value:find("\26", 1, true) and is_windows() then
@@ -206,6 +207,16 @@ local function config_line(option, what, value, instead)
     error(("lib.nvim.net.curl: refused, the %s %s; %s"):format(what, reason, instead), 0)
   end
   return line
+end
+
+---@internal
+---The config line of a header.
+---@param key string
+---@param value string
+---@return string
+local function header_line(key, value)
+  local what = key:find("^[%w_-]+$") and ("header " .. key) or "header"
+  return config_line("header", what, key .. ": " .. value, "check where its value was read from")
 end
 
 ---Whether a header name carries a credential and therefore must not reach
@@ -284,8 +295,8 @@ local function build_argv(url, opts, include_headers, download_dest)
   end
 
   if opts.auth then
-    config[#config + 1] = "user = "
-      .. M.config_quote((opts.auth.user or "") .. ":" .. (opts.auth.pass or ""))
+    local user = (opts.auth.user or "") .. ":" .. (opts.auth.pass or "")
+    config[#config + 1] = config_line("user", "auth", user, "check where it was read from")
   end
 
   -- Header names are case-insensitive, so a caller setting the same one in
@@ -310,26 +321,24 @@ local function build_argv(url, opts, include_headers, download_dest)
 
   for key, value in pairs(opts.headers or {}) do
     if not has_secret_header(key) then
-      local header = key .. ": " .. value
       if M.is_secret_header(key) then
-        config[#config + 1] = "header = " .. M.config_quote(header)
+        config[#config + 1] = header_line(key, value)
       else
         argv[#argv + 1] = "-H"
-        argv[#argv + 1] = header
+        argv[#argv + 1] = key .. ": " .. value
       end
     end
   end
 
   if opts.bearer_token then
-    config[#config + 1] = "header = "
-      .. M.config_quote("Authorization: Bearer " .. opts.bearer_token)
+    config[#config + 1] = header_line("Authorization", "Bearer " .. opts.bearer_token)
   end
 
   -- Unlike `opts.headers`, everything here goes through the config-file path
   -- unconditionally — the caller is asserting "this name carries a
   -- credential", `is_secret_header` does not need to already know the name.
   for key, value in pairs(opts.secret_headers or {}) do
-    config[#config + 1] = "header = " .. M.config_quote(key .. ": " .. value)
+    config[#config + 1] = header_line(key, value)
   end
 
   -- A value starting with "@" is curl's own file-upload syntax (-F

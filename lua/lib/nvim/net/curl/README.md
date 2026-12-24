@@ -179,6 +179,13 @@ the config cannot carry every body. These raise an error, and nothing is sent:
 asked once per session, and only for a line over 100 KiB. Use `body_file` for a
 body like that.
 
+The same holds for the credentials themselves (`bearer_token`, `secret_headers`,
+`auth`, a credential name in `headers`): one with such a byte, or too long,
+raises an error that names the option or header and the size, never the value.
+Without that, curl would send the value cut short and drop every line after it,
+the body too, with exit code 0 (checked on Windows with curl 8.18 and 8.23: `a<Ctrl-Z>b`
+arrives as `a`).
+
 **The URL** is a plain argv element, `query` included. `url_stdin = true` makes
 it a line of the config on stdin instead (`url = "..."`), for a URL that says
 something about the user, such as a looked-up word. It works with every other

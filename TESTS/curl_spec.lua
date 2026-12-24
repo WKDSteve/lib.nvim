@@ -903,6 +903,48 @@ return function(H)
       "Ctrl-Z: refused on Windows only"
     )
 
+    -- a credential cut short would take the lines after it along, the body too: refused as well, by its name only
+    local on_windows = require("lib.nvim.cross.platform.is_windows")()
+    for _, stop in ipairs({ { "\0", "NUL", true }, { "\26", "Ctrl-Z", on_windows } }) do
+      local value = "front" .. stop[1] .. "back"
+      for name, opts in pairs({
+        ["header Authorization"] = { bearer_token = value },
+        ["header X-Key"] = { secret_headers = { ["X-Key"] = value } },
+        ["header Cookie"] = { headers = { Cookie = value } },
+        ["auth"] = { auth = { user = "somebody", pass = value } },
+        ["header "] = { secret_headers = { [value] = "x" } },
+      }) do
+        local what = ("%s in %s"):format(stop[2], name)
+        local went, message
+        local calls = spy(function()
+          went, message = pcall(curl.fetch_raw_blocking, "http://127.0.0.1:1/", opts)
+        end)
+        eq(went, not stop[3], what .. ": refused where curl would cut it")
+        eq(#calls, stop[3] and 0 or 1, what .. ": no curl for a refused one")
+        if stop[3] then
+          message = tostring(message)
+          ok(message:find("the " .. name, 1, true) ~= nil, what .. ": named: " .. message)
+          ok(message:find(stop[2], 1, true) ~= nil, what .. ": the reason: " .. message)
+          for _, part in ipairs({ "front", "back", "somebody" }) do
+            eq(message:find(part, 1, true), nil, what .. ": no part of the value")
+          end
+        end
+      end
+    end
+    do
+      local went, message
+      spy(function()
+        went, message = pcall(
+          fresh_module().fetch_raw_blocking,
+          "http://127.0.0.1:1/",
+          { bearer_token = ("x"):rep(100 * 1024) }
+        )
+      end, "curl 7.81.0 (x)")
+      eq(went, false, "a token over the line length: refused")
+      ok(tostring(message):find("too long", 1, true) ~= nil, "token: too long")
+      eq(tostring(message):find("xxx", 1, true), nil, "token: the message does not name it")
+    end
+
     -- `data-raw = "..."` plus the line break and curl's closing zero byte: 15 bytes around the body
     local small, large = 100 * 1024 - 15, 10 * 1024 * 1024 - 15
     for _, case in ipairs({
