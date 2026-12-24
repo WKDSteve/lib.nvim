@@ -32,9 +32,10 @@ suite at this checkout with `$LIB_NVIM_PATH`, or place the two as siblings —
   the rest.
 - **No third-party dependencies.** Only `vim` and this library itself. A helper
   that needs an outside plugin belongs in the plugin that needs it.
-- **The dependency direction never reverses.** Nothing here may require a
-  sibling plugin, directly or by name. If a helper only makes sense for one
-  consumer, it stays in that consumer.
+- **The dependency direction never reverses.** Nothing here may depend on a
+  sibling plugin; optional use behind a `pcall`, with a fallback, is not a
+  dependency. If a helper only makes sense for one consumer, it stays in that
+  consumer.
 - **`lib.lua.*` does not touch `vim`.** Anything editor-independent goes there
   and stays testable without a Neovim instance;
   [`architecture.md`](architecture.md) is the rule in full.
