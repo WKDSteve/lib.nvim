@@ -7,7 +7,8 @@ utility.
 
 ## Dispatch order
 
-1. **Windows and WSL**: `lib.nvim.cross.open_default` (rundll32 for a URL), not
+1. **Windows and WSL**: `lib.nvim.cross.open_default` (rundll32 for a URL,
+   explorer.exe for a path), not
    `vim.ui.open`. Its default there is `cmd.exe /c start`, or on WSL `wslview`
    (PowerShell), and both read the target as command text.
 2. Elsewhere **`vim.ui.open`** (Neovim 0.10+) — the shell-independent,
@@ -20,6 +21,14 @@ utility.
 
 `cfg` is entirely optional. Windows support is **on by default**; pass
 `cfg.enable_windows_opener = false` to opt back out.
+
+## What is opened
+
+`http`, `https`, `mailto` and `file` addresses (in any case) and paths. Any other
+scheme, and a target that starts with a space or a control character, returns
+`false` and a message: the target often comes from a document, and the handler of
+another scheme is a program of the system. `C:\x` is a path. A `file:` address can
+name a program, which Windows starts: ask first when it comes from a document.
 
 ## Usage
 
@@ -66,7 +75,7 @@ In a custom command array, the literal `"<url>"` is substituted with the URL.
 ## Returns
 
 `M.open(url, cfg?)` returns `true` when an opener was **dispatched**, `false`
-when the platform has no known opener (or the caller disabled it). Without
+and a message when the target is refused, `false` when the platform has no known opener (or the caller disabled it). Without
 `cfg.on_exit` the job is detached and fire-and-forget, so `true` says nothing
 about whether the target actually opened — use `on_exit` when that matters.
 
