@@ -292,11 +292,17 @@ return function(H)
     reset()
     popup.deliver("first error", L.ERROR, { source = "keep", messages = false })
     popup.deliver("first shown", L.WARN, { source = "keep" })
-    local stored = #messages.snapshot()
+    -- a full ring, as after a long session: a count alone would not show what went in
+    for i = 1, 1000 do
+      messages.push({ content = "filler" .. i })
+    end
     for i = 1, 300 do
       noisy.info("n" .. i)
     end
-    eq(#messages.snapshot(), stored, "a hidden message takes no place in lib.nvim.messages")
+    local leaked = vim.tbl_filter(function(e)
+      return e.content:find("[noisy]", 1, true) ~= nil
+    end, messages.snapshot())
+    eq(#leaked, 0, "a hidden message takes no place in lib.nvim.messages")
     local all = popup.history()
     eq(#all, 52, "two delivered ones and the last 50 hidden ones")
     eq(all[1].message, "first error")
