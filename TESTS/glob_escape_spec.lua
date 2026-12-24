@@ -27,12 +27,12 @@ return function(H)
   local on_windows = require(module)
   package.loaded[platform] = real_platform
   package.loaded[module] = glob_escape
-  eq(on_windows("C:\\a\\[x]"), "C:\\a\\[x]", "glob_escape: on Windows the backslash is a separator")
-  eq(on_windows("C:/a/{b,c}"), "C:/a/{b,c}", "glob_escape: ... and none is added")
+  eq(on_windows("C:\\a\\[x]"), "C:\\a\\[[]x]", "glob_escape: on Windows [ becomes a class")
+  eq(on_windows("C:/$A/b$c"), "C:/[$]A/b[$]c", "glob_escape: ... so does $")
+  eq(on_windows("`a b`/c"), "[`]a b[`]/c", "glob_escape: ... and the backtick")
+  eq(on_windows("C:\\a\\{b,c}"), "C:\\a\\{b,c}", "glob_escape: ... the rest stays as it is")
 
-  if vim.fn.has("win32") == 1 then
-    return
-  end
+  local windows = vim.fn.has("win32") == 1
 
   -- --------------------------------------------- real folders, side by side
 
@@ -53,7 +53,17 @@ return function(H)
     "back\\slash",
     "back\\[x]",
     "a~b",
+    "$LIB_GLOB_ESCAPE",
+    "x$LIB_GLOB_ESCAPE",
+    "other",
+    "a`b",
   }
+  if windows then -- no such names there
+    names = vim.tbl_filter(function(name)
+      return not name:find("[*?\\]")
+    end, names)
+  end
+  vim.env.LIB_GLOB_ESCAPE = "other"
   local base = vim.fn.tempname()
   for _, name in ipairs(names) do
     vim.fn.mkdir(base .. "/" .. name .. "/sub", "p")
@@ -64,18 +74,33 @@ return function(H)
   for _, name in ipairs(names) do
     -- the temp folder may be a link (macOS): globbable resolves it for a name with `~`
     local root = globbable(base .. "/" .. name)
-    local want = { root .. "/f.txt", root .. "/sub/g.txt" }
-    local by_glob = vim.fn.glob(glob_escape(root) .. "/**/*.txt", false, true)
-    local by_globpath = vim.fn.globpath(glob_escape(root), "**/*.txt", false, true)
-    table.sort(by_glob)
-    table.sort(by_globpath)
-    eq(table.concat(by_glob, "\n"), table.concat(want, "\n"), "glob_escape: glob in " .. name)
+    local want = table.concat({ root .. "/f.txt", root .. "/sub/g.txt" }, "\n")
+    if windows then
+      want = want:gsub("\\", "/")
+    end
+    local function found(list)
+      if windows then
+        for i, path in ipairs(list) do
+          list[i] = path:gsub("\\", "/")
+        end
+      end
+      table.sort(list)
+      return table.concat(list, "\n")
+    end
     eq(
-      table.concat(by_globpath, "\n"),
-      table.concat(want, "\n"),
-      "glob_escape: globpath in " .. name
+      found(vim.fn.glob(glob_escape(root) .. "/**/*.txt", false, true)),
+      want,
+      "glob_escape: glob in " .. name
     )
+    if not (windows and name:find(",", 1, true)) then -- `globpath` splits there, see the README
+      eq(
+        found(vim.fn.globpath(glob_escape(root), "**/*.txt", false, true)),
+        want,
+        "glob_escape: globpath in " .. name
+      )
+    end
   end
+  vim.env.LIB_GLOB_ESCAPE = nil
 
   -- control: without it the same folder is empty for glob, the reason this exists
   eq(

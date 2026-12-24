@@ -53,7 +53,7 @@
 ---@field find_upward_dir fun(names: string[], from: string): string|nil # Find nearest ancestor directory holding a marker; `*`/`?` globs supported
 ---@field mkdirp Lib.Fs.Mkdirp # Recursive `mkdir -p` on libuv only — safe in a fast event context, unlike `vim.fn.mkdir`
 ---@field globbable fun(root: string): string # Spelling of a directory path that is safe to hand to vim.fn.glob/globpath (resolves an 8.3 short name, which glob would read as a "~" home reference and return nothing for)
----@field glob_escape fun(root: string): string # Directory path as a glob pattern matching exactly that directory (globbable plus a backslash before `[`, `{`, `*` … outside Windows); a pattern for vim.fn.glob/globpath, not a path
+---@field glob_escape fun(root: string): string # Directory path as a glob pattern matching exactly that directory (globbable plus a backslash before `[`, `{`, `*` …; on Windows a class like `[$]` for `[`, `$` and the backtick); a pattern for vim.fn.glob/globpath, not a path
 ---@field complete_path fun(lead: string, kind?: "file"|"dir"): string[] # Completion candidates for a typed path, read from the file system: names are literal, never a wildcard pattern
 ---@field has_exec fun(bin: string): boolean
 ---@field has_scheme fun(s: string): boolean
