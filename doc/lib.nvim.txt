@@ -322,6 +322,13 @@ strategy ~
 Direct module paths (e.g. `require("lib.nvim.notify")`) ignore this setting and
 are always the most efficient way to consume the library.
 
+                                                           *$NVIM_MACHINE_ROLE*
+NVIM_MACHINE_ROLE ~
+Environment variable, read by `lib.nvim.cross.open_default` on every call. On
+Windows and WSL "workstation" (in any case) opens files and folders with
+explorer.exe; with any other value, or none, rundll32.exe does. URLs always go
+to rundll32.exe.
+
 ==============================================================================
 6. HEALTH                                                     *lib.nvim-health*
 

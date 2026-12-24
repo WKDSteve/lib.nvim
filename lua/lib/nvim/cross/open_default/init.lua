@@ -5,8 +5,9 @@
 --- https:// → default browser).
 ---
 --- Platform dispatch:
----   Windows → URL: rundll32 url.dll,FileProtocolHandler <url>
----             path: the same, with the absolute backslashed path
+---   Windows → rundll32 url.dll,FileProtocolHandler <url>, the same with an
+---             absolute backslashed path; on the workstation
+---             (`NVIM_MACHINE_ROLE`) explorer.exe <path>. See windows.lua.
 ---   WSL     → converts path to a Windows path via `wslpath`, then same as
 ---             Windows; a URL skips straight to rundll32 (no path to
 ---             convert); falls back to `xdg-open` for a Linux-side file with
@@ -22,6 +23,7 @@
 
 local run = require("lib.nvim.cross.run")
 local expand_path = require("lib.nvim.cross.fs.expand_path")
+local windows = require("lib.nvim.cross.open_default.windows")
 
 ---@internal
 ---@param text string
@@ -115,32 +117,6 @@ local function windows_target(target)
   return (absolute:gsub("/", "\\"))
 end
 
---- The argv that opens `target` (a URL, or an absolute backslashed path) on Windows:
---- `FileProtocolHandler` hands it to ShellExecute. rundll32 reads the rest of its command line as
---- the target, where a double quote does not survive: in a URL it goes as `%22`, a path cannot have
---- one. A control character is refused.
----
---- A path does not go to `explorer.exe` either: in some calls that splits its argument at
---- commas.
----@internal
----@param target string
----@return string[]|nil argv
----@return string|nil err
-local function windows_argv(target)
-  if target:find("%c") then
-    return nil, "the target contains a control character"
-  end
-  if looks_like_url(target) then
-    target = target:gsub('"', "%%22")
-  elseif target:find('"', 1, true) then
-    return nil, "the path contains a double quote"
-  else
-    -- `C:\a b\` would be quoted as `"C:\a b\\"`; a drive root keeps its separator
-    target = target:gsub("([^:\\])\\+$", "%1")
-  end
-  return { "rundll32.exe", "url.dll,FileProtocolHandler", target }
-end
-
 ---Open `target` (a filesystem path or URL) with the system default handler.
 ---
 ---`opts.on_exit`, when given, runs the opener **attached** (via `jobstart`)
@@ -191,21 +167,14 @@ return function(target, opts)
   local cmd, err
 
   if is_windows and not is_wsl then
-    -- ShellExecute in-process: `?`, `&`, `%xx` and long URLs arrive intact and the exit
-    -- code is reliable. Not `cmd.exe /C start` (its tokenizer cuts a bare `&`: any link
-    -- with 2+ query params) and not `explorer.exe`: that is a folder browser which, given
-    -- a URL with `?`, `&` or a `%xx` escape, takes the argument for a path pattern, drops
-    -- it and opens the Documents folder instead -- in a hidden window, since children
-    -- start hidden -- while exiting 1 exactly as on success. Measured 2026-10-14 against
-    -- Chrome: `https://x/plain` opened, `https://x/?q=1` and `https://x/a&b=1` did not.
-    cmd, err = windows_argv(windows_target(target))
+    cmd, err = windows.argv(windows_target(target), not looks_like_url(target), false)
   elseif is_wsl then
     if looks_like_url(target) then
-      cmd, err = windows_argv(target)
+      cmd, err = windows.argv(target, false, true)
     else
       local win_path = wsl_to_win_path(local_target(target))
       if win_path then
-        cmd, err = windows_argv(win_path)
+        cmd, err = windows.argv(win_path, true, true)
       elseif vim.fn.executable("xdg-open") == 1 then
         cmd = { "xdg-open", local_target(target) }
       else
