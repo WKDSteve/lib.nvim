@@ -3,6 +3,7 @@
 return function(H)
   local uname = vim.uv.os_uname().sysname
   if uname ~= "Linux" then
+    print("n/a  the probe under test runs on Linux only")
     return
   end
 
