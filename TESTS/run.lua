@@ -407,6 +407,7 @@ local specs = {
   "fs_write_async_spec.lua",
   "fs_write_callers_spec.lua",
   "fs_copy_file_spec.lua",
+  "mutate_excl_spec.lua",
   "fs_etag_spec.lua",
   "fs_latest_file_spec.lua",
   "fs_path_repo_relative_spec.lua",

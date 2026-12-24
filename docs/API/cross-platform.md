@@ -177,6 +177,7 @@ M.retry(op: fun(): boolean|nil, string|nil, opts?): boolean ok, string|nil err
 M.delete_file(path: string, opts?): boolean ok, string|nil err
 M.copy_file(src: string, dst: string, opts?): boolean ok, string|nil err
   -- dst is replaced once the copy is complete; src and dst being one file is an error
+  -- opts.excl (copy_file, rename_file): EEXIST instead of replacing dst; M.has_excl tells an older lib.nvim apart
 M.rename_file(src: string, dst: string, opts?): boolean ok, string|nil err
 M.mkdir_p(path: string, opts?): boolean ok, string|nil err
 M.symlink(target: string, link_path: string, is_dir?: boolean, opts?): boolean ok, string|nil err

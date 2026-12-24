@@ -12,6 +12,7 @@
 --- there (`M.defaults.attempts` is 1) and this stays a plain passthrough.
 
 local copy = require("lib.nvim.fs.write._copy")
+local rename_new = require("lib.nvim.cross.fs.mutate._rename_new")
 local retry = require("lib.nvim.cross.fs.mutate._retry")
 
 local M = {}
@@ -23,6 +24,10 @@ local function uv()
 end
 
 -- ── Retry ─────────────────────────────────────────────────────────────────────
+
+---`copy_file` and `rename_file` know `excl`. An older lib.nvim ignores the option and replaces the target: a plugin
+---that must not looks here first.
+M.has_excl = true
 
 ---@type Lib.Cross.Fs.Mutate.RetryOpts
 M.defaults = retry.defaults
@@ -58,23 +63,29 @@ end
 ---Copy a file. The copy is made beside `dst` and takes its name once it is complete: a copy that fails leaves the old
 ---file, or nothing where there was none. It has the mode of `src`. A target that is there keeps its owner, its links
 ---and its hard links (`lib.nvim.fs.write.atomic` has the rules), and a write-protected one is refused. `src` and `dst`
----being one file, also through a link or a hard link, is an error.
+---being one file, also through a link or a hard link, is an error. With `opts.excl` a target that is there is one too
+---(`EEXIST`), even if it turns up while the copy is made.
 ---@param src string
 ---@param dst string
----@param opts? Lib.Cross.Fs.Mutate.RetryOpts
+---@param opts? Lib.Cross.Fs.Mutate.TargetOpts
 ---@return boolean ok
 ---@return string|nil err
 function M.copy_file(src, dst, opts)
   return copy(src, dst, with_defaults(opts))
 end
 
+---Rename a file or a folder. A file that has the name `dst` is replaced; with `opts.excl` that is an error (`EEXIST`),
+---even if it turns up at the last moment.
 ---@param src string
 ---@param dst string
----@param opts? Lib.Cross.Fs.Mutate.RetryOpts
+---@param opts? Lib.Cross.Fs.Mutate.TargetOpts
 ---@return boolean ok
 ---@return string|nil err
 function M.rename_file(src, dst, opts)
   return M.retry(function()
+    if opts and opts.excl then
+      return rename_new(uv(), src, dst)
+    end
     return uv().fs_rename(src, dst)
   end, opts)
 end
