@@ -160,8 +160,9 @@ end
 ---is already open. Called by `lib.nvim.ui.kit.viewer` and nowhere else.
 ---@param surf Lib.UI.Kit.Surface
 ---@param opts Lib.UI.Kit.ViewerOpts
+---@param focus_group? integer  # the viewer's close-on-focus-lost augroup, nil when it has none
 ---@return nil
-function M.attach(surf, opts)
+function M.attach(surf, opts, focus_group)
   local api = vim.api
   local keys = opts.keys
   local prefix = opts.desc_prefix or "lib.nvim.ui.kit.viewer"
@@ -238,8 +239,32 @@ function M.attach(surf, opts)
   rows[#rows + 1] = { lhs = "q, <Esc>", desc = "Close" }
 
   local help_title = opts.help_title or vim.trim(opts.title or "Viewer")
+  local dismissable = focus_group ~= nil
   keymap("n", help.help_lhs, function()
-    M.cheatsheet(help_title, rows, help)
+    -- The view stays open behind the sheet that explains its keys (as `kit.message_log` does it): entering the
+    -- sheet would count as leaving the view.
+    if focus_group then
+      pcall(api.nvim_del_augroup_by_id, focus_group)
+      focus_group = nil
+    end
+    local sheet = M.cheatsheet(help_title, rows, help)
+    local function back()
+      if not dismissable or not surf:is_valid() then
+        return
+      end
+      if api.nvim_get_current_win() == surf.winid then
+        focus_group = require("lib.nvim.window.close_on_focus_lost")(surf.winid)
+      else
+        surf:close() -- the focus went elsewhere from the sheet: what the view would have done on its own
+      end
+    end
+    if sheet then
+      sheet:on_close(function()
+        vim.schedule(back)
+      end)
+    else
+      back()
+    end
   end, km, prefix .. ": show keymap cheatsheet")
 end
 
