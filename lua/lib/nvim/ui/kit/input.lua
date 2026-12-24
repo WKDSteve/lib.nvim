@@ -752,6 +752,8 @@ end
 --- (`~`, `$VAR`, `${VAR}`, `%VAR%`) before it reaches `on_submit` — opt-in, for
 --- callers that know they're prompting for a path.
 --- `on_back` / `buttons`: see the module doc — opt-in, nothing changes without them.
+--- `on_closed` (for `kit.form`): called instead of `on_cancel` when the window was closed by something other
+--- than the prompt's own keys -- `:q`, or its tabpage going away.
 ---@return Lib.UI.Kit.Surface|nil
 function M.open(opts)
   opts = opts or {}
@@ -887,6 +889,8 @@ function M.open(opts)
         if opts.on_submit then
           opts.on_submit(line)
         end
+      elseif action == nil and opts.on_closed then
+        opts.on_closed()
       elseif opts.on_cancel then
         opts.on_cancel()
       end
@@ -1336,7 +1340,7 @@ function M.open(opts)
     finish(false)
   end, { buffer = bufnr, nowait = true })
   surf:on_close(function()
-    finish(false)
+    finish(nil)
   end)
 
   -- Place the cursor at end of the default text and enter insert mode.
