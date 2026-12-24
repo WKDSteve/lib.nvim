@@ -125,6 +125,16 @@ return function(H)
       vim.uv.fs_unlink(f)
     end
 
+    -- `$NAME` in a file name is no variable: the entry of the file it would expand to is another file's
+    vim.env.LIB_TRASH_SPEC = "restore me"
+    local d_ok = trash.restore_blocking(dir .. "/$LIB_TRASH_SPEC.txt")
+    vim.env.LIB_TRASH_SPEC = nil
+    eq(d_ok, false, "xdg restore: a name with a $ does not match the expanded one")
+    ok(
+      vim.uv.fs_stat(base .. "/Trash/files/restore me.2.txt"),
+      "xdg restore: ... whose file stays in the trash"
+    )
+
     local r_ok, r_err = trash.restore_blocking(f)
     vim.env.XDG_DATA_HOME = saved
     ok(r_ok, "xdg restore: " .. tostring(r_err))

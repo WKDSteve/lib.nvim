@@ -224,6 +224,24 @@ return function(H)
   eq(f:read("*a"), "hello\n", "emit: file sink wrote the expected content")
   f:close()
 
+  -- ... and its variables are expanded once: a `$` in the value is part of the name.
+  vim.env.LIB_HARVEST_A, vim.env.LIB_HARVEST_B = "$LIB_HARVEST_B", "twice"
+  local once_ok = harvest.emit("once", "file:" .. dir .. "/$LIB_HARVEST_A.md")
+  vim.env.LIB_HARVEST_A, vim.env.LIB_HARVEST_B = nil, nil
+  eq(once_ok, true, "emit: file:<path> with a variable writes")
+  eq(vim.fn.filereadable(dir .. "/$LIB_HARVEST_B.md"), 1, "emit: expanded once")
+  eq(vim.fn.filereadable(dir .. "/twice.md"), 0, "emit: ... and not a second time")
+
+  -- a name that begins with "~" but is not below the home folder stays in the cwd
+  vim.cmd("lcd " .. vim.fn.fnameescape(dir))
+  H.with_patched(vim.uv, "os_homedir", function()
+    return dir .. "/home"
+  end, function()
+    eq(harvest.emit("tilde", "file:~x.md"), true, "emit: file:~x.md writes")
+  end)
+  vim.cmd("lcd -")
+  eq(vim.fn.filereadable(dir .. "/~x.md"), 1, "emit: ... to that name in the cwd")
+
   -- The `out=file:` path is user text: `%` names a file, not the buffer.
   local literal_path = dir .. "/%.md"
   eq(harvest.emit("pct", "file:" .. literal_path), true, "emit: file:<path> with a '%' writes")

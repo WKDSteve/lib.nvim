@@ -49,7 +49,13 @@ function M.file(text, path)
   -- `path` comes from a user's `out=file:<path>` token. `vim.fn.expand`
   -- would run a backtick span through the shell and read `%` as the current
   -- buffer's name; `expand_path` only resolves `~` and environment variables.
-  return to_file(vim.fs.normalize(require("lib.nvim.cross.fs.expand_path")(path)), text)
+  -- That was the one expansion: a value with a `$` in it, or a name such as `~$doc.md`, which
+  -- `vim.fs.normalize` would put next to the home folder, is final.
+  local target = require("lib.nvim.cross.fs.expand_path")(path)
+  if target:sub(1, 1) == "~" then
+    target = "./" .. target
+  end
+  return to_file(vim.fs.normalize(target, { expand_env = false }), text)
 end
 
 --- Show `text` in a throwaway scratch buffer.
