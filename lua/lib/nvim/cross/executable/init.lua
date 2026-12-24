@@ -122,7 +122,7 @@ function M.exists(name)
     found = resolved ~= nil
   else
     local t0 = now_ms()
-    found = vim.fn.executable(name) == 1
+    found = vim.fn.executable(name) == 1 or index.alias(name) ~= nil
     note_native(now_ms() - t0)
   end
   exists_cache[name] = found
@@ -142,7 +142,7 @@ function M.path(name)
   if not known then
     local t0 = now_ms()
     local exe = vim.fn.exepath(name)
-    resolved = (exe ~= "" and exe) or nil
+    resolved = (exe ~= "" and exe) or index.alias(name)
     note_native(now_ms() - t0)
   end
   path_cache[name] = resolved or false
