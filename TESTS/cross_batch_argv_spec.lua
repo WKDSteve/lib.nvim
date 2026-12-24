@@ -68,6 +68,17 @@ return function(H)
     _, reason = batch.check({ SHIM, "a\nb" })
     ok(not reason:find("\n", 1, true), "the message stays on one line")
 
+    -- libuv decodes these when it builds the command line: E0 81 A1 is read as `a`, E0 80 A6 as
+    -- `&`. Spelled with numbers, so that this file holds no such bytes itself.
+    local overlong3 = string.char(0xE0, 0x81, 0xA1)
+    local overlong4 = string.char(0xF0, 0x80, 0x81, 0xA1)
+    for label, bytes in pairs({ three = overlong3, four = overlong4 }) do
+      refused({ SHIM, "--write", "C:/x/" .. bytes .. ".ts" }, label .. " bytes for one in a name")
+      refused({ "C:/x" .. bytes .. "/tool.cmd" }, label .. " bytes for one in the program path")
+    end
+    -- the same lead bytes in their proper use
+    passes({ SHIM, "C:/x/\224\164\185\240\159\152\128.ts" }, "Devanagari and an emoji")
+
     -- no batch file, or no Windows: nothing to say
     passes({ "C:/x/node.exe", "C:/x/a&b.ts" }, "a program that is no batch file")
     passes({ "prettier", "C:/x/a&b.ts" }, "a bare name")

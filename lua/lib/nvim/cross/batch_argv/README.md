@@ -24,6 +24,8 @@ end
 Refused for a batch file:
 
 - in any word: `^ % ! & | < > "` and control characters;
+- in any word: overlong UTF-8 forms (libuv decodes them, so bytes no check reads as `&` arrive as
+  `&`);
 - `(` or `)` in an argument without white space;
 - a program path with `( ) , ; =` or a leading `@` (with white space in it: `( ) @`);
 - white space in the program path and in an argument at once (cmd.exe then drops the quotes).

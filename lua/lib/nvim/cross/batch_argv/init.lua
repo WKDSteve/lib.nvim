@@ -34,6 +34,21 @@ local M = {}
 --- What cmd.exe reads in a word, quoted or not, or cannot be kept from expanding.
 local ALWAYS = '[%z\1-\31\127^%%!&|<>"]'
 
+--- UTF-8 forms longer than needed. libuv decodes them when it converts the command line to UTF-16,
+--- so the bytes E0 80 A6 reach cmd.exe as `&`. No name read from a Windows disk has them.
+local OVERLONG = { "[\192\193]", "\224[\128-\159]", "\240[\128-\143]" }
+
+---@param word string
+---@return boolean
+local function is_overlong(word)
+  for _, pattern in ipairs(OVERLONG) do
+    if word:find(pattern) then
+      return true
+    end
+  end
+  return false
+end
+
 --- Whether `program` names a batch file. Windows ignores dots and blanks at the end of a file name,
 --- so `tool.cmd.` runs the same file as `tool.cmd`.
 ---@param program any
@@ -100,6 +115,9 @@ function M.check(argv)
     local found = word:match(ALWAYS)
     if found then
       return refuse(i, word, found:find("%c") and "a control character" or ("`" .. found .. "`"))
+    end
+    if is_overlong(word) then
+      return refuse(i, word, "an overlong UTF-8 form")
     end
     if i == 1 then
       if program_quoted then
