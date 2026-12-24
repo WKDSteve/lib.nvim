@@ -229,7 +229,7 @@ in quick succession.
 ## Opening files and URLs with the OS default handler
 
 `lib.nvim.cross.open_default` is the single implementation: per-OS argv
-dispatch (`explorer.exe` / `open` / `xdg-open`), `expand_path` on the target,
+dispatch (`rundll32` / `open` / `xdg-open`), `expand_path` on the target,
 and WSL `wslpath` translation so a Linux path actually opens on the Windows
 host. Detached by default; pass `opts.on_exit` to run it attached and see the
 exit code.

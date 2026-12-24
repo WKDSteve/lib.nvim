@@ -95,8 +95,9 @@ return function(H)
     -- a drive is no scheme, and a path goes the way of a path
     on("windows")
     ok(open("C:\\dir\\a & b.pdf"), "a path is opened")
-    eq(argvs[1][1], "explorer.exe", "not as a URL")
-    eq(#argvs[1], 2, "as one argument")
+    eq(argvs[1][1], "rundll32.exe", "by rundll32")
+    eq(argvs[1][3]:sub(-10), "\\a & b.pdf", "under its name")
+    eq(#argvs[1], 3, "as one argument")
 
     on("windows")
     eq((open(urls[1], { enable_windows_opener = false })), false, "windows: switched off")

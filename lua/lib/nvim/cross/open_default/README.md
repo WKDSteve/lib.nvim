@@ -11,17 +11,18 @@ plugins (markdown.nvim's own copy, for one, has no WSL handling at all).
 
 Platform dispatch:
 
-- **Windows (native)**: a URL goes to `rundll32 url.dll,FileProtocolHandler
-  <url>` (ShellExecute), a path to `explorer.exe <absolute backslashed path>`.
+- **Windows (native)**: `rundll32 url.dll,FileProtocolHandler <target>`
+  (ShellExecute), a path absolute and with backslashes. A path not to
+  `explorer.exe`: that splits its argument at commas.
   Deliberately not `cmd.exe /C start`: its tokenizer treats a bare `&` as a
   command separator and cuts any link with 2+ query params. And a URL not to
   `explorer.exe`: given `?`, `&` or a `%xx` escape it opens the Documents folder
   instead of the browser. rundll32 reads the rest of its command line as the
   address: a `"` in a URL goes as `%22`, and a URL with a control character
-  returns `false` and a message (WSL likewise).
+  returns `false` and a message, as does a path with either (WSL likewise).
 - **WSL**: a URL goes straight to `rundll32`; a filesystem path is
   converted to its Windows equivalent via `wslpath -w` and handed to
-  `explorer.exe`; if `wslpath` fails to produce a path, falls back to `xdg-open`
+  `rundll32` as well; if `wslpath` fails to produce a path, falls back to `xdg-open`
   for a Linux-side file with no Windows-side equivalent, or returns
   `false, "cannot determine how to open: " .. target"` if `xdg-open` isn't
   present either.
