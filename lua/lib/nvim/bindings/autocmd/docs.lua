@@ -28,6 +28,7 @@
 
 local util = require("lib.nvim.bindings.docs_util")
 local relativize, is_under, repo_of = util.relativize, util.is_under, util.repo_of
+local cell = util.cell
 
 local M = {}
 
@@ -174,8 +175,8 @@ local function render_dispatchers(lines, title, opts)
     lines[#lines + 1] = "| --- | --- | ---: | --- | --- |"
     for _, h in ipairs(d.handlers) do
       lines[#lines + 1] = ("| `%s` | %s | %d | %s | `%s` |"):format(
-        table.concat(h.keys, "`, `"),
-        h.desc or "_(no desc)_",
+        cell(table.concat(h.keys, "`, `")),
+        h.desc and cell(h.desc) or "_(no desc)_",
         h.priority,
         h.once and "per buffer" or "-",
         relativize(h.src, opts.root)
@@ -255,8 +256,8 @@ local function render(records, title, opts)
     lines[#lines + 1] = ("| `%s` | `%s` | %s | %s | `%s` |"):format(
       table.concat(r.events, "`, `"),
       r.group or "-",
-      scope,
-      r.desc or "_(no desc)_",
+      cell(scope),
+      r.desc and cell(r.desc) or "_(no desc)_",
       relativize(r.src, opts.root)
     )
   end
