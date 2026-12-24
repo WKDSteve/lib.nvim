@@ -127,7 +127,7 @@ Connections that exist.
 | `debugging>gitsuite` | debugging | gitsuite | optional | The reports of debugging.nvim ask gitsuite.nvim whether a buffer has merge conflicts (`gitsuite.features.conflict`). | `debugging.nvim/lua/debugging/actions/reports.lua` | - | - |
 | `debugging>ui` | debugging | ui | optional | The message popup of debugging.nvim is live and paginated with `ui.kit.message_log` of ui.nvim; without it the popup shows a static dump. | `debugging.nvim/lua/debugging/health.lua` | - | - |
 | `diff>ui` | diff | ui | requires | diff.nvim asks for the file or the buffer to compare with `ui.kit.input` of ui.nvim. | `diff.nvim/lua/diff/core/init.lua` | - | - |
-| `diff>pickers` | diff | pickers | optional | diff.nvim picks its sources through the engines of pickers.nvim (`pickers.engines`) when it is installed. | `diff.nvim/lua/diff/core/pickers_bridge.lua` | - | - |
+| `diff>pickers` | diff | pickers | optional | diff.nvim picks its sources through `lib.nvim.pick`, which pickers.nvim answers when it is installed. | `diff.nvim/lua/diff/core/pickers_bridge.lua` | - | - |
 | `diff>images` | diff | images | optional | The image compare of diff.nvim uses images.nvim (`features.image_compare`). | `diff.nvim/lua/diff/features/image_compare.lua` | - | - |
 | `lsp>gopath` | lsp | gopath | optional | lsp.nvim resolves an environment reference in a path to the real path with gopath.nvim (`gopath.resolve_text`). | `lsp.nvim/lua/lsp/core/env_links.lua` | - | - |
 | `lsp>ui` | lsp | ui | requires | The root-scope and workspace pickers of lsp.nvim are built on `ui.kit.select` of ui.nvim. | `lsp.nvim/lua/lsp/core/root_scope_picker.lua` | `ui.integration_lsp` | - |

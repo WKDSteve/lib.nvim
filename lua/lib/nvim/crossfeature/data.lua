@@ -1073,7 +1073,7 @@ local data = {
       to = "pickers",
       kind = "optional",
       status = "present",
-      text = "diff.nvim picks its sources through the engines of pickers.nvim (`pickers.engines`) when it is installed.",
+      text = "diff.nvim picks its sources through `lib.nvim.pick`, which pickers.nvim answers when it is installed.",
       evidence = { repo = "diff.nvim", file = "lua/diff/core/pickers_bridge.lua" },
     },
     {
