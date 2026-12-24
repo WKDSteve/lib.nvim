@@ -20,11 +20,13 @@
 --- some platforms and re-adds a trailing separator to what it returns.
 
 local expand_path = require("lib.nvim.cross.fs.expand_path")
+local literal = require("lib.nvim.fs.literal")
 local collapse_dots = require("lib.nvim.cross.fs.separators.collapse_dots")
 
 ---@param path string
+---@param opts? { literal?: boolean }  `literal`: `path` is a real name, only a leading "~/" is resolved
 ---@return string
-return function(path)
+return function(path, opts)
   assert(
     type(path) == "string",
     "[lib.nvim.cross.fs.to_absolute] parameter 'path' must be type of string, but is " .. type(path)
@@ -32,6 +34,10 @@ return function(path)
   local unified = collapse_dots(path)
   if unified == "" then
     unified = "/"
+  end
+  -- a table, not just truthy: `f(s:gsub(...))` passes the count here
+  if type(opts) == "table" and opts.literal then
+    return collapse_dots(literal.absolute(unified))
   end
   return collapse_dots(vim.fn.fnamemodify(expand_path(unified), ":p"))
 end

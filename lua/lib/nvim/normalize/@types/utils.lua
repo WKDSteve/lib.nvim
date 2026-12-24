@@ -11,7 +11,7 @@
 ---
 ---@field coalesce fun(...: any): any # Return the first non-nil argument. Returns nil if all arguments are nil.
 ---
----@field normalize_path fun(p: any): string # Normalize filesystem path using Neovim facilities if available.
+---@field normalize_path fun(p: any, opts?: { literal?: boolean }): string # Normalize filesystem path using Neovim facilities if available.
 --- Uses vim.fs.normalize when present, otherwise provides fallback that:
 ---   • Collapses consecutive slashes
 ---   • Strips trailing slash (except for root)

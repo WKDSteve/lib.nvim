@@ -94,11 +94,19 @@ end
 --- understands `%VAR%`), then `vim.fs.normalize` handles separator/`.`/`..`
 --- normalization with its own env expansion disabled to avoid doing that
 --- work twice.
+---
+--- `opts.literal = true` is for the name of something on disk: only a leading `~/` is resolved.
 ---@param p any
+---@param opts? { literal?: boolean }
 ---@return string
-function M.normalize_path(p)
+function M.normalize_path(p, opts)
   if type(p) ~= "string" or p == "" then
     return ""
+  end
+  -- a table, not just truthy: `f(s:gsub(...))` passes the count here
+  if type(opts) == "table" and opts.literal then
+    local literal = require("lib.nvim.fs.literal")
+    return literal.normalize(literal.home(p))
   end
   local expanded = expand_path(p)
   if vim and vim.fs and vim.fs.normalize then

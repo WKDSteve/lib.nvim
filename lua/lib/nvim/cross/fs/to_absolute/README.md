@@ -25,6 +25,7 @@ local to_absolute = require("lib.nvim.cross.fs.to_absolute")
 
 to_absolute("~/repos/x")     --> "/home/me/repos/x"
 to_absolute("E:\\repos\\x")  --> "E:/repos/x"
+to_absolute("$HOME.md", { literal = true })  --> "<cwd>/$HOME.md"  -- a real name, no variable
 to_absolute("/")             --> "/"          -- POSIX root
 to_absolute("//")            --> "/"          -- same as a single separator
 to_absolute("\\\\")          --> "/"          -- ditto, backslash spelling
