@@ -487,3 +487,6 @@ goes through `cross.open_default`.
 [`lib.nvim.fs.open.is_program`](../../lua/lib/nvim/fs/open/is_program/README.md)
 says whether opening a file would run it, and why a `file:` link from a document
 should not be opened.
+
+[`lib.nvim.fs.open.ask_program`](../../lua/lib/nvim/fs/open/ask_program/README.md)
+asks before it does.
