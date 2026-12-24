@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: JohnnyMorganz/stylua-action@v5
+      - uses: JohnnyMorganz/stylua-action@76fd70c03e6340ceaf673366712db9b20560b402 # v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           # Pinned, not "latest": a stylua release changed formatting behavior
@@ -32,11 +32,11 @@ jobs:
       # this action downloads), so luacheck was never actually reached. Which
       # interpreter runs luacheck is independent of what it checks against —
       # `std = "luajit"` in .luacheckrc is what pins that, and it stays.
-      - uses: leafo/gh-actions-lua@v13
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13
         with:
           # Explicit on purpose: v13 moved the action's own default to 5.5.
           luaVersion: "5.4"
-      - uses: leafo/gh-actions-luarocks@v6
+      - uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6
       - run: luarocks install luacheck 1.2.0
       - run: luacheck lua TESTS
 
@@ -74,7 +74,7 @@ jobs:
           repository: WKDSteve/runtime-analysis.nvim
           path: .deps/runtime-analysis.nvim
           ref: ci-verified
-      - uses: rhysd/action-setup-vim@v1
+      - uses: rhysd/action-setup-vim@6bdd3f21930f4d3603cae241f2addd0df566dad8 # v1
         with:
           neovim: true
           version: ${{ matrix.nvim }}
