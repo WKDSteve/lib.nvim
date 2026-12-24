@@ -69,53 +69,6 @@ local function sweep_tmp(path)
 end
 
 ---@internal
----@param path string
----@return string|nil bytes `nil` when the file cannot be opened or read
-local function read_bytes(path)
-  local file = io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local bytes = file:read("*a")
-  file:close()
-  return bytes
-end
-
----@internal
----Keep the undecodable bytes of the cache file `path` next to it: `<path>.corrupt`, then `.corrupt.2`, `.3`, …
----An existing backup is never overwritten. One that already holds these very bytes is the answer: a caller that
----keeps loading the same broken file gets no further copy per load.
----@param path string
----@param content string
----@return string backup_path the file that holds the bytes, or the one that could not be written
----@return boolean ok
-local function keep_corrupt(path, content)
-  local n = 1
-  while true do
-    local backup_path = path .. ".corrupt" .. (n > 1 and ("." .. n) or "")
-    local stat = uv.fs_stat(backup_path)
-    if not stat then
-      local file = io.open(backup_path, "wb")
-      if not file then
-        return backup_path, false
-      end
-      local written = file:write(content)
-      local closed = file:close()
-      if written and closed then
-        return backup_path, true
-      end
-      -- a full disk: half a backup must not pass for the original
-      os.remove(backup_path)
-      return backup_path, false
-    end
-    if stat.size == #content and read_bytes(backup_path) == content then
-      return backup_path, true
-    end
-    n = n + 1
-  end
-end
-
----@internal
 ---Read and JSON-decode the cache file for `namespace`, if any.
 ---
 ---A decode failure on non-empty content is not the same situation as no
@@ -128,7 +81,7 @@ end
 ---corrupt file with that near-empty value, destroying whatever real data
 ---was in it with no trace it ever existed. The original bytes are backed up
 ---once per corruption (`.corrupt`, `.corrupt.2`, … next to the cache file; an
----existing backup is never re-written, see `keep_corrupt`), so "the file was
+---existing backup is never re-written, see `lib.nvim.fs.quarantine`), so "the file was
 ---briefly unreadable" never turns into "the data is gone". Bug pattern found
 ---and fixed the same way three times already across the plugin fleet before
 ---landing here at the shared root.
@@ -176,12 +129,16 @@ local function read_entry(namespace, opts)
     if content == "" then
       return nil, "invalid json: file is empty, nothing to back up"
     end
-    local backup_path, backed_up = keep_corrupt(path, content)
+    local backup_path, backed_up = require("lib.nvim.fs.quarantine")(path, content)
     if backed_up then
       return nil, "invalid json: original kept at " .. backup_path
     end
+    -- no path when every backup name is taken
     return nil,
-      "invalid json: backup to " .. backup_path .. " failed, original left in place at " .. path
+      "invalid json: backup to "
+        .. (backup_path or (path .. ".corrupt*"))
+        .. " failed, original left in place at "
+        .. path
   end
 
   return decoded, nil

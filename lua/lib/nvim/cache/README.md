@@ -55,6 +55,10 @@ local stats = disk.stats("github_issues")
 disk.clear("github_issues")
 ```
 
+A file that cannot be decoded is copied to `<file>.corrupt`, `.corrupt.2`, …
+by [`lib.nvim.fs.quarantine`](../fs/quarantine/README.md) before `load` reports
+it; an older backup is never overwritten.
+
 | Function                | Returns                                                                 |
 | ------------------------ | ------------------------------------------------------------------------ |
 | `save(ns, data, opts)`   | `ok:boolean, err:string?`                                              |

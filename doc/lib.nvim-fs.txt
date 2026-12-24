@@ -42,6 +42,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
   7. IO ............................................... |lib.nvim-fs-io|
        read ........................................ |lib.nvim-fs-read|
        read_bounded ........................ |lib.nvim-fs-read_bounded|
+       quarantine ............................. |lib.nvim-fs-quarantine|
        write.to_file ...................... |lib.nvim-fs-write.to_file|
        write.atomic ......................... |lib.nvim-fs-write.atomic|
        write.append ......................... |lib.nvim-fs-write.append|
@@ -506,6 +507,20 @@ Returns `content, err`; never raises. >lua
 
     local read_bounded = require("lib.nvim.fs.read_bounded")
     local text, err = read_bounded(dir .. "/.git/config", 256 * 1024)
+<
+------------------------------------------------------------------------------
+quarantine({path}, {content}, {opts})            *lib.nvim-fs-quarantine*
+
+Function. Save the bytes of a broken state file next to it, before a fresh
+file replaces it: `<path>.corrupt`, then `.corrupt.2`, `.3`, ... An existing
+backup is never overwritten (each is made with an exclusive open), one that
+already holds these bytes is returned, a folder or link on a backup name is
+skipped. At most `opts.max_copies` names (100) are used; when all hold other
+data the call fails and deletes nothing. {path} itself is never touched.
+Returns `backup_path, ok, err`; never raises. >lua
+
+    local quarantine = require("lib.nvim.fs.quarantine")
+    local backup_path, ok = quarantine(path, bytes)
 <
 ------------------------------------------------------------------------------
 write.to_file({path}, {content})                *lib.nvim-fs-write.to_file*

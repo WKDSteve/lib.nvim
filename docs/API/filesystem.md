@@ -380,6 +380,12 @@ return function(path: string, max_bytes: integer, opts?: { follow_symlinks?: boo
 -- regular files of at most max_bytes only (stat before open): no FIFO hang, no device, no huge file
 ```
 
+### `lib.nvim.fs.quarantine` (see README)
+```
+return function(path: string, content: string, opts?: { max_copies?: integer }): string|nil backup_path, boolean ok, string|nil err
+-- save the bytes of a broken file as <path>.corrupt, .corrupt.2, ...: never overwrites, same bytes once, capped
+```
+
 ### `lib.nvim.fs.jsonl` (see README)
 ```
 M.read(path, opts?: { max_bytes?, max_lines?, max_line_bytes?, luanil? }): any[] records, { skipped, truncated, bytes, err? } info
