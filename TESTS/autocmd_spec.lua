@@ -163,13 +163,11 @@ return function(H)
     vim.api.nvim_del_augroup_by_name(name)
   end
 
-  -- `raw = true` hands the callback to Neovim unwrapped, so the two things
-  -- the pcall wrapper eats keep working: a `true` return deletes the autocmd,
-  -- and an `error()` reaches Neovim -- which is what a BufWritePre guard needs
-  -- in order to cancel the write. Both used to force such callers off this
-  -- module entirely, which cost them their record and their row in the
-  -- generated table. Asserted on the self-delete, because that one is
-  -- observable without depending on how a given setup surfaces errors.
+  -- `raw = true` hands the callback to Neovim unwrapped, so what the
+  -- pcall wrapper eats keeps working: a `true` return deletes the autocmd. That
+  -- used to force such callers off this module entirely, which cost them their
+  -- record and their row in the generated table. (An `error()` does not cancel a
+  -- typed write, raw or not: autocmd_write_guard_spec.lua.)
   do
     local name = "lib_nvim_spec_raw_" .. tostring(vim.uv.hrtime())
     local id = autocmd.group(name, true)

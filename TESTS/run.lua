@@ -96,6 +96,7 @@ local specs = {
   "progress_float_style_spec.lua",
   "progress_kit_style_spec.lua",
   "autocmd_spec.lua",
+  "autocmd_write_guard_spec.lua",
   "keymap_registry_spec.lua",
   "keymap_cheatsheet_spec.lua",
   "registry_spec.lua",
