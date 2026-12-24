@@ -35,6 +35,9 @@ if vim.g.clipboard == nil and #vim.api.nvim_list_uis() == 0 then
     { name = "lib-spec-fake-clipboard", copy = copy, paste = paste, cache_enabled = 0 }
 end
 
+-- git's messages in English: some specs check its own wording, which is translated under a non-English locale.
+vim.env.LANGUAGE = "C"
+
 -- runtime-analysis.nvim is a runtime dependency of telemetry_wrap_spec.lua
 -- only (the thin caller instrumenting `require("lib")` now lives there) —
 -- the same candidate search runtime-analysis.nvim's own run.lua uses
@@ -151,6 +154,7 @@ local specs = {
   "system_job_spec.lua",
   "system_job_kill_tree_spec.lua",
   "run_argv_taps_spec.lua",
+  "system_info_spec.lua",
   "system_lines_spec.lua",
   "system_rpc_pipe_spec.lua",
   "ui_kit_spec.lua",

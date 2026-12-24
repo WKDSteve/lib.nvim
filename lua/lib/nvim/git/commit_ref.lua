@@ -283,7 +283,8 @@ function M.resolve_async(ref, opts, on_done)
           -- `--quiet` hides git's reason; ask again without it only to tell ambiguous from missing.
           git.run_async(
             { "rev-parse", "--verify", ref.sha .. "^{commit}" },
-            run_opts(opts, { dir = dir, no_lazy_fetch = true }),
+            -- in English: `is_ambiguous` reads git's message, which is translated otherwise
+            run_opts(opts, { dir = dir, no_lazy_fetch = true, env = { LC_ALL = "C" } }),
             function(again)
               if M.is_ambiguous(again.stderr) then
                 out.status, out.err = "ambiguous", vim.trim(again.stderr or "")
