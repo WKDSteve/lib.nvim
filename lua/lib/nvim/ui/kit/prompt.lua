@@ -9,6 +9,22 @@ local confirm = require("lib.nvim.ui.kit.confirm")
 
 local M = {}
 
+--- The row of the list `default` names: an index or a label, as in `kit.confirm`. nil when it names none.
+---@param default any
+---@param choices string[]
+---@return integer|nil
+local function default_row(default, choices)
+  if type(default) == "number" then
+    return choices[default] and default or nil
+  end
+  for i, choice in ipairs(choices) do
+    if choice == default then
+      return i
+    end
+  end
+  return nil
+end
+
 --- Open a prompt.
 ---@param opts table  # { question, answer_type = "confirm"|"text", choices?, default?, theme?, on_answer, expand_env? }
 --- `expand_env = true` (only meaningful for `answer_type = "text"`) runs the
@@ -70,6 +86,7 @@ function M.open(opts)
     title = opts.question,
     selection = choices,
     theme = opts.theme,
+    initial_index = default_row(opts.default, choices),
     on_select = function(choice, idx)
       if custom then
         on_answer(choice)
