@@ -124,7 +124,9 @@ local function installed(name)
     return true
   end
   local dir = M.norm(vim.fn.exepath(name)):match("^(.+)/[^/]+$")
-  return dir ~= nil and dir:lower() ~= M.norm(uv.cwd() or ""):lower()
+  -- the root of a drive is the one folder whose name ends with a slash
+  local cwd = M.norm(uv.cwd() or ""):gsub("/+$", "")
+  return dir ~= nil and dir:gsub("/+$", ""):lower() ~= cwd:lower()
 end
 
 ---Which external tool (or the walk) lists files, the helper left aside.

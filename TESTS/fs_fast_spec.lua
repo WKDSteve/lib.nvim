@@ -260,6 +260,7 @@ return function(H)
     local fresh = require("lib.nvim.fs.fast")
     local here = true
     local tiers = {}
+    local at_root
     H.with_patched(vim.fn, "executable", function(name)
       return name == "rg" and 1 or 0
     end, function()
@@ -270,11 +271,27 @@ return function(H)
         here = false
         tiers[2] = fresh.tier()
       end)
+      -- the root of a drive as the current directory
+      H.with_patched(uv, "cwd", function()
+        return "E:/"
+      end, function()
+        H.with_patched(vim.fn, "exepath", function(name)
+          return "E:/" .. name .. ".exe"
+        end, function()
+          package.loaded["lib.nvim.fs.fast"] = nil
+          at_root = require("lib.nvim.fs.fast").tier()
+        end)
+      end)
     end)
     package.loaded["lib.nvim.fs.fast"] = fast
     package.loaded["lib.nvim.cross.platform.is_windows"] = windows
     eq(tiers[1], "lua", "Windows: an rg.exe in the current directory is not started")
     eq(tiers[2], "rg", "Windows: the one on PATH is")
+    eq(
+      at_root,
+      "lua",
+      "Windows: ... nor is one in the root of the drive, when that is the directory"
+    )
   end
 
   -- a relative root may start with a dash: it is a folder, not a switch
