@@ -28,6 +28,7 @@ The short version: **modules.md** to find it, **FEATURES/** for the why,
 |---|---|
 | [installation.md](installation.md) | Requirements, plugin dependency vs. config-wide bootstrap. |
 | [quickstart.md](quickstart.md) | The first thing to run after installing. |
+| [GLOSSARY.md](GLOSSARY.md) | What do the terms used here mean? |
 | [usage.md](usage.md) | Require modules directly, or through the aggregator? |
 | [configuration.md](configuration.md) | Which aggregator strategies exist, and their defaults. |
 | [health.md](health.md) | Verifying a setup with `:checkhealth lib`. |
