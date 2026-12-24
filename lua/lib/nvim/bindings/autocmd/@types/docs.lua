@@ -29,7 +29,7 @@
 ---`bindings/autocmd/` markdown writers.
 ---@class Lib.Autocmd.Docs
 ---@field write fun(opts?: Lib.Autocmd.Docs.Opts): (ok: boolean, err: string|nil, written: string[])
----@field check fun(opts?: Lib.Autocmd.Docs.Opts): (up_to_date: boolean, stale: string[])
+---@field check fun(opts?: Lib.Autocmd.Docs.Opts): (up_to_date: boolean, stale: string[], leftover: string[])
 ---@field write_all fun(opts?: Lib.Autocmd.Docs.AllOpts): Lib.Autocmd.Docs.AllResult[]
 ---@field create_usercmd fun(name?: string): nil
 

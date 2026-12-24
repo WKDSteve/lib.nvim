@@ -71,6 +71,58 @@ return function(H)
     vim.api.nvim_del_augroup_by_name("spec_docs_group")
   end
 
+  -- A page whose autocmds are gone is named by check(), as a hint: it is no drift, and nothing is deleted.
+  do
+    local base = (vim.fn.tempname():gsub("\\", "/"))
+    local out = base .. "/out"
+    vim.fn.mkdir(out, "p")
+    local opts = { dir = out, root = base }
+    register_from(
+      base,
+      [[
+        local au = require("lib.nvim.bindings.autocmd")
+        au.create("User", function() end, { group = "spec_docs_stay", pattern = "SpecStay" })
+        au.create("CursorMoved", function() end, { group = "spec_docs_gone" })
+      ]]
+    )
+    ok((docs.write(opts)), "write() with two families")
+    local _, _, none = docs.check(opts)
+    eq(#none, 0, "check: every page has its autocmds")
+
+    require("lib.nvim.bindings.autocmd").group("spec_docs_gone", true)
+    -- pages of somebody's own under a name of ours: one without the marker, one that only mentions it
+    vim.fn.writefile({ "# Buffer autocommands", "", "By hand." }, out .. "/buffer.md")
+    local marker = vim.fn.readfile(out .. "/cursor.md")[3]
+    vim.fn.writefile({ "# About windows", "", "Generated pages say:", marker }, out .. "/window.md")
+    local up_to_date, stale, leftover = docs.check(opts)
+    eq(up_to_date, true, "check: a leftover page is no drift")
+    eq(#stale, 0, "... and not listed as stale")
+    eq(table.concat(leftover or {}, ","), "cursor.md", "... but named, and only ours")
+    eq(vim.fn.filereadable(out .. "/cursor.md"), 1, "... and still there")
+
+    local said = {}
+    H.with_patched(docs, "check", function()
+      return true, {}, { "cursor.md" }
+    end, function()
+      docs.create_usercmd("SpecDocsLeftover")
+      H.with_patched(vim, "notify", function(msg)
+        said[#said + 1] = msg
+      end, function()
+        vim.cmd("SpecDocsLeftoverCheck")
+        vim.wait(1000, function()
+          return #said >= 2
+        end, 5)
+      end)
+    end)
+    ok(table.concat(said, "\n"):find("cursor.md", 1, true), "the command names it")
+    vim.api.nvim_del_user_command("SpecDocsLeftover")
+    vim.api.nvim_del_user_command("SpecDocsLeftoverCheck")
+
+    require("lib.nvim.bindings.autocmd").group("spec_docs_stay", true)
+    _, _, leftover = docs.check(opts)
+    eq(#leftover, 0, "check: nothing registered at all says nothing about the pages")
+  end
+
   -- A pipe or a line break in a description or pattern does not end the cell: the row would lose its source.
   do
     local base = (vim.fn.tempname():gsub("\\", "/"))
