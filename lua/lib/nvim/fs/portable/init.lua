@@ -54,6 +54,23 @@ local function continues_path(before)
 end
 
 ---@internal
+--- Whether the "~" at `s` is the home folder: in front of a separator, or a whole word at the end of the line
+--- or in quotes (`cd ~`). It is an operator in the text as well (`=~ 'x'`, `~= nil`).
+---@param content string
+---@param s integer
+---@return boolean
+local function is_home(content, s)
+  local before, after = content:sub(math.max(1, s - 1), s - 1), content:sub(s + 1, s + 1)
+  if after == "/" or after == "\\" then
+    return true
+  end
+  if after:match("[\"']") then
+    return before == after
+  end
+  return after:match("^[\r\n]?$") ~= nil and before:match("^%s?$") ~= nil
+end
+
+---@internal
 --- Replace every occurrence of `needle` that starts and ends at a path boundary. Plain text on both sides.
 ---@param content string
 ---@param needle string
@@ -73,6 +90,7 @@ local function boundary_replace(content, needle, replacement)
     if
       continues_name(content:sub(e + 1, e + 1))
       or continues_path(content:sub(math.max(1, s - 40), s - 1))
+      or (needle == "~" and not is_home(content, s))
     then
       -- Not a boundary: keep the text and resume right after the first byte of this hit.
       out[#out + 1] = content:sub(pos, s)
@@ -201,10 +219,21 @@ function M.resolve(content, roots, opts)
     end
     content = table.concat(out)
   end
+  -- The longest prefix first, as in `make`: `pairs` alone would let the parent of a nested one win by chance.
+  local remap = {}
   for old_root, new_root in pairs((opts and opts.remap) or {}) do
     if type(old_root) == "string" and type(new_root) == "string" then
-      content = boundary_replace(content, old_root, new_root)
+      remap[#remap + 1] = { old_root, new_root }
     end
+  end
+  table.sort(remap, function(a, b)
+    if #a[1] ~= #b[1] then
+      return #a[1] > #b[1]
+    end
+    return a[1] < b[1]
+  end)
+  for _, job in ipairs(remap) do
+    content = boundary_replace(content, job[1], job[2])
   end
   return content
 end

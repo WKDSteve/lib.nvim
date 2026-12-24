@@ -56,6 +56,29 @@ return function(H)
       "remap: not replaced in the middle of another path either"
     )
 
+    -- of two remapped prefixes the longer one wins, whatever the order of the table
+    for i = 1, 20 do
+      local old = "/old" .. i
+      eq(
+        portable.resolve(
+          "e " .. old .. "/proj/x " .. old .. "/y",
+          {},
+          { remap = { [old] = "/me", [old .. "/proj"] = "/work" } }
+        ),
+        "e /work/x /me/y",
+        "remap: the longer prefix first (" .. i .. ")"
+      )
+    end
+
+    -- the home folder as a root: its "~" is a path, the operator is not
+    local my_home = { path = vim.fn.expand("~"), placeholder = "{{HOME}}" }
+    local script = "if a =~ 'x' && b !~ \"y\"\nif c ~= nil\nlet @/ = '~'\ncd ~\nedit ~/z\n"
+    eq(
+      portable.make(script, { my_home }),
+      "if a =~ 'x' && b !~ \"y\"\nif c ~= nil\nlet @/ = '{{HOME}}'\ncd {{HOME}}\nedit {{HOME}}/z\n",
+      "make: a ~ that is an operator stays"
+    )
+
     -- a root right behind a URL scheme starts at a boundary (oil://, fugitive://, file:///, term://)
     eq(
       portable.make("oil:///home/me/sub/ file:///home/me/b term://~/x//1:sh", { home }),
