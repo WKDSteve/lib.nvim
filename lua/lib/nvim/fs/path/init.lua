@@ -23,6 +23,7 @@ end
 --- `nvr`) must resolve itself. `raw` that is already absolute is returned
 --- normalized as-is; otherwise the first readable candidate wins, trying
 --- the Git root of the current working directory, then the cwd itself.
+--- Nothing in the name is expanded: `~/a` is a folder called `~`.
 ---@param raw string repo-root-relative (or absolute) path
 ---@return string absolute path with OS-native separators
 function M.from_repo_relative(raw)
@@ -37,7 +38,9 @@ function M.from_repo_relative(raw)
     candidates[#candidates + 1] = repo_root .. "/" .. raw
   end
 
-  candidates[#candidates + 1] = vim.fn.fnamemodify(raw, ":p")
+  -- `:p` reads a leading `~` as a home folder; here it is the start of a name
+  local below_cwd = raw:sub(1, 1) == "~" and vim.fn.getcwd() .. "/" .. raw or raw
+  candidates[#candidates + 1] = vim.fn.fnamemodify(below_cwd, ":p")
 
   for _, cand in ipairs(candidates) do
     if vim.fn.filereadable(cand) == 1 then

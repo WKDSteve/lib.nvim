@@ -397,6 +397,7 @@ local specs = {
   "fs_write_to_file_atomic_spec.lua",
   "fs_etag_spec.lua",
   "fs_latest_file_spec.lua",
+  "fs_path_repo_relative_spec.lua",
   "clipboard_image_spec.lua",
   "fs_with_lock_spec.lua",
   "contract_doc_spec.lua",
