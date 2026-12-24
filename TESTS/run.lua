@@ -71,6 +71,7 @@ local H = dofile(dir .. "harness.lua")
 
 local specs = {
   "harness_spec.lua",
+  "deps_project_waiters_spec.lua",
   "deps_multiline_why_spec.lua",
   "composer_docgen_markers_spec.lua",
   "polymorphic_rootresolver_spec.lua",
