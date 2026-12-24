@@ -180,7 +180,8 @@ end
 ---
 ---Asynchronous: the lookup spawns PowerShell, which takes a moment to compile
 ---the shim. An empty list means nothing holds the file right now — for a lock
----that has already passed, that is the expected answer.
+---that has already passed, that is the expected answer. For a folder there is
+---no answer (`nil` and the reason): Windows does not tell who holds one.
 ---
 ---The callback always comes: a lookup that does not finish within
 ---`opts.timeout` ms (default 60000, generous on purpose: a cold PowerShell on
@@ -192,6 +193,12 @@ end
 function M.who(path, cb, opts)
   if not is_windows() then
     cb(nil, "holder lookup is Windows-only (Restart Manager)")
+    return
+  end
+
+  -- The Restart Manager answers "nobody" for every folder, also for one a process stands in.
+  if (uv.fs_stat(path) or {}).type == "directory" then
+    cb(nil, "Windows names the holders of files only, not those of a folder")
     return
   end
 

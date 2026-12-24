@@ -191,13 +191,26 @@ return function(H)
       H.with_patched(vim, "system", function()
         error("ENOENT: no such file or directory")
       end, function()
-        lock.report((dir:gsub("/$", "")), function(lines)
+        lock.report(dir .. "unlocked.txt", function(lines)
           got = table.concat(lines, "\n")
         end)
       end)
     end)
     ok(got and got:find("could not be started", 1, true), "report: says that PowerShell is missing")
+    -- Nobody is not the answer for a folder: Windows does not say who holds one.
+    H.with_patched(vim.fn, "has", function(what)
+      return what == "win32" and 1 or 0
+    end, function()
+      H.with_patched(vim, "system", function()
+        error("no lookup for a folder")
+      end, function()
+        lock.report((dir:gsub("/$", "")), function(lines)
+          got = table.concat(lines, "\n")
+        end)
+      end)
+    end)
     ok(got:find("exists: yes", 1, true) ~= nil, "report: a folder exists")
+    ok(got:find("holders of files only", 1, true) ~= nil, "report: no holders of a folder")
   end
 
   -- The probe must not disturb an open uv handle on an unrelated file, i.e.
