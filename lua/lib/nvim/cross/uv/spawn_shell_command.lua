@@ -43,12 +43,12 @@ return function(cmd, args, opts)
     end
     shell = "cmd.exe"
     shell_flag = "/c"
-    full_cmd = table.concat(vim.iter({ cmd, args }):flatten(), " ")
+    full_cmd = table.concat(vim.iter({ cmd, args }):flatten():totable(), " ")
     args = { shell_flag, full_cmd }
   else
     shell = "/bin/sh"
     shell_flag = "-c"
-    full_cmd = table.concat(vim.iter({ cmd, args }):flatten(), " ")
+    full_cmd = table.concat(vim.iter({ cmd, args }):flatten():totable(), " ")
     args = { shell_flag, full_cmd }
   end
 

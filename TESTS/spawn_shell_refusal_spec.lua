@@ -37,6 +37,7 @@ return function(H)
     command("npm run dev && echo done", { args = { "--port", "3000" } })
     shell("tool", { "plain", "words" })
     eq(spawned[1][3], "npm run dev && echo done --port 3000", "spawn_command: the line")
+    eq(spawned[2][3], "tool plain words", "spawn_shell_command: the line")
     eq(#spawned, 2, "two starts")
   end)
 
