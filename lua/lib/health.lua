@@ -221,8 +221,18 @@ function M.check_notify_levels()
   local report = min_level.report()
   for _, entry in ipairs(report.rejected) do
     h_warn("min_level entry ignored: " .. entry, {
-      "Use debug, info, warn or error (or the vim.log.levels value). Errors are always shown.",
+      "Use debug, info, warn or error (or the vim.log.levels value), once per name: keys are"
+        .. " compared without case. Errors are always shown.",
     })
+  end
+  local ok_popup, popup = pcall(require, "lib.nvim.notify.popup")
+  if ok_popup then
+    local hidden = #vim.tbl_filter(function(entry)
+      return entry.hidden
+    end, popup.history())
+    if hidden > 0 then
+      h_info(("hidden messages kept for `:Lib notify history`: %d"):format(hidden))
+    end
   end
   if #report.levels == 0 then
     h_info("no minimum level set: every message is shown")
@@ -233,7 +243,8 @@ function M.check_notify_levels()
     names[value] = name:lower()
   end
   for _, entry in ipairs(report.levels) do
-    local text = ("min_level %q = %s"):format(entry.key, names[entry.level])
+    -- as the plugin spells it, which need not be the spelling of the setting
+    local text = ("min_level %q = %s"):format(entry.name, names[entry.level])
     if entry.known then
       h_ok(text)
     else

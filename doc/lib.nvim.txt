@@ -119,11 +119,17 @@ Minimum level per plugin: >lua
 <
 Without it nothing is filtered. Values are debug, info, warn, error (or the
 `vim.log.levels` values); errors are always shown. A message is named by its
-notifier's `source`, else its `[prefix]`; the whole name counts before its
-first dot-separated segment, then `"*"`. Hidden messages stay in
-`:Lib notify history`. Limits: a notifier cannot tell the answer to your own
-command from an unasked message, so such replies are hidden too, and direct
-`vim.notify` calls are not filtered. `:checkhealth lib` lists the entries.
+notifier's `source`, else its `[prefix]`. Keys are compared without case; a
+key covers its own name and what is below it at a dot ("lib.nvim" covers
+lib.nvim.deps, not lib.nvimx); the longest key wins, then `"*"`.
+
+Hidden messages stay in `:Lib notify history`, marked `(hidden)`, in a ring of
+their own (the last 50): they never push out a delivered message or an error.
+`:Lib notify last` opens the last delivered one.
+
+Limits: a notifier cannot tell the answer to your own command from an unasked
+message, so such replies are hidden too, and direct `vim.notify` calls are not
+filtered. `:checkhealth lib` lists the entries.
 
 ==============================================================================
 4. NAMESPACES                                             *lib.nvim-namespaces*

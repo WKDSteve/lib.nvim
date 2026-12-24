@@ -8,6 +8,10 @@
 --- width and colored by level -- and keeps every message in a bounded history
 --- that opens in a scratch buffer, so the full text can be yanked later.
 ---
+--- A message hidden by `notify.setup({ min_level = ... })` is only kept in the
+--- history, in a ring of its own (`HIDDEN_MAX`), so that no number of hidden
+--- messages pushes a delivered one or an error out.
+---
 --- Delivery order for a message:
 ---   1. recorded in the popup history (always) -- `:Lib notify history`/
 ---      `:Lib notify last` read this back in full, regardless of `messages`
@@ -105,6 +109,7 @@ local config = {
 local FALLBACK_WIDTH = 38 -- wrap width when the toast cannot report its own
 
 local HISTORY_MAX = 200 -- capped number of entries kept, independent of config
+local HIDDEN_MAX = 50 -- the same for the messages a `min_level` setting hides, counted apart
 
 -- Per level: title, toast highlight group, milliseconds on screen.
 local LEVELS = {
@@ -120,6 +125,8 @@ local LEVELS = {
 ---@field level integer
 ---@field message string
 ---@field source string|nil
+---@field seq integer Order of arrival, over both rings (`time` has whole seconds only)
+---@field hidden true|nil Kept but not shown: a `min_level` setting hides it
 
 ---@class Lib.Notify.Popup.Opts
 ---@field source? string Tag for the history and, absent an explicit `title`, the toast title (e.g. "reposcope")
@@ -136,6 +143,9 @@ local LEVELS = {
 
 ---@type Lib.Notify.Popup.Entry[]
 local history = {}
+---@type Lib.Notify.Popup.Entry[] What a `min_level` setting hid; never takes a place in `history`
+local hidden_history = {}
+local last_seq = 0
 ---@type Lib.Notify.Popup.Entry|nil
 local last_entry = nil
 
@@ -593,12 +603,14 @@ local function show_toast(message, level, opts)
 end
 
 ---@internal
----Puts `message` into the history (and `lib.nvim.messages`), without showing it.
+---Puts `message` into the history, without showing it: a delivered one also into
+---`lib.nvim.messages`, a hidden one into the history's own ring for hidden ones only.
 ---@param message any
 ---@param level integer
 ---@param source string|nil
 ---@param entry_max integer|nil Override of config.entry_max_bytes
 ---@param hidden boolean A `min_level` setting hides it: it does not become "the last message"
+---and takes no place among the delivered ones
 ---@return string message As stored
 local function remember(message, level, source, entry_max, hidden)
   -- A message containing a raw NUL crosses the vim.fn bridge as a Blob, not a
@@ -611,18 +623,29 @@ local function remember(message, level, source, entry_max, hidden)
     message = message:sub(1, utf8_safe_cut(message, entry_max)) .. "\n... (truncated)"
   end
 
+  last_seq = last_seq + 1
   ---@type Lib.Notify.Popup.Entry
   local entry = {
     time = os.date("%H:%M:%S") --[[@as string]],
     level = level,
     message = message,
     source = source,
+    seq = last_seq,
   }
+  if hidden then
+    entry.hidden = true
+    hidden_history[#hidden_history + 1] = entry
+    if #hidden_history > HIDDEN_MAX then
+      table.remove(hidden_history, 1)
+    end
+    -- not into `lib.nvim.messages`: its ring is shared with everything that was shown, and a
+    -- popup listening there would put the hidden message on screen.
+    return message
+  end
+
   history[#history + 1] = entry
   -- `M.expand_last` opens the last message that was delivered, not one nobody saw.
-  if not hidden then
-    last_entry = entry
-  end
+  last_entry = entry
   if #history > HISTORY_MAX then
     table.remove(history, 1)
   end
@@ -814,16 +837,32 @@ local function matches(entry, source)
   return source == nil or entry.source == source
 end
 
----The recorded messages, oldest first.
+---Both rings as one list, in order of arrival.
+---@return Lib.Notify.Popup.Entry[]
+local function merged()
+  local out = {}
+  local i, j = 1, 1
+  while history[i] or hidden_history[j] do
+    local shown, hidden = history[i], hidden_history[j]
+    if shown and (not hidden or shown.seq < hidden.seq) then
+      out[#out + 1], i = shown, i + 1
+    else
+      out[#out + 1], j = hidden, j + 1
+    end
+  end
+  return out
+end
+
+---The recorded messages, oldest first, the hidden ones (`entry.hidden`) among them.
 ---@param source? string Only messages delivered with this source
 ---@return Lib.Notify.Popup.Entry[]
 function M.history(source)
   if source == nil then
-    return vim.list_slice(history)
+    return merged()
   end
   return vim.tbl_filter(function(entry)
     return matches(entry, source)
-  end, history)
+  end, merged())
 end
 
 ---Forgets recorded messages.
@@ -832,19 +871,23 @@ end
 function M.clear(source)
   if source == nil then
     history = {}
+    hidden_history = {}
     last_entry = nil
     return
   end
-  history = vim.tbl_filter(function(entry)
+  local function other(entry)
     return not matches(entry, source)
-  end, history)
+  end
+  history = vim.tbl_filter(other, history)
+  hidden_history = vim.tbl_filter(other, hidden_history)
   if last_entry and matches(last_entry, source) then
     last_entry = nil
   end
 end
 
 ---Renders the recorded messages (optionally filtered by `source`) into
----display lines, prefixed with time and level. Collapsed to `config.max_lines`
+---display lines, prefixed with time and level (and `(hidden)` for a message
+---that a `min_level` setting hid). Collapsed to `config.max_lines`
 ---per entry (plus a `[+N lines, <C-s>]` marker) unless `config.history_full`.
 ---@param source? string
 ---@return string[]
@@ -853,6 +896,9 @@ local function render_history_lines(source)
   for _, entry in ipairs(M.history(source)) do
     local spec = LEVELS[entry.level] or LEVELS[vim.log.levels.INFO]
     local prefix = ("%s %-5s "):format(entry.time, spec.name:upper())
+    if entry.hidden then
+      prefix = prefix .. "(hidden) "
+    end
     local pad = (" "):rep(#prefix)
     local entry_lines = vim.split(entry.message, "\n", { plain = true })
     if not config.history_full and #entry_lines > config.max_lines then

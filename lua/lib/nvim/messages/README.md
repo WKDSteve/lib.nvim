@@ -21,7 +21,8 @@ messages.off_message(unsubscribe)
 ## Two feeds
 
 1. **`lib.nvim.notify`'s own delivery pipeline** (`notify.popup`'s
-   `M.deliver`) pushes every toast/history entry directly, at the source —
+   `M.deliver`) pushes every delivered toast/history entry (not one that a
+   `min_level` setting hides) directly, at the source —
    not through the `ext_messages` logger below. A real-TUI spike found that
    routing notify traffic through the logger instead loses it entirely
    (neither `vim.notify` when noice owns it, nor `lib.nvim.notify` toasts,
