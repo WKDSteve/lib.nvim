@@ -375,9 +375,10 @@ local function xdg_restore_blocking(path)
   local best, best_date
   for name, kind in vim.fs.dir(info_dir) do
     if kind == "file" and name:match("%.trashinfo$") then
-      local lines = vim.fn.readfile(info_dir .. "/" .. name)
+      -- an entry that cannot be read is no reason to give up on the others (`readfile` raises)
+      local read_ok, lines = pcall(vim.fn.readfile, info_dir .. "/" .. name)
       local orig, date
-      for _, line in ipairs(lines) do
+      for _, line in ipairs(read_ok and lines or {}) do
         local p = line:match("^Path=(.*)$")
         if p then
           -- the spec percent-encodes the path
@@ -388,7 +389,11 @@ local function xdg_restore_blocking(path)
         date = line:match("^DeletionDate=(.*)$") or date
       end
       if orig == wanted and (best == nil or (date or "") > (best_date or "")) then
-        best, best_date = name:gsub("%.trashinfo$", ""), date
+        local payload = name:gsub("%.trashinfo$", "")
+        -- the note of a file that is gone from the trash hides no older copy
+        if uv.fs_lstat(files_dir .. "/" .. payload) then
+          best, best_date = payload, date
+        end
       end
     end
   end
