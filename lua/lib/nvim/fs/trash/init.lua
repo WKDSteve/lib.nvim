@@ -76,6 +76,25 @@ local function xdg_trash_files_dir()
 end
 
 ---@internal
+---Where the fallback moves `path`: a name that is still free in the trash, numbered as `gio trash` does
+---(`x.2.txt`). `fs_rename` would silently replace an earlier trashed file of the same name.
+---@param trash_dir string
+---@param path string
+---@return string path  without a trailing slash
+---@return string dest
+local function xdg_trash_target(trash_dir, path)
+  path = #path > 1 and path:gsub("/+$", "") or path
+  local name = vim.fn.fnamemodify(path, ":t")
+  local stem, ext = name:match("^(.+)(%.[^.]*)$")
+  local dest, n = trash_dir .. "/" .. name, 1
+  while uv.fs_lstat(dest) do
+    n = n + 1
+    dest = ("%s/%s.%d%s"):format(trash_dir, stem or name, n, ext or "")
+  end
+  return path, dest
+end
+
+---@internal
 ---Fallback: move `path` into the XDG trash directory via `fs_rename`.
 ---NOTE: this does not write the accompanying `.trashinfo` metadata that real
 ---trash implementations use, so "restore from trash" UIs may not show the
@@ -90,8 +109,8 @@ local function xdg_fallback_blocking(path)
     return false, "mkdir failed: " .. tostring(err_mkdir)
   end
 
-  local dest = trash_dir .. "/" .. vim.fn.fnamemodify(path, ":t")
-  local ok, err = uv.fs_rename(path, dest)
+  local source, dest = xdg_trash_target(trash_dir, path)
+  local ok, err = uv.fs_rename(source, dest)
   if not ok then
     return false, "fs_rename failed: " .. tostring(err)
   end
@@ -112,8 +131,8 @@ local function xdg_fallback_async(path, cb)
     return
   end
 
-  local dest = trash_dir .. "/" .. vim.fn.fnamemodify(path, ":t")
-  uv.fs_rename(path, dest, function(err)
+  local source, dest = xdg_trash_target(trash_dir, path)
+  uv.fs_rename(source, dest, function(err)
     vim.schedule(function()
       cb(err == nil, err)
     end)

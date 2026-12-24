@@ -135,6 +135,42 @@ return function(H)
       "xdg restore: info removed"
     )
     vim.fn.delete(base, "rf")
+
+    -- Neither gio nor trash-put: the fallback must not replace an earlier trashed file of the same name.
+    local none = dir .. "/no tools"
+    vim.fn.mkdir(none, "p")
+    vim.fn.mkdir(dir .. "/a/sub", "p")
+    vim.fn.mkdir(dir .. "/b", "p")
+    local files = base .. "/Trash/files/"
+    local first, second, third = dir .. "/a/x.txt", dir .. "/b/x.txt", dir .. "/x.txt"
+    vim.fn.writefile({ "first" }, first)
+    vim.fn.writefile({ "second" }, second)
+    vim.fn.writefile({ "third" }, third)
+    H.with_patched(vim.env, "XDG_DATA_HOME", base, function()
+      H.with_patched(vim.env, "PATH", none, function()
+        ok(trash.trash_blocking(first), "fallback: first file")
+        ok(trash.trash_blocking(second), "fallback: second file of the same name")
+        local done
+        trash.trash(third, function(o)
+          done = o
+        end)
+        vim.wait(5000, function()
+          return done ~= nil
+        end, 5)
+        eq(done, true, "fallback (async): third file of the same name")
+      end)
+    end)
+    eq(vim.fn.readfile(files .. "x.txt")[1], "first", "fallback: the first file is still there")
+    eq(vim.fn.readfile(files .. "x.2.txt")[1], "second", "fallback: the second got a free name")
+    eq(vim.fn.readfile(files .. "x.3.txt")[1], "third", "fallback: and so did the third")
+    H.with_patched(vim.env, "XDG_DATA_HOME", base, function()
+      H.with_patched(vim.env, "PATH", none, function()
+        local s_ok, s_err = trash.trash_blocking(dir .. "/a/sub/")
+        ok(s_ok, "fallback: a folder with a trailing slash: " .. tostring(s_err))
+      end)
+    end)
+    eq(vim.fn.isdirectory(files .. "sub"), 1, "fallback: the folder is in the trash")
+    vim.fn.delete(base, "rf")
   end
 
   vim.fn.delete(dir, "rf")
