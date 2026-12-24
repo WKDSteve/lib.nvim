@@ -316,9 +316,18 @@ return function(target, opts)
       via_helper = cmd ~= nil
       if not cmd then
         -- WSL quotes the argument itself, so the path cannot get its own quotes
-        -- (see explorer.lua). With a comma in it the folder is opened instead.
+        -- (see explorer.lua). With a comma in it the folder is opened instead, by rundll32 when the
+        -- comma is in the path of the folder.
         if select and win:find(",", 1, true) then
-          cmd = { "explorer.exe", (win:gsub("\\[^\\]*$", "")) }
+          win = win:gsub("\\[^\\]*$", ""):gsub("^%a:$", "%0\\")
+          select = false
+        end
+        if win:find(",", 1, true) then
+          local err
+          cmd, err = require("lib.nvim.cross.open_default.windows").argv(win, true, true)
+          if not cmd then
+            return false, err
+          end
         else
           cmd = { "explorer.exe", select and ("/select," .. win) or win }
         end

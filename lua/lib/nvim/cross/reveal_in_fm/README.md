@@ -71,7 +71,8 @@ window. For a file that is [`explorer.lua`](explorer.lua), which hands over
 `/select,"<path>"` as it is: libuv would put the quotes around the whole
 argument. `select_args(path)` builds that text without starting anything. A folder
 gets its own quotes the same way (`open(path)`). WSL
-quotes the argument itself, so there a path with a comma opens its folder.
+quotes the argument itself, so there a path with a comma opens its folder, and a
+folder with one goes to `rundll32.exe`.
 
 ## Usage
 
