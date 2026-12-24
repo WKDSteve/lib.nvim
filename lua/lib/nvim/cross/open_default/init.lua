@@ -164,10 +164,10 @@ return function(target, opts)
   local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
   local is_macos = require("lib.nvim.cross.platform.is_macos")()
 
-  local cmd, err
+  local cmd, err, verbatim
 
   if is_windows and not is_wsl then
-    cmd, err = windows.argv(windows_target(target), not looks_like_url(target), false)
+    cmd, err, verbatim = windows.argv(windows_target(target), not looks_like_url(target), false)
   elseif is_wsl then
     if looks_like_url(target) then
       cmd, err = windows.argv(target, false, true)
@@ -192,6 +192,10 @@ return function(target, opts)
 
   if not cmd then
     return false, err
+  end
+
+  if verbatim then
+    return windows.start(cmd, opts.on_exit)
   end
 
   if opts.on_exit then
