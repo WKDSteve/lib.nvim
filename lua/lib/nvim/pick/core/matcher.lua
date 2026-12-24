@@ -73,6 +73,9 @@ local function tie_of(text, wide, path, begin)
   if path then
     path_val = MAX16
     if begin then
+      -- As fzf does it, quirk included: the separator is looked for in bytes while `begin` counts characters
+      -- (`buildResult` walks the Go string). In a path with characters beyond ASCII before its last separator
+      -- a match in the file name therefore loses this tie-break. The fixture holds it.
       local delim = 0
       for i = #text, 1, -1 do
         local b = byte(text, i)

@@ -254,7 +254,7 @@ function M.codepoints(s, cps, offsets)
       local need = 0
       if b >= 0xF0 and b <= 0xF4 then
         cp, need = b - 0xF0, 3
-      elseif b >= 0xE0 then
+      elseif b >= 0xE0 and b < 0xF0 then
         cp, need = b - 0xE0, 2
       elseif b >= 0xC2 and b < 0xE0 then
         cp, need = b - 0xC0, 1

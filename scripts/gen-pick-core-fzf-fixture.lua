@@ -154,6 +154,12 @@ local ITEMS = {
   "Ǆungla",
   "ﬁle",
   "ｆｕｌｌｗｉｄｔｈ",
+  -- paths beyond ASCII (the path scheme counts characters, not bytes, up to the last separator)
+  "ünï/grüße/zeta_kern.lua",
+  "zeta_kern/ünï/grüße.lua",
+  "größe/zeta/ünï_kern.lua",
+  "日本語/zeta_kern.lua",
+  "plain/dir/zeta_kern.lua",
   -- long
   ("ab"):rep(300),
   ("x"):rep(1200) .. "needle" .. ("y"):rep(1200),
@@ -407,6 +413,11 @@ local QUERIES = {
   "ungla",
   "!é",
   "é | ä",
+  "zeta",
+  "zetakern",
+  "kern",
+  "ünï",
+  "grüße",
   -- long
   ("a"):rep(40),
   ("ab"):rep(150),

@@ -695,8 +695,38 @@ return function(H)
     s3:set_items({ 1, 12 })
     H.eq(list((s3:rows())), list({ 1, 12 }))
     H.eq(#errors, 3)
+    -- a `text` that raises in the middle of a slice: that run has no result, and what comes next starts from
+    -- scratch (the rows the slice had found must not show up twice)
+    local raised = false
+    local s4 = core.new({
+      scheduler = sched,
+      text = function(item)
+        if item == "b3" and not raised then
+          raised = true
+          error("once")
+        end
+        return item
+      end,
+    })
+    s4:set_query("b")
+    s4:set_items({ "b1", "b2", "b3", "b4" })
+    H.eq(#errors, 4)
+    H.eq(s4:busy(), false)
+    H.eq(list((s4:rows())), list({}), "a run that failed has no rows")
+    H.eq(select(1, s4:count()), 0)
+    s4:append({ "b5" })
+    H.eq(s4:sync(100), true)
+    H.eq(list((s4:rows())), list({ "b1", "b2", "b3", "b4", "b5" }), "every row once")
+    H.eq(select(1, s4:count()), 5)
+    H.eq(#errors, 4)
     s2:close()
     s3:close()
+    s4:close()
+
+    -- a byte that can start no UTF-8 sequence (0xF5 and up) is a character of its own, as are its followers
+    local units = {}
+    H.eq(require("lib.nvim.pick.core.fold").codepoints("a\245\128\128b", units), 5)
+    H.eq(require("lib.nvim.pick.core.fold").codepoints("a\244\128\128\128b", units), 3)
   end
 
   -- ── 100 000 items ────────────────────────────────────────────────────────────────────────────────────────

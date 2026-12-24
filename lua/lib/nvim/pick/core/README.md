@@ -116,6 +116,11 @@ Two additions fzf does not have, both off unless asked for:
 another; `now` and `defer` are there so that a spec owns the clock. A task is
 a function `step(over) -> done` that works until `over()` says its slice is up.
 
+A callback of yours that raises (`text`, `boost`, `on_update`) ends the run it
+was called in; the error is raised on the main loop, or handed to `on_error`.
+The session stays usable. If `text` or `boost` raised, that run has no rows
+and the next change looks at every item again.
+
 ---
 
 ## How close to fzf

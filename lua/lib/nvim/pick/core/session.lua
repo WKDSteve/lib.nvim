@@ -57,6 +57,7 @@ local GROW_PER_CHECK = 512
 ---@field heap Lib.Pick.Core.TopK
 ---@field grow { heap: Lib.Pick.Core.TopK, pos: integer }|nil A larger top-K being filled from the matches.
 ---@field done boolean
+---@field mid boolean A slice is looking at items: what it found so far is not written back yet.
 ---@field closed boolean
 local Session = {}
 Session.__index = Session
@@ -90,6 +91,16 @@ local function notify(self)
   if on_update and not self.closed then
     on_update(info(self))
   end
+end
+
+---A run from scratch over every item.
+---@param self Lib.Pick.Core.SessionImpl
+local function fresh(self)
+  self.cand, self.cpos, self.lo = nil, 1, 1
+  self.hit_idx, self.hit_score, self.hit_tie, self.nh = {}, {}, {}, 0
+  self.heap = topk.new(self.opts.limit or 300)
+  self.grow = nil
+  self.mid = false
 end
 
 ---One slice of the current run.
@@ -138,6 +149,7 @@ local function step(self, run_id, over)
   local per_byte, per_hit_byte = self.nterms, self.weight
   local cost = 0
   local finished = false
+  self.mid = true
   while true do
     local idx
     if cpos <= ncand then
@@ -190,6 +202,7 @@ local function step(self, run_id, over)
     end
   end
   self.cpos, self.lo, self.nh = cpos, lo, nh
+  self.mid = false
   if finished then
     self.done = true
     self.cand = nil
@@ -203,7 +216,8 @@ local function step(self, run_id, over)
 end
 
 ---The step as the scheduler's task: a step that fails (a `text`, `boost` or `on_update` of the caller raised)
----ends the run, so the session does not stay busy for ever; the scheduler reports the error.
+---ends the run, so the session does not stay busy for ever; the scheduler reports the error. What the run had
+---found stays if only `on_update` failed.
 ---@param self Lib.Pick.Core.SessionImpl
 ---@param run_id integer
 ---@return Lib.Pick.Core.Task
@@ -212,6 +226,11 @@ local function add_task(self, run_id)
     local ok, done = pcall(step, self, run_id, over)
     if not ok then
       if self.run_id == run_id then
+        if self.mid then
+          -- a `text` or `boost` raised in the middle of a slice: the rows it had found are in the heap but
+          -- not in the list of matches. Such a run has no result; whatever comes next starts from scratch.
+          fresh(self)
+        end
         self.done = true
         self.grow = nil
       end
@@ -249,15 +268,6 @@ local function start(self)
   local task = add_task(self, self.run_id)
   self.task = task
   self.sched:run(task, self.opts.budget_ms)
-end
-
----A run from scratch over every item.
----@param self Lib.Pick.Core.SessionImpl
-local function fresh(self)
-  self.cand, self.cpos, self.lo = nil, 1, 1
-  self.hit_idx, self.hit_score, self.hit_tie, self.nh = {}, {}, {}, 0
-  self.heap = topk.new(self.opts.limit or 300)
-  self.grow = nil
 end
 
 ---@param self Lib.Pick.Core.SessionImpl
