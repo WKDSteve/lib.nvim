@@ -102,8 +102,10 @@ end, { group = "my-plugin", pattern = "*.lua", desc = "No empty modules" })
 
 `false` and an error in the function refuse as well. `args` has `buf`, `file`,
 `match` and `event`. The autocmd is recorded like any other; the options are those
-of `create`, without `raw`. It works through a Vimscript `throw`, which cancels
-`:w`, `:wq` and a write from Lua. `:noautocmd w` gets past it.
+of `create`, without `raw`. It works through Vimscript's `interrupt()`, which cancels
+`:w`, `:wq`, `:silent! w` (a `throw` does not) and a write from Lua, whose error
+names the reason. `:wall` ends at the first buffer that is refused, and keys typed
+ahead are dropped. `:noautocmd w` gets past it.
 
 ## `'modified'` changes
 
