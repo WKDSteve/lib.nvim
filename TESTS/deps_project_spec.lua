@@ -977,6 +977,30 @@ return function(H)
           eq(none, nil, "install: nothing missing -> nil")
         end)
         eq(#asked, 0, "install: nothing missing -> nothing asked")
+
+        -- A tool is missing and this host has no package for it: that is not "nothing to install".
+        for _, case in ipairs({
+          { tools = {}, want = "Nothing to install" },
+          { tools = { { bin = "zz-no-brew-pkg", pkg = { apt = "x" } } }, want = "zz-no-brew-pkg" },
+        }) do
+          local said = {}
+          H.with_patched(vim, "notify", function(msg)
+            said[#said + 1] = msg
+          end, function()
+            project.install(
+              project.report(
+                scan_of({ "/proj/c.lua" }),
+                { registered = false, tools = { lua = case.tools } }
+              ),
+              { manager = pm.get("brew") }
+            )
+            vim.wait(1000, function()
+              return #said > 0
+            end, 5)
+          end)
+          eq(#said, 1, "install: one answer when nothing can be started")
+          ok(said[1]:find(case.want, 1, true), "install: it says " .. case.want)
+        end
       end)
     end)
   end

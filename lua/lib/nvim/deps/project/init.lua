@@ -813,7 +813,21 @@ function M.install(report, opts)
   end
 
   if plan.empty then
-    notify().info("Nothing to install for " .. report.root .. ".")
+    -- "nothing to do" and "nothing that can be done from here" are two answers
+    local names = {}
+    for _, tool in ipairs(plan.plan and plan.plan.unsupported or {}) do
+      names[#names + 1] = tool.bin
+    end
+    if #names > 0 then
+      notify().warn(
+        ("%s is missing %s, but there is no package for this host."):format(
+          report.root,
+          table.concat(names, ", ")
+        )
+      )
+    else
+      notify().info("Nothing to install for " .. report.root .. ".")
+    end
     return done(nil)
   end
 
