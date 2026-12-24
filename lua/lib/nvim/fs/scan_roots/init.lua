@@ -24,14 +24,15 @@ local json = require("lib.nvim.fs.json")
 local M = {}
 
 ---@internal
----True when `path` ends in a path component matching one of `ignore_dirs`.
+---True when `path` ends in a path component matching one of `ignore_dirs`. Only the end counts: the walk
+---does not enter what is ignored, so a match further up is a folder the root itself lies in.
 ---@param path string
 ---@param ignore_dirs string[]
 ---@return boolean
 local function is_ignored(path, ignore_dirs)
   for _, d in ipairs(ignore_dirs) do
     local pat = vim.pesc(d)
-    if path:match("[/\\]" .. pat .. "$") or path:match("[/\\]" .. pat .. "[/\\]") then
+    if path:match("[/\\]" .. pat .. "$") then
       return true
     end
   end
