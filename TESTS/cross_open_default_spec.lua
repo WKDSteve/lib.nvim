@@ -98,6 +98,32 @@ return function(H)
     ok(open_default(URL), "wsl: a URL is dispatched")
     eq(captured[1], "rundll32.exe", "wsl: a URL goes to rundll32")
     eq(captured[3], URL, "untouched")
+
+    -- Linux: `$` and `%` in a URL or in the name of an existing file are not variables.
+    if vim.fn.has("win32") == 0 then
+      for _, name in ipairs({ "is_windows", "is_wsl" }) do
+        package.loaded["lib.nvim.cross.platform." .. name] = function()
+          return false
+        end
+      end
+      local dir = vim.fn.tempname()
+      vim.fn.mkdir(dir, "p")
+      vim.fn.writefile({ "#!/bin/sh" }, dir .. "/xdg-open")
+      vim.uv.fs_chmod(dir .. "/xdg-open", 493) -- 0755
+      local literal = dir .. "/$HOME.md"
+      vim.fn.writefile({ "x" }, literal)
+      H.with_patched(vim.env, "PATH", dir .. ":" .. vim.env.PATH, function()
+        ok(open_default(literal), "linux: a file with $HOME in its name is dispatched")
+        eq(captured[2], literal, "linux: ... under its own name")
+        ok(open_default("https://example.com/?q=$HOME"), "linux: a URL is dispatched")
+        eq(captured[2], "https://example.com/?q=$HOME", "linux: ... untouched")
+        ok(open_default("$HOME/none.md"), "linux: a variable is still expanded")
+        eq(captured[2], vim.env.HOME .. "/none.md", "linux: ... to its value")
+        require("lib.nvim.cross.reveal_in_fm")(literal, { command = "fm" })
+        eq(captured[2], literal, "reveal_in_fm: the same file under its own name")
+      end)
+      vim.fn.delete(dir, "rf")
+    end
   end)
 
   run.run_detached = real_detached

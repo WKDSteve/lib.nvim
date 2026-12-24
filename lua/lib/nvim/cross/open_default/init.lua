@@ -98,6 +98,18 @@ local function windows_target(target)
   return (absolute:gsub("/", "\\"))
 end
 
+---@internal
+---What the POSIX openers get. A URL and a file that exists under exactly this name are handed over
+---untouched: `$` and `%` are ordinary characters in both (`https://x/?q=$HOME`, `notes/$HOME.md`).
+---@param target string
+---@return string
+local function local_target(target)
+  if looks_like_url(target) or (vim.uv or vim.loop).fs_lstat(target) then
+    return target
+  end
+  return expand_path(target)
+end
+
 ---Open `target` (a filesystem path or URL) with the system default handler.
 ---
 ---`opts.on_exit`, when given, runs the opener **attached** (via `jobstart`)
@@ -153,7 +165,7 @@ return function(target, opts)
     if looks_like_url(target) then
       cmd = { "rundll32.exe", "url.dll,FileProtocolHandler", target }
     else
-      local win_path = wsl_to_win_path(expand_path(target))
+      local win_path = wsl_to_win_path(local_target(target))
       if win_path then
         cmd = { "explorer.exe", win_path }
       elseif vim.fn.executable("xdg-open") == 1 then
@@ -163,12 +175,12 @@ return function(target, opts)
       end
     end
   elseif is_macos then
-    cmd = { "open", expand_path(target) }
+    cmd = { "open", local_target(target) }
   else
     if vim.fn.executable("xdg-open") ~= 1 then
       return false, "xdg-open not found — install xdg-utils"
     end
-    cmd = { "xdg-open", expand_path(target) }
+    cmd = { "xdg-open", local_target(target) }
   end
 
   if opts.on_exit then
