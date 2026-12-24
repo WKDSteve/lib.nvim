@@ -525,6 +525,11 @@ function M.open(opts)
 
   if opts.name then
     local existing = state.get(opts.name)
+    -- A sidebar whose buffer was wiped from outside can never be shown again:
+    -- close it and build a new one.
+    if existing and not existing._foreign and not api.nvim_buf_is_valid(existing.bufnr) then
+      existing:close()
+    end
     if existing and not existing._closed then
       if opts.lines then
         existing:set_lines(opts.lines)
