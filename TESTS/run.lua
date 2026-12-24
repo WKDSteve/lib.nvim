@@ -101,6 +101,7 @@ local specs = {
   "registry_spec.lua",
   "debounce_spec.lua",
   "explorer_spec.lua",
+  "explorer_netrw_spec.lua",
   "count_spec.lua",
   "binaries_spec.lua",
   "lastcmd_spec.lua",
