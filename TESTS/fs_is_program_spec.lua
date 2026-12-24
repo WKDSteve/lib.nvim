@@ -104,6 +104,23 @@ return function(H)
         eq(is_program.link("file://" .. dir .. "/run%20me"), PROGRAM, "an executable file")
         eq(is_program.link("file://" .. dir .. "/link.txt"), PROGRAM, "a symlink to one")
         eq(is_program.link("file://" .. dir .. "/notes"), nil, "a plain file")
+        -- a drive on which every file has the bit
+        for name, want in pairs({
+          ["a.pdf"] = false,
+          ["a.PNG"] = false,
+          ["a.mp3"] = false,
+          ["a.mkv"] = false,
+          ["a.pdf.sh"] = true,
+          ["a.desktop"] = true,
+          ["a.exe"] = true,
+          ["pdf"] = true,
+        }) do
+          vim.fn.writefile({ "x" }, dir .. "/" .. name)
+          vim.uv.fs_chmod(dir .. "/" .. name, 493)
+          eq(is_program.path(dir .. "/" .. name), want, "every file has the bit: " .. name)
+        end
+        vim.uv.fs_symlink(dir .. "/a.pdf", dir .. "/b.pdf")
+        eq(is_program.path(dir .. "/b.pdf"), false, "a document that leads to a document")
         eq(is_program.link("file://" .. dir), nil, "a folder")
         eq(is_program.link("file://" .. dir .. "/folder.com"), nil, "a folder named like a program")
       end)
