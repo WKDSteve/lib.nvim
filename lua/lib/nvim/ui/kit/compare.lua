@@ -209,8 +209,11 @@ function M.open(opts)
 
   ---@type Lib.Debounce.Handle|nil  # created below, once `on_query_change` exists
   local query_debounce
+  ---@type integer|nil  # the prompt buffer whose change is scheduled and not yet applied
+  local pending_buf
   ---@internal
   local function stop_debounce_timer()
+    pending_buf = nil
     if query_debounce then
       query_debounce.cancel()
     end
@@ -299,9 +302,13 @@ function M.open(opts)
     end
   end
 
+  ---@type fun()  # applies a query that is still waiting for its debounce (defined below)
+  local flush
+
   ---@internal
   ---@param delta integer
   local function move(delta)
+    flush()
     if #filtered == 0 then
       return
     end
@@ -320,16 +327,32 @@ function M.open(opts)
     render_preview()
   end
 
-  query_debounce = debounce.new(function(prompt_buf)
+  ---@internal
+  ---@param prompt_buf integer
+  local function apply_query(prompt_buf)
+    pending_buf = nil
     if not api.nvim_buf_is_valid(prompt_buf) then
       return
     end
     on_query_change(api.nvim_buf_get_lines(prompt_buf, 0, 1, false)[1] or "")
-  end, 80)
+  end
+
+  query_debounce = debounce.new(apply_query, 80)
+
+  -- A pick or a move reads the list: it must be the list of what is in the prompt
+  -- now, not of the previous keystroke.
+  flush = function()
+    local prompt_buf = pending_buf
+    if prompt_buf then
+      query_debounce.cancel()
+      apply_query(prompt_buf)
+    end
+  end
 
   ---@internal
   ---@param prompt_buf integer
   local function schedule_change(prompt_buf)
+    pending_buf = prompt_buf
     query_debounce.call(prompt_buf)
   end
 
@@ -398,6 +421,7 @@ function M.open(opts)
 
   ---@internal
   local function mark_current()
+    flush()
     if current_state ~= "search" or #filtered == 0 then
       return
     end
@@ -407,6 +431,7 @@ function M.open(opts)
 
   ---@internal
   local function confirm_second()
+    flush()
     if current_state ~= "marked" or #filtered == 0 then
       return
     end
