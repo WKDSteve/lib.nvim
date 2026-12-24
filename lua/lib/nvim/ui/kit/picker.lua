@@ -521,7 +521,8 @@ function M.open(opts)
   -- TextChanged autocmd out from under it on `autocmd.group(name, true)`'s
   -- clear-on-create, silently killing its debounce while it is still open.
   local prompt_group = autocmd.group("lib_kit_picker_" .. prompt.winid, true)
-  autocmd.create({ "TextChangedI", "TextChanged" }, schedule_change, {
+  -- `TextChangedP`: the one that fires while a completion popup is open, see `lib.nvim.ui.kit.live_input`.
+  autocmd.create({ "TextChangedI", "TextChangedP", "TextChanged" }, schedule_change, {
     group = prompt_group,
     buffer = prompt.bufnr,
     record = false, -- throwaway per-window hook: not recorded (see lib.nvim.ui.kit.surface)
