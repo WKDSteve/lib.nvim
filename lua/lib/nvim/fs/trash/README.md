@@ -49,7 +49,8 @@ local ok, err = trash.trash_blocking("/tmp/some_dir")
 
 When neither `gio` nor `trash-put` is available, `path` is moved into
 `$XDG_DATA_HOME/Trash/files` (or `~/.local/share/Trash/files`) directly via
-`fs_rename`. This fallback does **not** write the accompanying `.trashinfo`
+`fs_rename`, under a free name (`x.2.txt` when `x.txt` is already in the
+trash). This fallback does **not** write the accompanying `.trashinfo`
 metadata that real trash implementations use, so "restore from trash" UIs may
 not show the original path. This is an accepted limitation of the fallback
 path only — install `gio` (part of `glib2`/GNOME) or `trash-cli` for full
