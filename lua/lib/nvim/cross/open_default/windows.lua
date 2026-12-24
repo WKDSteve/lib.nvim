@@ -5,6 +5,8 @@
 --- `rundll32.exe url.dll,FileProtocolHandler` on every machine, a file or folder too, except on the
 --- machine whose `NVIM_MACHINE_ROLE` is "workstation": there it goes to `explorer.exe`.
 
+local uv = vim.uv or vim.loop
+
 local M = {}
 
 ---The program for this kind of target. The role is read on every call.
@@ -53,12 +55,24 @@ local function program(name, wsl)
   return below:match("[^/]*$")
 end
 
+---The path as explorer.exe has to read it on its command line. It wants quotes around every path: without them
+---`C:\a,b` ends at the comma and Documents opens (measured). Only a drive root goes without: in `"C:\"` the
+---separator would stand before the closing quote, which the usual rules read as a quote inside the argument, and
+---there is nothing in `C:\` that needs quotes.
+---@param path string
+---@return string
+local function explorer_argument(path)
+  local drive = path:match("^(%a:)[/\\]+$")
+  return drive and drive .. "\\" or '"' .. path .. '"'
+end
+
 ---The argv that opens `target`, or why it is not opened. The target is one argument.
 ---@param target string  A URL, or an absolute backslashed path
 ---@param is_path boolean
 ---@param wsl boolean
 ---@return string[]|nil argv
 ---@return string|nil err
+---@return boolean|nil verbatim  The arguments carry their own quotes: for `M.start`, not for a spawn that adds some
 function M.argv(target, is_path, wsl)
   if target:find("%c") then
     return nil, "the target contains a control character"
@@ -73,13 +87,53 @@ function M.argv(target, is_path, wsl)
 
   local name = opener(is_path)
   if name == "explorer" then
-    return { program(name, wsl), target }
+    local exe = program(name, wsl)
+    if wsl then
+      -- WSL writes the command line itself and quotes only an argument with a blank: explorer.exe would cut
+      -- a path at its comma
+      if not target:find(",", 1, true) then
+        return { exe, target }
+      end
+    elseif not exe:find("%s") then
+      return { exe, explorer_argument(target) }, nil, true
+    end
+    -- else: nothing quotes the name of the program in a verbatim command line
+    name = "rundll32"
   end
   if not is_path then
     -- rundll32 reads the rest of its command line as the address, where a quote does not survive
     target = target:gsub('"', "%%22")
   end
   return { program(name, wsl), "url.dll,FileProtocolHandler", target }
+end
+
+---Start an argv whose arguments carry their own quotes. libuv would quote an argument as a whole, only when it has a
+---blank, and write a quote inside it as `\"`. The program goes on when Neovim ends.
+---@param argv string[]
+---@param on_exit? fun(code: integer)  Called on the main loop
+---@return boolean ok
+---@return string|nil err
+function M.start(argv, on_exit)
+  local handle, err
+  handle, err = uv.spawn(argv[1], {
+    args = vim.list_slice(argv, 2),
+    verbatim = true,
+    detached = true,
+  }, function(code)
+    if handle and not handle:is_closing() then
+      handle:close()
+    end
+    if on_exit then
+      vim.schedule(function()
+        on_exit(code)
+      end)
+    end
+  end)
+  if not handle then
+    return false, argv[1] .. " did not start: " .. tostring(err)
+  end
+  handle:unref()
+  return true, nil
 end
 
 return M
