@@ -1,11 +1,11 @@
 ---@module 'lib.nvim.fs.json'
 --- Read/write JSON files, built on `lib.nvim.json` (encode/decode) plus
---- `lib.nvim.fs.read` and `lib.nvim.fs.write.to_file`.
+--- `lib.nvim.fs.read` and `lib.nvim.fs.write.atomic`.
 ---
 --- Writes are atomic: the encoded content is written to a sibling temp file
 --- unique per write (`<stem>.<pid>-<n>-<hrtime><ext>.tmp`, see `M.tmp_path`)
---- first, then renamed over `path` — atomic on POSIX, best-effort on
---- Windows (see `M.write` for details).
+--- first, then renamed over `path`. What happens where a rename is the wrong
+--- tool (hard links, a file held open on Windows) is up to `fs.write.atomic`.
 ---
 ---```lua
 --- local json = require("lib.nvim.fs.json")
@@ -17,7 +17,7 @@
 require("lib.nvim.fs.json.@types")
 
 local read = require("lib.nvim.fs.read")
-local write_to_file = require("lib.nvim.fs.write.to_file")
+local atomic = require("lib.nvim.fs.write.atomic")
 local nvim_json = require("lib.nvim.json")
 local strip_bom = require("lib.lua.strings.core").strip_bom
 
@@ -59,11 +59,8 @@ function M.read(path)
   return nvim_json.decode((strip_bom(content)))
 end
 
----JSON-encode `tbl` and write it to `path` atomically: write to a sibling
----temp file unique to this call (`M.tmp_path`) first, then rename it over `path`. Renaming is atomic on
----POSIX filesystems; on Windows `fs_rename` is best-effort (it can fail if
----`path` is open elsewhere) but still avoids leaving a half-written file.
----A symlink `path` is written through (the link stays a link); a dangling link is replaced.
+---JSON-encode `tbl` and write it to `path` with a final newline, through `lib.nvim.fs.write.atomic`: a write that
+---fails, and data that cannot be encoded, leave the file as it is. The parent folder is created.
 ---@param path string
 ---@param tbl table
 ---@return boolean ok
@@ -73,36 +70,15 @@ function M.write(path, tbl)
   if not encoded then
     return false, "encode failed: " .. tostring(encode_err)
   end
-
-  -- A symlink as target (a dotfile manager) stays a link: the rename replaces what it points to.
-  local lst = uv.fs_lstat(path)
-  if lst and lst.type == "link" then
-    path = uv.fs_realpath(path) or path
+  local ok, err = atomic(path, encoded .. "\n", { mkdirp = true, tmp_name = M.tmp_path })
+  if ok then
+    return true, nil
   end
-
-  local tmp_path = M.tmp_path(path)
-  local ok_write, write_err = write_to_file(tmp_path, encoded)
-  if not ok_write then
-    -- A write that failed after opening (full disk, error on close) leaves partial bytes behind; with a name unique
-    -- to this call no later write would ever overwrite them, so they are removed here.
-    pcall(os.remove, tmp_path)
-    return false, "write failed: " .. tostring(write_err)
+  err = tostring(err)
+  if not err:find("^write failed") and not err:find("^rename failed") then
+    err = "write failed: " .. err
   end
-
-  -- The new file takes over the mode of the one it replaces: a private `0600` file stays private.
-  -- (Not on Windows, where the mode is only the read-only flag.)
-  local old = vim.fn.has("win32") == 0 and uv.fs_stat(path) or nil
-  if old then
-    pcall(uv.fs_chmod, tmp_path, old.mode % 4096)
-  end
-
-  local ok_rename, rename_err = uv.fs_rename(tmp_path, path)
-  if not ok_rename then
-    pcall(os.remove, tmp_path)
-    return false, "rename failed: " .. tostring(rename_err)
-  end
-
-  return true, nil
+  return false, err
 end
 
 ---@type Lib.Fs.Json

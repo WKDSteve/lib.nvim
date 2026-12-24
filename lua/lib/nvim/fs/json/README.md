@@ -27,13 +27,13 @@ local tbl, err2 = json.read("/tmp/state.json")
 
 ## Atomicity
 
-`M.write` encodes `tbl`, writes it to a sibling temp file unique to this write
-(`M.tmp_path(path)`: `state.json` -> `state.<pid>-<n>-<hrtime>.json.tmp`, so two
-Neovim instances writing the same file never share one temp file, and a sweeper
-matching `*.json.tmp` still finds a write a crash left behind), then renames the
-temp file over `path` via `fs_rename`. This is atomic on POSIX filesystems; on
-Windows `fs_rename` is best-effort (it can fail if `path` is open elsewhere).
-On a failed write of the temp file (full disk, error on close) or a failed
-rename, the temp file is cleaned up and `M.write` returns
-`false, err`. If `path` is a symlink, the link target is written through (resolved with
-`fs_realpath`) and the link stays a link; a dangling link is replaced like any other entry.
+`M.write` encodes `tbl` and hands the text, with a final newline, to
+[`lib.nvim.fs.write.atomic`](../write/atomic/README.md): a temp file, flushed, then
+renamed over `path`. That module says what happens to links, hard links, a
+write-protected file and a file another program holds open. Data that cannot be
+encoded and a write that fails leave the file as it is.
+
+The temp file is `M.tmp_path(path)` (`state.json` ->
+`state.<pid>-<n>-<hrtime>.json.tmp`), so two Neovim instances writing the same file
+never share one, and a sweeper matching `*.json.tmp` still finds a write a crash
+left behind.

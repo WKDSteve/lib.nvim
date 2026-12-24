@@ -29,19 +29,6 @@ return function(H)
     return out
   end
 
-  -- `fs.json` binds `fs.write.to_file` when it loads, so a stubbed writer needs a freshly loaded module.
-  local function with_writer(writer, fn)
-    local saved_json = package.loaded["lib.nvim.fs.json"]
-    H.with_patched(package.loaded, "lib.nvim.fs.write.to_file", writer, function()
-      package.loaded["lib.nvim.fs.json"] = nil
-      local okfn, err = pcall(fn, require("lib.nvim.fs.json"))
-      package.loaded["lib.nvim.fs.json"] = saved_json
-      if not okfn then
-        error(err, 0)
-      end
-    end)
-  end
-
   local json = require("lib.nvim.fs.json")
 
   -- The temp name: next to the target, unique per call, still ending in `<ext>.tmp`.
@@ -69,46 +56,46 @@ return function(H)
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   local target = dir .. "/shared.json"
-  local real = require("lib.nvim.fs.write.to_file")
-  -- Inside a coroutine the writer pauses: A after its whole content, B after half of it.
-  local writer = function(path, content)
-    if not coroutine.running() then
-      return real(path, content)
+  -- Each writer stops before its rename: A with its whole content staged, B with its own.
+  local rename = uv.fs_rename
+  H.with_patched(uv, "fs_rename", function(...)
+    if coroutine.running() then
+      coroutine.yield("staged")
     end
-    if content:find('"who":"B"', 1, true) then
-      assert(real(path, content:sub(1, math.floor(#content / 2))))
-      coroutine.yield("half")
-      return real(path, content)
+    return rename(...)
+  end, function()
+    local function writer(who)
+      return coroutine.create(function()
+        return json.write(target, { who = who, pad = who:rep(200) })
+      end)
     end
-    local wrote, err = real(path, content)
-    coroutine.yield("staged")
-    return wrote, err
-  end
-  with_writer(writer, function(fresh)
-    local wa = coroutine.create(function()
-      return fresh.write(target, { who = "A", pad = ("a"):rep(200) })
-    end)
-    local wb = coroutine.create(function()
-      return fresh.write(target, { who = "B", pad = ("b"):rep(200) })
-    end)
-    assert(coroutine.resume(wa)) -- A has staged its whole content
-    assert(coroutine.resume(wb)) -- B has written half of its own
-    local _, a_ok, a_err = coroutine.resume(wa) -- A renames
+    local wa, wb = writer("A"), writer("B")
+    assert(coroutine.resume(wa))
+    assert(coroutine.resume(wb))
+    eq(#temps(dir), 2, "interleaved: each has a temp file of its own")
+    eq(read(target), nil, "interleaved: the target is not touched before the rename")
+    local _, a_ok, a_err = coroutine.resume(wa)
     ok(a_ok, "interleaved: A succeeds: " .. tostring(a_err))
-    local after_a = fresh.read(target)
+    local after_a = json.read(target)
     eq(after_a and after_a.who, "A", "interleaved: after A's rename the file is A's whole JSON")
-    local _, b_ok, b_err = coroutine.resume(wb) -- B finishes and renames
+    local _, b_ok, b_err = coroutine.resume(wb)
     ok(b_ok, "interleaved: B succeeds: " .. tostring(b_err))
-    local final = fresh.read(target)
+    local final = json.read(target)
     eq(final and final.who, "B", "interleaved: the last writer wins with a whole JSON")
     eq(#temps(dir), 0, "interleaved: no temp file is left")
   end)
+  eq(read(target):sub(-2), "}\n", "the text ends in a newline")
 
   -- A failed rename removes its own temp file, and only that one.
   local fail_dir = vim.fn.tempname()
   vim.fn.mkdir(fail_dir .. "/blocker.json/inner", "p") -- a non-empty folder where the file should go
   local foreign = fail_dir .. "/blocker.other.json.tmp"
-  assert(real(foreign, "{}"))
+  local function put(path, text)
+    local f = assert(io.open(path, "wb"))
+    f:write(text)
+    f:close()
+  end
+  put(foreign, "{}")
   local wrote, werr = json.write(fail_dir .. "/blocker.json", { v = 1 })
   eq(wrote, false, "rename failure: write reports false")
   ok(
@@ -121,22 +108,48 @@ return function(H)
   )
   ok(read(foreign) ~= nil, "rename failure: the foreign temp file is untouched")
 
-  -- A write that fails after opening (full disk, error on close) removes its partial temp file: a unique name is
-  -- never overwritten by a later write, so every such failure would otherwise leave one more file behind.
+  -- A write that fails after opening (full disk) removes its partial temp file: a unique name is never overwritten
+  -- by a later write, so every such failure would otherwise leave one more file behind.
   local wfail_dir = vim.fn.tempname()
   vim.fn.mkdir(wfail_dir, "p")
-  with_writer(function(path, content)
-    assert(real(path, content:sub(1, 3)))
-    return false, "close failed: disk full"
-  end, function(fresh)
-    local wf_ok, wf_err = fresh.write(wfail_dir .. "/state.json", { v = 1 })
+  local state = wfail_dir .. "/state.json"
+  put(state, "the old state")
+  local fs_write = uv.fs_write
+  H.with_patched(uv, "fs_write", function(fd, text, at)
+    fs_write(fd, text:sub(1, 3), at)
+    return nil, "ENOSPC: no space left on device", "ENOSPC"
+  end, function()
+    local wf_ok, wf_err = json.write(state, { v = 1 })
     eq(wf_ok, false, "write failure: write reports false")
     ok(
-      tostring(wf_err):find("write failed: close failed", 1, true) ~= nil,
-      "write failure: names the step: " .. tostring(wf_err)
+      tostring(wf_err):find("^write failed: ENOSPC") ~= nil,
+      "write failure: names the step once: " .. tostring(wf_err)
     )
-    eq(#temps(wfail_dir), 0, "write failure: the partial temp file is removed")
   end)
+  eq(#temps(wfail_dir), 0, "write failure: the partial temp file is removed")
+  eq(read(state), "the old state", "write failure: the old content stays")
+  local enc_ok, enc_err = json.write(state, { f = function() end })
+  eq(enc_ok, false, "data that cannot be encoded: reported")
+  ok(tostring(enc_err):find("^encode failed") ~= nil, "and named: " .. tostring(enc_err))
+  eq(read(state), "the old state", "data that cannot be encoded: the file is not touched")
+
+  -- What a rename would change or cannot do is left to fs.write.atomic.
+  H.with_patched(uv, "fs_rename", function()
+    return nil, "EPERM: operation not permitted", "EPERM"
+  end, function()
+    ok(json.write(state, { v = 1 }), "rename refused: written all the same")
+  end)
+  eq((json.read(state) or {}).v, 1, "rename refused: the new content")
+  if uv.fs_link(state, wfail_dir .. "/second.json") then
+    ok(json.write(state, { v = 2 }), "hard link: written")
+    eq((json.read(wfail_dir .. "/second.json") or {}).v, 2, "hard link: under both names")
+  end
+  if uv.fs_symlink(wfail_dir .. "/later.json", wfail_dir .. "/link.json") then
+    ok(json.write(wfail_dir .. "/link.json", { v = 3 }), "dangling link: written")
+    eq(uv.fs_lstat(wfail_dir .. "/link.json").type, "link", "dangling link: stays a link")
+    eq((json.read(wfail_dir .. "/later.json") or {}).v, 3, "dangling link: its target is made")
+  end
+  ok(json.write(wfail_dir .. "/new/dir/x.json", {}), "a missing folder is created")
 
   -- The mode of the replaced file is kept: a private file does not become readable for others.
   if vim.fn.has("win32") == 0 then

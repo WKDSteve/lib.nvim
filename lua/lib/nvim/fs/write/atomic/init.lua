@@ -26,6 +26,8 @@ local WINDOWS = package.config:sub(1, 1) == "\\"
 ---@class Lib.Fs.AtomicOpts
 ---@field mkdirp? boolean  Create the parent directory first (default false).
 ---@field tag? string      Infix of the temp name `<path>.<tag>.<pid>.<hrtime>` (default "atomic-tmp").
+---@field tmp_name? fun(path: string): string  Names the temp file instead, for a caller whose temp files are swept by
+---  name. It must lie beside `path` (the file behind a link) and be another one with each call.
 
 ---The name a link that points to nothing leads to in the end; nil when the links go in a circle.
 ---@param path string
@@ -144,8 +146,10 @@ return function(path, content, opts)
   end
 
   -- Nobody else can read the new content of an existing file before its mode is known to allow it.
-  local fd, tmp, open_err, code =
-    fd_io.create(path .. "." .. (opts.tag or "atomic-tmp"), old and 384 or 420) -- 0600, or 0644 less the umask
+  local fd, tmp, open_err, code = fd_io.create(function()
+    return opts.tmp_name and opts.tmp_name(path)
+      or fd_io.name(path .. "." .. (opts.tag or "atomic-tmp"))
+  end, old and 384 or 420) -- 0600, or 0644 less the umask
   if not fd or not tmp then
     local why = "open failed: " .. tostring(open_err)
     if folder or disk_full(code) then
