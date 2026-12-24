@@ -207,8 +207,17 @@ function M.scan(root, opts, on_done)
       if not result.failed and not result.root_unreadable then
         CACHE[root] = scan
       end
-      for _, waiter in ipairs(flight.waiters) do
-        waiter(scan)
+      -- Over a copy: a waiter may cancel itself (or a later one, which then
+      -- stays quiet) while it runs, and one that raises must not starve the rest.
+      for _, waiter in ipairs(vim.list_slice(flight.waiters)) do
+        if vim.list_contains(flight.waiters, waiter) then
+          local ok, err = pcall(waiter, scan)
+          if not ok then
+            vim.schedule(function()
+              error(err, 0)
+            end)
+          end
+        end
       end
     end)
   end
