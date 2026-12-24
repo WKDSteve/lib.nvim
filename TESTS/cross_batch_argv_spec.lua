@@ -1,0 +1,81 @@
+-- TESTS/cross_batch_argv_spec.lua -- cross.batch_argv: which argument lists may start a Windows
+-- batch file. Nothing is started: the module only looks at strings. The words are made-up names.
+---@diagnostic disable: missing-fields
+
+return function(H)
+  local eq, ok = H.eq, H.ok
+
+  local key = "lib.nvim.cross.platform.is_windows"
+  local saved_platform = package.loaded[key]
+  local saved_module = package.loaded["lib.nvim.cross.batch_argv"]
+  local windows = true
+  package.loaded[key] = function()
+    return windows
+  end
+  package.loaded["lib.nvim.cross.batch_argv"] = nil
+
+  local okrun, err = pcall(function()
+    local batch = require("lib.nvim.cross.batch_argv")
+    local SHIM = "C:/x/bin/tool.cmd"
+
+    local function passes(argv, why)
+      local allowed, reason = batch.check(argv)
+      ok(allowed, why .. " -- refused with: " .. tostring(reason))
+    end
+    local function refused(argv, why)
+      local allowed, reason = batch.check(argv)
+      eq(allowed, false, why)
+      ok(type(reason) == "string" and reason ~= "", why .. ": a reason is given")
+    end
+
+    for _, name in ipairs({ "a.cmd", "a.CMD", "a.bat", "a.Bat", "a.cmd.", "a.cmd ", "C:\\x\\a.cmd" }) do
+      ok(batch.is_batch(name), name .. " is a batch file")
+    end
+    for _, name in ipairs({ "a.exe", "node", "a.cmd.js", "cmd", "a.ps1" }) do
+      ok(not batch.is_batch(name), name .. " is none")
+    end
+
+    passes({ SHIM, "--write", "C:/x/src/a.ts" }, "a plain name")
+    passes({ SHIM, "--write", "C:/x/my dir/a b.ts" }, "a blank in an argument")
+    passes({ SHIM, "--write", "C:/x/my (old) dir/a.ts" }, "parentheses inside a quoted argument")
+    passes({ SHIM, "--write", "C:/x/a,b;c=d@e~f'g#h$i{j}[k].ts" }, "punctuation cmd.exe passes on")
+    passes({ "C:/my tools/tool.cmd", "--write", "C:/x/a.ts" }, "a blank in the program path alone")
+
+    -- every character, alone in a name that has nothing else of note
+    for _, char in ipairs({ "^", "%", "!", "&", "|", "<", ">", '"', "\n", "\r", "\t", "\0", "\127" }) do
+      local label = ("%q"):format(char)
+      refused({ SHIM, "--write", "C:/x/a" .. char .. "b.ts" }, label .. " in an argument")
+      refused({ SHIM, "--write", "C:/x/a " .. char .. " b.ts" }, label .. " in a quoted argument")
+      refused({ "C:/x" .. char .. "y/tool.cmd", "--version" }, label .. " in the program path")
+    end
+
+    refused({ SHIM, "C:/x/a(1).ts" }, "parentheses in an argument libuv leaves bare")
+    refused({ "C:/x(1)/tool.cmd" }, "parentheses in the program path")
+    refused({ "C:/x (1)/tool.cmd" }, "parentheses in a quoted program path")
+    refused({ "C:/x,y/tool.cmd" }, "a comma in a bare program path")
+    refused({ "C:/x;y/tool.cmd" }, "a semicolon in a bare program path")
+    refused({ "C:/x=y/tool.cmd" }, "an equals sign in a bare program path")
+    refused({ "C:/my tools/@s/tool.cmd" }, "an at sign in a quoted program path")
+    refused({ "C:/my tools/tool.cmd", "C:/x/a b.ts" }, "blanks in the program path and an argument")
+    refused({ SHIM, "ok.ts", "C:/x/a&b.ts" }, "a later argument counts too")
+    refused({ SHIM, nil, "C:/x/a&b.ts" }, "a hole does not hide what follows")
+    refused({ SHIM, 1 }, "an argument that is no string")
+    refused({}, "no program")
+
+    local _, reason = batch.check({ SHIM, "--write", "C:/x/a&b.ts" })
+    ok(reason:find("argument 2", 1, true), "the argument is named: " .. reason)
+    ok(reason:find("`&`", 1, true), "and the character: " .. reason)
+    _, reason = batch.check({ SHIM, "a\nb" })
+    ok(not reason:find("\n", 1, true), "the message stays on one line")
+
+    -- no batch file, or no Windows: nothing to say
+    passes({ "C:/x/node.exe", "C:/x/a&b.ts" }, "a program that is no batch file")
+    passes({ "prettier", "C:/x/a&b.ts" }, "a bare name")
+    windows = false
+    passes({ SHIM, "/x/a&b.ts" }, "not on Windows")
+  end)
+
+  package.loaded[key] = saved_platform
+  package.loaded["lib.nvim.cross.batch_argv"] = saved_module
+  assert(okrun, err)
+end

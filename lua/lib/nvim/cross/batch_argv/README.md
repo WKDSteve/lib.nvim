@@ -1,0 +1,34 @@
+# lib.nvim.cross.batch_argv
+
+Says whether an argument list may start a Windows batch file (`.cmd` / `.bat`).
+
+Windows runs a batch file through `cmd.exe /c`, which reads the command line again. libuv
+(`uv.spawn`, `vim.system`, `jobstart`) quotes for the C runtime only, so a file called `a&b.ts`
+handed to `tool.cmd` makes cmd.exe run `b.ts` as a second command. This module does not quote: it
+says no.
+
+```lua
+local batch_argv = require("lib.nvim.cross.batch_argv")
+
+local ok, err = batch_argv.check({ prettier_cmd, "--write", filename })
+if not ok then
+  return notify.error("prettier not started: " .. err)
+end
+```
+
+| Function         | Returns                                                                 |
+| ---------------- | ----------------------------------------------------------------------- |
+| `check(argv)`    | `true`, or `false, reason`. Always `true` off native Windows and for a program that is no batch file. |
+| `is_batch(path)` | Whether `path` ends in `.cmd` or `.bat` (dots and blanks at the end ignored). |
+
+Refused for a batch file:
+
+- in any word: `^ % ! & | < > "` and control characters;
+- `(` or `)` in an argument without white space;
+- a program path with `( ) , ; =` or a leading `@` (with white space in it: `( ) @`);
+- white space in the program path and in an argument at once (cmd.exe then drops the quotes).
+
+Where it matters, start the program behind the batch file instead (npm's `.cmd` shims only call
+`node <script>`): then no `cmd.exe` is involved and every name is fine.
+
+`argv[1]` has to be the path that is started; a bare name is not looked up.
