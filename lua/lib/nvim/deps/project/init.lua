@@ -525,7 +525,12 @@ end
 function M.lines(report, opts)
   local out = {}
   local function add(s)
-    out[#out + 1] = s
+    -- A `why` or an error message may span lines; a buffer line may not.
+    -- What follows a list bullet is indented under it.
+    local indent = s:match("^%s*") .. (s:match("^%s*%- ") and "  " or "")
+    for i, line in ipairs(vim.split(s, "\r?\n")) do
+      out[#out + 1] = i == 1 and line or (indent .. line)
+    end
   end
 
   add("# Project scan — " .. report.root)
