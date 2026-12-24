@@ -8,7 +8,9 @@ return function(H)
       { { default = "No" }, "false" },
       { { default = 2 }, "false" },
       { { default = "Yes" }, "true" },
-      { {}, "true" },
+      { {}, "false" }, -- the safe answer, as in kit.confirm
+      { { default = "none of them" }, "false" },
+      { { choices = colors }, "red" },
       { { default = "blue", choices = colors }, "blue" },
       { { default = 7, choices = colors }, "red" },
       { { default = "none of them", choices = colors }, "red" },

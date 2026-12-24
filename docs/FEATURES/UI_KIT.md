@@ -61,7 +61,7 @@ of erroring.
 | `live_input` | `input` plus debounced `on_change(query)` as the user types |
 | `form` | sequential multi-field prompt collected into one keyed table |
 | `select` | native themed list chooser (single/multi) |
-| `prompt` | ask: `confirm` (yes/no) or `text` |
+| `prompt` | ask: `confirm` (yes/no, starts on "No" without a `default`) or `text` |
 | `confirm` | button dialog, `h`/`l`/arrows move, mouse-clickable |
 | `menu` | cursor-anchored action list |
 | `picker` | interactive Telescope-style prompt + results + preview |

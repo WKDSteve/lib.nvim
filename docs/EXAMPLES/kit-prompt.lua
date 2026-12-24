@@ -10,7 +10,8 @@ local kit = require("lib.nvim.ui.kit")
 
 -- confirm, default choices: on_answer receives a boolean (Yes == true).
 -- Renders as a vertical list chooser by default (see kit-confirm.lua for
--- the horizontal-button variant of the same question).
+-- the horizontal-button variant of the same question). It starts on "No";
+-- `default = "Yes"` (or 1) starts it on the other row.
 kit.prompt({
   question = "Delete 3 files?",
   answer_type = "confirm",
