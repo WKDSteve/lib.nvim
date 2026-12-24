@@ -216,6 +216,7 @@ its `run.lua` entry. `run.lua` is the authority for what runs.
 | `complete_path_spec.lua` | `lib.nvim.fs.complete_path`: names with special characters complete literally, as a folder and as the last part, and nothing is run; ordinary leads answer as `getcompletion` does, `~` / `$NAME` / `${NAME}` at the start, the composer's `PATH`/`DIR`/`FILE`. |
 | `composer_path_literal_spec.lua` | the composer's `PATH`/`DIR`/`FILE` with folders really called `$NAME`, `%NAME%`, `50% off`: what exists as typed stays, a new file goes into the nearest existing folder, everything else is expanded, and each completion candidate validates to the file it was offered for. |
 | `complete_path_windows_spec.lua` | `lib.nvim.fs.complete_path.core` with a made-up Windows file system: drives (`C:`, `C:x`), `\x`, `\\server\share\`, mixed separators, `\ ` as blank or as separator, and that a candidate escaped as `usercmd` does goes on when typed again. |
+| `uri_spec.lua` | `lib.nvim.uri`: names and URIs (umlaut, space, `%`, UNC, drive letters) on the running Neovim, and both the `vim.uri.*` and the `vim.uri_*()` branch against a stand-in. |
 | `vregex_spec.lua` | `lib.nvim.vregex`: Vim-regex construction/matching helpers. |
 | `range_spec.lua`  | `lib.lua.range`: numeric/position range construction and containment checks. |
 | `apply_edits_spec.lua` | `lib.nvim.buffer.apply_edits`: applying a set of (possibly overlapping-in-line, byte-offset-bearing) text edits to a real buffer in the correct order so earlier edits don't invalidate later ones' offsets. |

@@ -294,6 +294,8 @@ Neovim adapters.
                            buffer / closed window)
     lib.nvim.token         ephemeral session-nonce / token generator (NOT
                            cryptographically secure)
+    lib.nvim.uri           URI encode/decode and file-name conversion;
+                           vim.uri.* where it exists, else vim.uri_*()
     lib.nvim.vregex        build \V-literal Vim-regex patterns from
                            arbitrary text (literal/escape); prevents
                            regex-injection when user/arbitrary text is

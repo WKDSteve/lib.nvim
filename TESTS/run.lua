@@ -429,6 +429,7 @@ local specs = {
   "data_classes_spec.lua",
   "data_classes_cases_spec.lua",
   "run_select_spec.lua",
+  "uri_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.
