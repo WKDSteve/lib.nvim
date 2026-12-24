@@ -424,24 +424,25 @@ local function clear_marks()
 end
 
 ---@internal
---- Repaint multi-select marks from `state.selections`. A marked item's whole
---- row span is highlighted, not just its anchor row.
-local function render_marks()
-  clear_marks()
+--- Draw or remove the multi-select mark of entry `idx`, after `state.selections`. A marked
+--- item's whole row span is highlighted, not just its anchor row. Only this entry: repainting
+--- every mark made each <Tab> slower than the one before it.
+---@param idx integer
+local function render_mark(idx)
   local buf = state.surf and state.surf.bufnr
-  if not buf or not api.nvim_buf_is_valid(buf) then
+  local e = state.entries[idx]
+  if not buf or not e or not api.nvim_buf_is_valid(buf) then
     return
   end
-  for idx, selected in pairs(state.selections) do
-    local e = state.entries[idx]
-    if selected and e then
-      for row = e.start_row, e.end_row do
-        pcall(api.nvim_buf_set_extmark, buf, state.ns, row, 0, {
-          line_hl_group = "KitAccent",
-          hl_eol = true,
-        })
-      end
-    end
+  api.nvim_buf_clear_namespace(buf, state.ns, e.start_row, e.end_row + 1)
+  if not state.selections[idx] then
+    return
+  end
+  for row = e.start_row, e.end_row do
+    pcall(api.nvim_buf_set_extmark, buf, state.ns, row, 0, {
+      line_hl_group = "KitAccent",
+      hl_eol = true,
+    })
   end
 end
 
@@ -641,7 +642,7 @@ function M.toggle()
     return
   end
   state.selections[idx] = not state.selections[idx]
-  render_marks()
+  render_mark(idx)
 end
 
 ---@internal
