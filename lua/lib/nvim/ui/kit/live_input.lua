@@ -118,7 +118,9 @@ function M.open(opts)
   -- `on_change` was never called again. The autocmd goes with the buffer (wiped when the
   -- float closes); `record = false` as for every throwaway hook of one float (see
   -- `lib.nvim.ui.kit.surface`).
-  autocmd.create({ "TextChangedI", "TextChanged" }, schedule_change, {
+  -- `TextChangedP`: with a completion popup open (Neovim's 'autocomplete' opens one while typing) it is the only
+  -- one of the three that fires.
+  autocmd.create({ "TextChangedI", "TextChangedP", "TextChanged" }, schedule_change, {
     buffer = bufnr,
     record = false,
     desc = "lib.nvim.ui.kit.live_input: query changed",

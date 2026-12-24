@@ -1,0 +1,22 @@
+-- TESTS/ui_kit_live_input_popup_spec.lua -- live_input reports the query while a completion popup is open.
+
+return function(H)
+  local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+  dofile(dir .. "/typed_child.lua").with(function(child)
+    child.lua([[
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "hello help held" })
+      vim.o.completeopt = "menuone,noinsert"
+      kit.live_input({ debounce = 10, on_change = function(q) got[#got + 1] = q end })]])
+    child.type("h")
+    child.wait("got[1]")
+    child.type("<C-n>")
+    H.eq(child.wait("vim.fn.pumvisible() == 1"), true, "the popup is open")
+    child.type("e")
+    H.eq(child.lua("return vim.fn.pumvisible()"), 1, "and stays open while typing")
+    H.eq(
+      child.wait("got[#got] == 'he'"),
+      true,
+      "on_change got the letter typed with the popup open"
+    )
+  end)
+end
