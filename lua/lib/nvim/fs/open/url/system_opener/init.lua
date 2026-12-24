@@ -4,20 +4,20 @@
 --- independently (see the `lib_NEW_MODULES.md`/`replace_moduls.md` survey).
 ---
 --- Dispatch order:
----   1. `vim.ui.open` (Neovim 0.10+) unless `cfg.prefer_ui_open == false` or
----      `cfg.on_exit` was passed. This is the shell-independent, upstream-
----      maintained path and should win whenever it exists.
----   2. A per-OS **argv list** — never a shell string. The list form matters:
+---   1. Windows and WSL: `lib.nvim.cross.open_default` (rundll32 for a URL).
+---      Not `vim.ui.open`: its default there is `cmd.exe /c start`, or on WSL
+---      `wslview` (PowerShell), and both read the target as command text.
+---   2. Elsewhere `vim.ui.open` (Neovim 0.10+) unless `cfg.prefer_ui_open ==
+---      false` or `cfg.on_exit` was passed. This is the shell-independent,
+---      upstream-maintained path and should win whenever it exists.
+---   3. A per-OS **argv list** — never a shell string. The list form matters:
 ---      the string form goes through `&shell` + `shellescape`, which quotes
 ---      paths containing spaces incorrectly under `shell=pwsh` on Windows.
----   3. WSL gets `wslview` (which hands the URL to the Windows host) before
----      falling back to `xdg-open`, since a WSL distro usually has no desktop
----      for `xdg-open` to talk to.
 ---
---- `cfg` is entirely optional. Windows support is enabled by default (via
---- `explorer.exe`); pass `cfg.enable_windows_opener = false` to opt back
---- out. `cfg.open_cmd_mac`/`open_cmd_unix`/`open_cmd_wsl` override the
---- respective command.
+--- `cfg` is entirely optional. Windows support is enabled by default; pass
+--- `cfg.enable_windows_opener = false` to opt back out.
+--- `cfg.open_cmd_mac`/`open_cmd_unix`/`open_cmd_wsl` override the respective
+--- command.
 
 require("lib.nvim.fs.open.url.system_opener.@types")
 
@@ -33,22 +33,10 @@ local function resolve_opener(url, cfg)
   end
 
   if vim.fn.has("unix") == 1 then
-    -- WSL: `xdg-open` typically has no desktop to hand the URL to, while
-    -- `wslview` (from wslu) forwards it to the Windows host's default handler.
-    if require("lib.nvim.cross.platform.is_wsl")() and vim.fn.executable("wslview") == 1 then
-      return cfg.open_cmd_wsl or { "wslview", url }
+    if cfg.open_cmd_wsl and require("lib.nvim.cross.platform.is_wsl")() then
+      return cfg.open_cmd_wsl
     end
     return cfg.open_cmd_unix or { "xdg-open", url }
-  end
-
-  if cfg.enable_windows_opener ~= false and vim.fn.has("win32") == 1 then
-    -- explorer.exe hands the target straight to the registered protocol/file
-    -- handler with no cmd.exe re-tokenizing in between. `cmd.exe /c start`
-    -- silently truncates a URL/path containing an unescaped `&` (any link
-    -- with 2+ query params) because cmd.exe's own tokenizer treats a bare
-    -- `&` outside quotes as a command separator, and libuv/vim.system only
-    -- quote an argv entry that contains whitespace.
-    return { "explorer.exe", url }
   end
 
   return nil
@@ -67,7 +55,17 @@ end
 function M.open(url, cfg)
   cfg = cfg or {}
 
-  if cfg.prefer_ui_open ~= false and not cfg.on_exit and vim.ui and vim.ui.open then
+  local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
+  if is_wsl or require("lib.nvim.cross.platform.is_windows")() then
+    if not is_wsl and cfg.enable_windows_opener == false then
+      return false
+    end
+    if not (is_wsl and cfg.open_cmd_wsl) then
+      return (require("lib.nvim.cross.open_default")(url, { on_exit = cfg.on_exit }))
+    end
+  end
+
+  if not is_wsl and cfg.prefer_ui_open ~= false and not cfg.on_exit and vim.ui and vim.ui.open then
     local ok, handle = pcall(vim.ui.open, url)
     if ok and handle then
       return true

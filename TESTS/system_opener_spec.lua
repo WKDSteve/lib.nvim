@@ -1,0 +1,100 @@
+-- TESTS/system_opener_spec.lua -- fs.open.url.system_opener: on Windows and WSL a target never goes through a program
+-- that reads it as command text (cmd.exe, wslview). Nothing is started: jobstart, vim.system and vim.ui.open are replaced.
+---@diagnostic disable: missing-fields, duplicate-set-field
+
+return function(H)
+  local ok = H.ok
+  local function eq(got, want, msg)
+    H.eq(vim.inspect(got), vim.inspect(want), msg)
+  end
+  local real = { jobstart = vim.fn.jobstart, system = vim.system, ui_open = vim.ui.open }
+  local names = { "is_windows", "is_wsl", "is_macos" }
+  local saved = {}
+  for _, name in ipairs(names) do
+    saved[name] = package.loaded["lib.nvim.cross.platform." .. name]
+  end
+  local real_has, real_executable = vim.fn.has, vim.fn.executable
+
+  local argvs, ui_calls
+  local function on(os_name)
+    argvs, ui_calls = {}, 0
+    for _, name in ipairs(names) do
+      package.loaded["lib.nvim.cross.platform." .. name] = function()
+        return name == "is_" .. os_name
+      end
+    end
+    vim.fn.has = function(f)
+      if f == "win32" then
+        return os_name == "windows" and 1 or 0
+      elseif f == "unix" then
+        return os_name ~= "windows" and 1 or 0
+      elseif f == "macunix" or f == "mac" then
+        return 0
+      end
+      return real_has(f)
+    end
+  end
+  vim.fn.executable = function()
+    return 1
+  end
+  vim.fn.jobstart = function(argv, o)
+    argvs[#argvs + 1] = argv
+    if o and o.on_exit then
+      o.on_exit(1, 0)
+    end
+    return 1
+  end
+  vim.system = function(argv)
+    argvs[#argvs + 1] = argv
+    return { pid = 1 }
+  end
+  vim.ui.open = function(url)
+    ui_calls = ui_calls + 1
+    argvs[#argvs + 1] = { "ui.open", url }
+    return {}
+  end
+
+  local okrun, err = pcall(function()
+    local open = require("lib.nvim.fs.open.url.system_opener").open
+    local urls = {
+      "https://example.com/a?b=1&c=%3F#d",
+      "https://example.com/ü?q=a|b^c",
+      "https://example.com/$(x)`y`",
+    }
+    for _, os_name in ipairs({ "windows", "wsl" }) do
+      for _, url in ipairs(urls) do
+        for _, cfg in ipairs({ {}, { prefer_ui_open = false }, { on_exit = function() end } }) do
+          on(os_name)
+          ok(open(url, cfg), os_name .. ": dispatched")
+          eq(#argvs, 1, os_name .. ": one program")
+          eq(argvs[1], { "rundll32.exe", "url.dll,FileProtocolHandler", url }, os_name)
+          eq(ui_calls, 0, os_name .. ": vim.ui.open is not asked")
+        end
+      end
+    end
+
+    on("windows")
+    eq(open(urls[1], { enable_windows_opener = false }), false, "windows: switched off")
+    eq(#argvs, 0, "and nothing is started")
+
+    on("wsl")
+    open(urls[1], { open_cmd_wsl = { "my-open", "<url>" } })
+    eq(argvs[1], { "my-open", urls[1] }, "wsl: the configured command")
+
+    on("linux")
+    open(urls[1])
+    eq(argvs[1], { "ui.open", urls[1] }, "linux: vim.ui.open as before")
+    on("linux")
+    open(urls[1], { prefer_ui_open = false })
+    eq(argvs[1], { "xdg-open", urls[1] }, "linux: xdg-open as before")
+  end)
+
+  vim.fn.has, vim.fn.executable = real_has, real_executable
+  vim.fn.jobstart, vim.system, vim.ui.open = real.jobstart, real.system, real.ui_open
+  for _, name in ipairs(names) do
+    package.loaded["lib.nvim.cross.platform." .. name] = saved[name]
+  end
+  if not okrun then
+    error(err, 0)
+  end
+end
