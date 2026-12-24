@@ -57,7 +57,10 @@ disk.clear("github_issues")
 
 A file that cannot be decoded is copied to `<file>.corrupt`, `.corrupt.2`, …
 by [`lib.nvim.fs.quarantine`](../fs/quarantine/README.md) before `load` reports
-it; an older backup is never overwritten.
+it; an older backup is never overwritten. When that copy fails (no space, all
+backup names taken), `save` refuses the namespace (`false, "refusing to
+overwrite: …"`) until a backup works, the file reads again, or `clear` removes
+it.
 
 | Function                | Returns                                                                 |
 | ------------------------ | ------------------------------------------------------------------------ |

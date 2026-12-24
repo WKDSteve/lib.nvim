@@ -226,5 +226,44 @@ return function(H)
   )
   eq(read(path), "{broken", "cache.disk: the original stays")
 
+  -- a caller that does not look at that error and saves must not destroy the only copy
+  local stored, store_err = disk.save("ns", { fresh = true }, { dir = dir })
+  eq(stored, false, "cache.disk: save refuses a file it could not back up")
+  ok(tostring(store_err):find("refusing to overwrite", 1, true) ~= nil, tostring(store_err))
+  eq(read(path), "{broken", "cache.disk: still the original")
+
+  -- a name is free again: the backup is made first, then the save goes through
+  assert(os.remove(path .. ".corrupt.7"))
+  eq(disk.save("ns", { fresh = true }, { dir = dir }), true, "cache.disk: saved once backed up")
+  eq(read(path .. ".corrupt.7"), "{broken", "cache.disk: the broken bytes are kept")
+  ok(vim.deep_equal(disk.load("ns", { dir = dir }), { fresh = true }), "cache.disk: the new data")
+
+  -- `clear` is a wish to drop the file: nothing is left to protect
+  write(path, "{again")
+  eq(disk.load("ns", { dir = dir }), nil)
+  eq(disk.save("ns", {}, { dir = dir }), false, "cache.disk: refused again")
+  eq(disk.clear("ns", { dir = dir }), true)
+  eq(disk.save("ns", {}, { dir = dir }), true, "cache.disk: saved after clear")
+
+  -- a consumer: frecency overwrites a file it reads as invalid, but not one without a backup
+  dir = folder("disk_frecency")
+  path = dir .. "/ns.json"
+  write(path, "{broken")
+  for i = 1, 100 do
+    write(path .. ".corrupt" .. (i > 1 and ("." .. i) or ""), "old" .. i)
+  end
+  local store = require("lib.nvim.frecency").store({
+    namespace = "ns",
+    dir = dir,
+    autoflush = false,
+  })
+  local flushed
+  H.with_patched(vim, "notify", function() end, function()
+    store:record("k")
+    flushed = store:flush()
+  end)
+  eq(flushed, false, "frecency: flush is refused")
+  eq(read(path), "{broken", "frecency: the original stays")
+
   vim.fn.delete(root, "rf")
 end

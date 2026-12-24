@@ -105,7 +105,8 @@ the same string means something different in each.
   months of history. A file that exists but is not valid JSON is reported the
   same way, but *is* overwritten on flush: `cache.disk` has already kept the
   original bytes next to it as `<namespace>.json.corrupt` (a later corruption
-  as `.corrupt.2`, `.3`, …; the warning names the file).
+  as `.corrupt.2`, `.3`, …; the warning names the file). When that backup
+  failed, `cache.disk` refuses the write and `flush()` answers `false, err`.
 - **`seed` never writes over an existing store.** It exists so a consumer can
   adopt counts it kept in its own format before this module existed. Adopting
   them *over* real history would turn a one-time migration into silent data

@@ -115,8 +115,9 @@ function M.store(opts)
   ---cannot be regenerated, so an empty in-memory table must not be written
   ---over a file that merely could not be read this time (a sharing
   ---violation, a permission hiccup): `flush` refuses while this is set. A
-  ---decode failure is different — `cache.disk` has already backed the
-  ---original bytes up next to the file — so that one is only reported.
+  ---decode failure is different — `cache.disk` backs the original bytes up
+  ---next to the file, and refuses the save itself when it could not — so
+  ---that one is only reported here.
   ---@type string|nil
   local load_err = nil
 
@@ -266,9 +267,9 @@ function M.store(opts)
       -- A file that exists but cannot be read holds the only copy of the
       -- history; writing this session's handful of visits over it would be
       -- the data loss. Stay dirty: a later flush reads it again. A decode
-      -- failure is not refused: the original bytes are already backed up by
-      -- `cache.disk`, and refusing forever would block every future save
-      -- behind one broken file.
+      -- failure is not refused here: `cache.disk` has backed the original bytes
+      -- up (or refuses the save below when it could not), and refusing forever
+      -- would block every future save behind one broken file.
       local loaded, read_err = disk.load(namespace, disk_opts)
       if read_err and not read_err:match("^invalid json") then
         load_err = read_err
