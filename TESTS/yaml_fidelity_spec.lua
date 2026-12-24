@@ -111,4 +111,31 @@ return function(H)
     eq(yaml.simple_parse(out)[key], 1, "key " .. vim.inspect(key))
   end
   eq(yaml.encode({ k = "a\27b" }), nil, "a control character is not written raw")
+
+  -- a string the caller built (say from JSON) is quoted where a YAML reader
+  -- would take the bare word for a list, map, tag, bool, null or float
+  local others =
+    { "[1]", "{a: 1}", "]", "}", ", x", "!t", "%x", "@x", "`x", "|x", ">x", "? x", "?" }
+  vim.list_extend(others, { "-\tx", "True", "FALSE", "Null", ".nan", "-.Inf", "+.INF", "0o17" })
+  for _, s in ipairs(others) do
+    local out = yaml.encode({ k = s })
+    eq(out, "k: '" .. s .. "'", "built string is quoted: " .. vim.inspect(s))
+    eq(yaml.simple_parse(out).k, s, "built string reads back: " .. vim.inspect(s))
+    eq(yaml.encode(s), "'" .. s .. "'", "top-level string is quoted: " .. vim.inspect(s))
+  end
+  for _, key in ipairs({ "!a", "%b", "@c", "`d", "]e", "}f", ",g", "|", ">", "?", "? h", "-\ti" }) do
+    local out = yaml.encode({ [key] = 1 })
+    eq(out, "'" .. key .. "': 1", "indicator key is quoted: " .. vim.inspect(key))
+  end
+
+  -- a decoded document stays as it was read, also after its items moved
+  local doc =
+    roundtrip("- [1, 2]\n- !!str x\n- True\n- .inf", "flow, tag, bool and float spellings")
+  doc[1], doc[2] = doc[2], doc[1]
+  eq(yaml.encode(doc), "- !!str x\n- [1, 2]\n- True\n- .inf", "moved items are not quoted")
+  doc[1] = "[3]"
+  eq(yaml.encode(doc), "- [3]\n- [1, 2]\n- True\n- .inf", "a new flow text in a decoded document")
+  -- a part of a decoded document keeps what was read, too
+  local part = yaml.simple_parse("a:\n  b: [1]\n  !c: 2").a
+  eq(yaml.encode(part), "!c: 2\nb: [1]", "subtree keeps its source spelling")
 end
