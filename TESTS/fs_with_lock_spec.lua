@@ -231,6 +231,65 @@ return function(H)
     "but it is for stale_s = 2"
   )
 
+  -- ── one from the future (the clock was set back) would never get old: it is dated anew, and never deleted at once ──
+  do
+    local function dated(ahead)
+      write(lock, "4242\ndead")
+      local at = os.time() + ahead
+      uv.fs_utime(lock, at, at)
+      return at
+    end
+    local function code_of(opts)
+      return (select(
+        3,
+        with_lock(target, function()
+          return "ran"
+        end, opts)
+      ) or {}).code
+    end
+    dated(3600)
+    eq(code_of({ wait_ms = 100 }), "locked", "a lock from the future is still a lock")
+    ok(
+      math.abs(uv.fs_lstat(lock).mtime.sec - os.time()) <= 2,
+      "... with the present time from now on"
+    )
+    eq(H.read_lines(lock), { "4242", "dead" }, "... and otherwise untouched")
+    ok(not exists(lock .. ".takeover"), "... the guard is gone")
+    eq(code_of({ wait_ms = 100 }), "locked", "... the next caller does not break it either")
+    local later = os.time() - 60
+    uv.fs_utime(lock, later, later)
+    eq(code_of({ wait_ms = 100 }), nil, "... it is taken over when it has got old")
+
+    local near = dated(5)
+    eq(code_of({ wait_ms = 100 }), "locked", "a clock that is a little off")
+    eq(uv.fs_lstat(lock).mtime.sec, near, "... is no reason to touch the lock")
+    os.remove(lock)
+
+    -- a live holder whose lock was dated anew still releases it
+    eq(
+      with_lock(target, function()
+        local ahead = os.time() + 3600
+        uv.fs_utime(lock, ahead, ahead)
+        eq(code_of({ wait_ms = 50 }), "locked", "a waiter beside a live holder")
+        ok(exists(lock), "... does not take its lock")
+        return "held"
+      end),
+      "held"
+    )
+    ok(not exists(lock), "... which the holder releases")
+
+    -- a network drive whose clock is ahead of this machine's: its new lock only looks early from here
+    local real_time = os.time
+    local fresh = dated(0)
+    H.with_patched(os, "time", function(t)
+      return t and real_time(t) or real_time() - 60
+    end, function()
+      eq(code_of({ wait_ms = 50 }), "locked", "a clock behind the file system's")
+    end)
+    eq(uv.fs_lstat(lock).mtime.sec, fresh, "... does not date a live lock back")
+    os.remove(lock)
+  end
+
   -- ── two waiters judge the SAME stale lock: the slow one must not delete the fresh lock of the first ──
   -- (deterministic: right after the age of the lock was read by `with_lock`, a successor does its whole takeover)
   local guard = lock .. ".takeover"
