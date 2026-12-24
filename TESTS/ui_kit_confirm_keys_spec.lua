@@ -234,6 +234,21 @@ return function(H)
     vim.wait(confirm.ASK_HOTKEY_GRACE_MS + 100)
     type_keys("d")
     eq(got, "Delete", "ask with a choices string answers the label, not false")
+    -- the same after Neovim stood still: the clock of the event loop is behind then
+    got = "none"
+    vim.uv.update_time()
+    vim.uv.sleep(confirm.ASK_HOTKEY_GRACE_MS + 100)
+    kit.ask({
+      question = "Remove?",
+      choices = "&Delete\n&Cancel",
+      on_answer = function(v)
+        got = v
+      end,
+    })
+    vim.uv.update_time()
+    type_keys("d")
+    eq(got, "none", "a key typed while Neovim stood still is ignored too")
+    confirm.cancel()
 
     -- a button labelled with a digit owns that digit, whatever its position (a 1-5 scale after "Skip"/"Stop")
     local scale = "none"

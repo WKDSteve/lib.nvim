@@ -1039,11 +1039,12 @@ local function open_new(opts, settle_old)
   map("n", "<C-c>", M.cancel, mo)
   map("n", "q", M.cancel, mo)
   map("n", "<LeftMouse>", M.click, mo)
-  local opened_at = vim.uv.now()
+  -- hrtime: `uv.now()` stands still while Neovim is busy, and after that the grace would be over at once
+  local opened_at = vim.uv.hrtime()
   local grace = tonumber(opts.hotkey_grace_ms) or 0
   for key, index in pairs(keys) do
     local pick = function()
-      if grace > 0 and vim.uv.now() - opened_at < grace then
+      if grace > 0 and (vim.uv.hrtime() - opened_at) / 1e6 < grace then
         return
       end
       M.pick(index)
