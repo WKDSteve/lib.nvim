@@ -13,9 +13,9 @@
 ---   * `fetch`: a fetch in a repository nobody vouched for (`opts.untrusted`). See also `check_fetch`, which refuses
 ---     what no switch can turn off.
 ---
---- NOT covered: the filters of the repository (`filter.<name>.clean`/`process`), which `status`, `diff` and `blame`
---- run for a file whose time stamp changed. Without them git would call every such file modified, so a repository that
---- uses them (git-crypt, `git lfs install --local`) would be shown wrongly.
+--- The filters of the repository (`filter.<name>.clean`/`process`), which `status`, `diff` and `blame` run for a file
+--- whose time stamp changed, are off for `opts.untrusted` only. Without them git calls every such file modified, so a
+--- repository that uses them (git-crypt, `git lfs install --local`) would be shown wrongly.
 ---
 --- Every switch is a `-c` or an old option: a git that does not know a setting ignores it.
 ---@brief ]]
@@ -160,6 +160,7 @@ end
 
 ---@class Lib.Git.Safe.Config
 ---@field text string      The configuration files, lower case, one after the other, each ending with a line break.
+---@field raw string       The same in the case it is written in: the name in `[filter "<name>"]` has one.
 ---@field unsure boolean   Some of it could not be read: take everything as named.
 ---@field gitdirs string[] The git directories looked at.
 
@@ -184,6 +185,7 @@ local function add_file(cfg, path, seen)
   end
   local lower = text:lower()
   cfg.text = cfg.text .. "\n" .. lower .. "\n"
+  cfg.raw = cfg.raw .. "\n" .. text .. "\n"
   if not lower:find("%[%s*include") then
     return
   end
@@ -231,7 +233,7 @@ end
 ---@return Lib.Git.Safe.Config
 function M.repo_config(dir, env)
   ---@type Lib.Git.Safe.Config
-  local cfg = { text = "", unsure = false, gitdirs = {} }
+  local cfg = { text = "", raw = "", unsure = false, gitdirs = {} }
   local seen = {}
   local start = uv.fs_realpath(dir and dir ~= "" and dir or ".")
   if not start then
@@ -292,7 +294,7 @@ local function diffs_submodules(cfg, env)
     return true
   end
   ---@type Lib.Git.Safe.Config
-  local user = { text = "", unsure = false, gitdirs = {} }
+  local user = { text = "", raw = "", unsure = false, gitdirs = {} }
   local seen = {}
   local file = (env and env.GIT_CONFIG_GLOBAL) or uv.os_getenv("GIT_CONFIG_GLOBAL")
   if file then
@@ -319,6 +321,87 @@ local function lazy_fetch_starts(cfg)
     end
   end
   return false
+end
+
+-- ── the filters of an untrusted repository ───────────────────────────────────
+
+--- Verbs that compare or show the work tree, and so run a filter.
+local WORKTREE_VERBS = {
+  annotate = true,
+  blame = true,
+  describe = true,
+  diff = true,
+  ["diff-files"] = true,
+  ["diff-index"] = true,
+  ["ls-files"] = true,
+  status = true,
+}
+local MAX_FILTERS = 50
+
+--- The names of the filters the repository sets.
+---@param cfg Lib.Git.Safe.Config
+---@return string[]
+local function filter_names(cfg)
+  local list, seen = {}, {}
+  local pos = 1
+  while #list <= MAX_FILTERS do
+    local _, last = cfg.text:find("%[[ \t]*filter", pos)
+    if not last then
+      break
+    end
+    pos = last + 1
+    local name = cfg.text:match("^%.([%w%-%.]+)%]", pos) -- `[filter.name]`, in lower case for git, too
+    local open = cfg.raw:match('^[ \t]*"()', pos)
+    if open then
+      local out = {}
+      while true do
+        local char = cfg.raw:sub(open, open)
+        if char == "\\" then
+          open = open + 1
+          char = cfg.raw:sub(open, open)
+        elseif char == '"' then
+          name = table.concat(out)
+          break
+        end
+        if char == "" or char == "\n" then
+          break
+        end
+        out[#out + 1] = char
+        open = open + 1
+      end
+      pos = open
+    end
+    if name and not seen[name] then
+      seen[name] = true
+      list[#list + 1] = name
+    end
+  end
+  return list
+end
+
+--- The arguments that switch the filters of the repository off. A name with a `=` cannot be set with `-c`; then, and
+--- where not all names are known, git is made to fail (the variable does not exist) instead of running one.
+---@param cfg Lib.Git.Safe.Config
+---@param verb string|nil
+---@return string[]
+local function no_filters(cfg, verb)
+  local out = {}
+  local list = filter_names(cfg)
+  local stuck = cfg.unsure and "unknown" or #list > MAX_FILTERS and "too-many" or nil
+  for _, name in ipairs(list) do
+    if name:find("=", 1, true) then
+      stuck = stuck or name
+    else
+      for _, setting in ipairs({ "clean=", "smudge=", "process=", "required=false" }) do
+        out[#out + 1] = "-c"
+        out[#out + 1] = ("filter.%s.%s"):format(name, setting)
+      end
+    end
+  end
+  if stuck and WORKTREE_VERBS[verb] then
+    return { ("--config-env=filter.%s.clean=LIB_NVIM_UNTRUSTED_FILTER"):format(stuck) }
+  end
+  return out
 end
 
 -- ── core.fsmonitor ───────────────────────────────────────────────────────────
@@ -435,7 +518,7 @@ function M.args(purpose, args, call)
   if REPORTS[verb] then
     return args
   end
-  local settings, flags = {}, {}
+  local front, settings, flags = {}, {}, {}
   if purpose == "fetch" then
     vim.list_extend(settings, FETCH)
     vim.list_extend(flags, FETCH_FLAGS)
@@ -457,9 +540,15 @@ function M.args(purpose, args, call)
     if lazy_fetch_starts(cfg) and not NETWORK_VERBS[verb] then
       vim.list_extend(settings, NO_TRANSPORT)
     end
+    if all then
+      vim.list_extend(front, no_filters(cfg, verb))
+    end
     local after = index and args[index + 1]
     if verb == "reflog" and after and after:sub(1, 1) ~= "-" then
       verb, index = after == "show" and verb or nil, index + 1 -- `reflog show` takes them, `reflog expire` does not
+    end
+    if all and (verb == "status" or DIFF_VERBS[verb]) then
+      flags[#flags + 1] = "--ignore-submodules=dirty" -- a submodule names filters of its own
     end
     if DIFF_VERBS[verb] and diffs_submodules(cfg, call.env) then
       settings[#settings + 1] = "diff.submodule=log" -- the commits of the submodule, listed by the outer git
@@ -478,6 +567,7 @@ function M.args(purpose, args, call)
     out[#out + 1] = "-c"
     out[#out + 1] = setting
   end
+  vim.list_extend(out, front)
   for i, arg in ipairs(args) do
     out[#out + 1] = arg
     if i == index then
