@@ -122,6 +122,29 @@ function M.opened_count()
 end
 
 ---@internal
+--- Close a window that was typed into, run its callback, and leave Insert mode -- unless the callback opened the
+--- next window to type into (`mark_opened`), or the focus was elsewhere: that window's mode is the user's.
+---@param had_focus boolean  # the window was the current one
+---@param close fun()
+---@param callback? fun()
+---@return boolean ok
+---@return any err  # what `callback` raised
+function M.finish_typing(had_focus, close, callback)
+  local before = opened
+  close()
+  local ok, err = true, nil
+  if callback then
+    ok, err = pcall(callback)
+  end
+  if had_focus and opened == before then
+    pcall(function()
+      vim.cmd("stopinsert")
+    end)
+  end
+  return ok, err
+end
+
+---@internal
 --- Insert mode at the end of the line in the prompt `winid`, which has just been entered. Opened by a
 --- Terminal-mode mapping, `:startinsert` is dropped with the terminal's own mode: the prompt stood in Normal
 --- mode and the first letters typed were commands. It is asked for again then, once that mode has ended.

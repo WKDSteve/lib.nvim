@@ -251,12 +251,17 @@ function M.open(opts)
 
   ---@internal
   local function finalize_close(a, b)
-    unmount()
-    if resize_group then
-      pcall(api.nvim_del_augroup_by_id, resize_group)
-      resize_group = nil
-    end
-    fire_close(a, b)
+    local prompt = surfaces.prompt
+    local typing = prompt ~= nil and api.nvim_get_current_win() == prompt.winid
+    input.finish_typing(typing, function()
+      unmount()
+      if resize_group then
+        pcall(api.nvim_del_augroup_by_id, resize_group)
+        resize_group = nil
+      end
+    end, function()
+      fire_close(a, b)
+    end)
   end
 
   ---@internal

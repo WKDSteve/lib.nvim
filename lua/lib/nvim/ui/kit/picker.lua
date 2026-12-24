@@ -156,17 +156,23 @@ function M.open(opts)
   -- already be gone. `prompt:close()` always runs as part of `close_all`, on
   -- every path, so anchoring cleanup to `prompt`'s own `on_close` covers all
   -- of them, `finish_close` included.
+  local finishing = false -- `finish_close` is closing it, and looks after the mode itself
+  local opened_before = 0
   prompt:on_close(function()
+    opened_before = input.opened_count()
     pcall(api.nvim_del_augroup_by_id, resize_group)
     stop_timer()
   end)
 
-  local function finish_close()
+  ---@param callback? fun()  # run once the picker is gone, before Insert mode is left
+  local function finish_close(callback)
     stop_timer()
-    pcall(function()
-      vim.cmd("stopinsert")
-    end)
-    group.close()
+    finishing = true
+    local ok, err =
+      input.finish_typing(api.nvim_get_current_win() == prompt.winid, group.close, callback)
+    if not ok then
+      error(err, 0)
+    end
   end
 
   local handle = { slots = group.slots }
@@ -213,8 +219,9 @@ function M.open(opts)
     flush()
     local idx = api.nvim_win_get_cursor(results.winid)[1]
     local text = api.nvim_buf_get_lines(results.bufnr, idx - 1, idx, false)[1]
-    finish_close()
-    on_submit(idx, text)
+    finish_close(function()
+      on_submit(idx, text)
+    end)
   end
 
   function handle.close()
@@ -491,8 +498,9 @@ function M.open(opts)
         return -- an empty list or a heading: nothing to submit, the picker stays open
       end
       local text = api.nvim_buf_get_lines(results.bufnr, idx - 1, idx, false)[1]
-      finish_close()
-      on_submit(idx, text, item)
+      finish_close(function()
+        on_submit(idx, text, item)
+      end)
     end
     if opts.title then
       handle.set_title(opts.title)
@@ -631,7 +639,7 @@ function M.open(opts)
   map({ "i", "n" }, "<Up>", function()
     handle.move(-1)
   end, mo)
-  map({ "i", "n" }, "<Esc>", finish_close, mo)
+  map({ "i", "n" }, "<Esc>", handle.close, mo)
   if item_mode and opts.marks ~= false then
     map({ "i", "n" }, "<Tab>", handle.toggle_mark, mo)
   end
@@ -645,6 +653,15 @@ function M.open(opts)
   if item_mode then
     render(nil)
   end
+  -- Closed by `:q` or a deleted buffer: Insert mode ends here. Last of the close callbacks, so that a prompt opened
+  -- by `opts.on_close` counts.
+  prompt:on_close(function()
+    if not finishing and prompt._had_focus and input.opened_count() == opened_before then
+      pcall(function()
+        vim.cmd("stopinsert")
+      end)
+    end
+  end)
   prompt:focus()
   -- A prompt that closes while its callback opens this picker must leave Insert mode on.
   input.mark_opened()
