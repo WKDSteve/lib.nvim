@@ -29,6 +29,8 @@
 
 require("lib.nvim.image_preview.@types")
 
+local open_literal = require("lib.nvim.buffer.open_literal")
+
 local M = {}
 
 ---Which in-Neovim preview provider is available, if any.
@@ -159,7 +161,7 @@ function M.preview(path)
     -- path in the float is all that is needed.
     local buf = vim.api.nvim_create_buf(false, true)
     local win = vim.api.nvim_open_win(buf, true, float_opts())
-    local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(path))
+    local ok, err = pcall(open_literal, path)
     if not ok then
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_win_close(win, true)

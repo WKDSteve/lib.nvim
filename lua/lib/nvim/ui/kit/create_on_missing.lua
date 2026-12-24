@@ -19,6 +19,7 @@
 local confirm = require("lib.nvim.ui.kit.confirm")
 local create_entry = require("lib.nvim.fs.create_entry")
 local is_dir = require("lib.nvim.fs.is_dir")
+local open_literal = require("lib.nvim.buffer.open_literal")
 local notify = require("lib.nvim.notify").create("[lib.nvim.ui.kit]")
 
 local M = {}
@@ -110,7 +111,7 @@ local function open_path(open, path, kind)
   if type(open) == "function" then
     ok, err = pcall(open, path, kind)
   elseif kind == "file" then
-    ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(path))
+    ok, err = pcall(open_literal, path)
   else
     return nil
   end

@@ -183,6 +183,46 @@ return function(H)
   eq(#api.nvim_tabpage_list_wins(0), 2, "drop: a buffer with changes stays in its window")
   eq(name_of(), root .. "/plain.txt", "drop: the file is in the new one")
 
+  -- ── the places in lib.nvim ──────────────────────────────────────────
+  vim.o.hidden = true
+  local edit_in_window = require("lib.nvim.buf_win_tab.normal_buffer").edit_in_window
+  local open_background = require("lib.nvim.buffer.open_background")
+  for i, name in ipairs(names) do
+    local path = root .. "/" .. name
+    clean()
+    local done, err = edit_in_window(api.nvim_get_current_win(), path)
+    ok(done, ("edit_in_window, %q: %s"):format(name, tostring(err)))
+    eq(name_of(), path, "edit_in_window opens the file named")
+    for _, given in ipairs({ name, path }) do
+      local added, buf = open_background(given)
+      ok(added, ("open_background, %q: %s"):format(given, tostring(buf)))
+      eq(name_of(buf), path, "open_background adds the file named")
+      eq(api.nvim_buf_get_lines(buf, 0, 1, false)[1], "file " .. i, "... and loads it")
+    end
+  end
+  do
+    local real_home = vim.uv.os_homedir
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.uv.os_homedir = function()
+      return root
+    end
+    local added, buf = open_background("~/$LIB_OPEN_LITERAL.txt")
+    vim.uv.os_homedir = real_home
+    ok(added, "open_background: ~/ is the home folder: " .. tostring(buf))
+    eq(name_of(buf), root .. "/$LIB_OPEN_LITERAL.txt", "... and the rest is the name")
+  end
+  clean()
+  require("lib.nvim.ui.kit.create_on_missing").open({ path = root .. "/with space.txt" })
+  eq(name_of(), root .. "/with space.txt", "create_on_missing opens an existing file")
+
+  local folder = root .. (windows and "/a folder" or "/a folder\nlet g:lib_open_literal_ran = 1")
+  vim.fn.mkdir(folder)
+  clean()
+  open(folder .. "/f.txt")
+  require("lib.nvim_usrcmds.actions").cwd_here()
+  eq(norm(vim.fn.getcwd(0)), folder, "cwd_here goes to the folder named")
+  eq(vim.g.lib_open_literal_ran, nil, "nothing in the folder's name was run")
+
   clean()
   vim.cmd.cd(vim.fn.fnameescape(before))
   vim.o.hidden, vim.env.LIB_OPEN_LITERAL = hidden, var

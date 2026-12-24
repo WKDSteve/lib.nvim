@@ -6,6 +6,20 @@
 --- register the buffer (`bufadd` + `buflisted`), matching plain `:badd`
 --- semantics for callers that must not eagerly read the file (e.g. from
 --- inside a terminal float where blocking I/O would be disruptive).
+---
+--- The path is a real file name: only a leading `~/` stands for the home
+--- folder, `~x.txt` and `$NAME.txt` are names.
+
+---@param path string
+---@return string
+local function absolute(path)
+  if path:find("^~/") or (path:find("^~\\") and vim.fn.has("win32") == 1) then
+    path = (vim.uv.os_homedir() or "~") .. path:sub(2)
+  elseif path:sub(1, 1) == "~" then
+    path = "./" .. path -- `:p` reads any leading `~` as a home folder
+  end
+  return vim.fn.fnamemodify(path, ":p")
+end
 
 ---@param path string Absolute or relative file path
 ---@param opts? { load?: boolean } `load` defaults to true
@@ -19,7 +33,7 @@ return function(path, opts)
     return false, "invalid path"
   end
 
-  local abs = vim.fn.fnamemodify(path, ":p")
+  local abs = absolute(path)
   if vim.fn.filereadable(abs) ~= 1 then
     return false, "file not readable: " .. abs
   end

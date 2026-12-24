@@ -9,6 +9,8 @@
 
 require("lib.nvim.buf_win_tab.normal_buffer.@types")
 
+local open_literal = require("lib.nvim.buffer.open_literal")
+
 local api = vim.api
 local fn = vim.fn
 
@@ -69,7 +71,7 @@ function M.find_last_normal_window(exclude_win)
   return nil, nil
 end
 
----`:edit {path}` inside `winid` via `nvim_win_call`, without changing focus.
+---`:edit` the file named `path` (a real name, nothing in it is expanded) inside `winid` via `nvim_win_call`, without changing focus.
 ---@param winid integer Target window
 ---@param path string File path to open
 ---@return boolean ok
@@ -83,7 +85,7 @@ function M.edit_in_window(winid, path)
   end
 
   local ok, err = pcall(api.nvim_win_call, winid, function()
-    vim.cmd("edit " .. fn.fnameescape(path))
+    open_literal(path)
   end)
   if not ok then
     return false, tostring(err)

@@ -486,7 +486,7 @@ local builtins = {
       return out
     end,
     confirm = function(value)
-      vim.cmd.edit(vim.fn.fnameescape(value))
+      require("lib.nvim.buffer.open_literal")(value)
     end,
   },
   command_history = {
