@@ -36,7 +36,7 @@ return function(H)
   )
   H.ok(
     args_of({ "-c", "a.b=show", "-C", ".", "log", "-1" }, { untrusted = true }):find(
-      "log --no-ext-diff --no-textconv -1",
+      "log --ignore-submodules=dirty --no-ext-diff --no-textconv -1",
       1,
       true
     ),
@@ -446,6 +446,63 @@ return function(H)
   H.ok(inner.stdout:find("Submodule inner", 1, true) ~= nil, "submodule: its commits are listed")
   H.eq(ran(), "", "submodule: a diff that would run inside it does not")
   F.git(outer, { "config", "--unset", "diff.submodule" })
+
+  -- ── the filters of an untrusted repository ──────────────────────────────
+  local filter = program("filter", "cat")
+  local broken = program("filter-process")
+  for _, case in ipairs({
+    { "spec", '[filter "spec"]\n\tclean = %s\n\tsmudge = %s\n' },
+    { "spec", '[filter "spec"]\n\tprocess = ' .. broken .. "\n\trequired\n\tclean = %s\n" },
+    { "Spec", '[Filter "Spec"] clean = %s\n' },
+    { "old", "[filter.OLD]\n\tclean = %s\n" },
+    { "a.b\\c", '[filter "a.b\\\\c"]\n\tclean = %s\n' },
+    { 'q"q', '[filter "q\\"q"]\n\tclean = %s\n' },
+    { "a=b", '[filter "a=b"]\n\tclean = %s\n', "refused" },
+  }) do
+    local name, text, special = case[1], case[2], case[3]
+    local f = make("-filter")
+    F.write(f .. "/.git/info/attributes", ("*.txt filter=%s\n"):format(name))
+    append(f .. "/.git/config", text:format(filter, filter))
+    for _, args in ipairs({
+      { "status", "--porcelain" },
+      { "diff" },
+      { "blame", "a.txt" },
+      { "ls-files", "-m" },
+    }) do
+      local what = ("untrusted, filter %s, %s"):format(name, args[1])
+      touch(f)
+      git.run(args, { dir = f })
+      H.ok(ran():find("filter", 1, true) ~= nil, what .. ": it runs in a trusted one")
+      touch(f)
+      local out = git.run(args, { dir = f, untrusted = true })
+      H.eq(ran(), "", what .. ": it does not run")
+      H.eq(out.ok, special ~= "refused", what .. ": the outcome: " .. tostring(out.stderr))
+    end
+    H.eq(
+      git.run({ "log", "-1" }, { dir = f, untrusted = true }).ok,
+      true,
+      "untrusted, filter " .. name .. ": log needs none and works"
+    )
+  end
+  F.git(outer .. "/inner", { "config", "filter.spec.clean", filter })
+  F.write(outer .. "/inner/.git/info/attributes", "*.txt filter=spec\n")
+  for _, args in ipairs({
+    { "status", "--porcelain" },
+    { "diff" },
+    { "describe", "--always", "--dirty" },
+  }) do
+    touch(outer .. "/inner")
+    H.ok(git.run(args, { dir = outer, untrusted = true }).ok, "untrusted, submodule: works")
+    H.eq(ran(), "", "untrusted, submodule: no filter runs for " .. args[1])
+  end
+  F.git(outer .. "/inner", { "config", "--unset", "filter.spec.clean" })
+  r = fresh("-unread")
+  append(r .. "/.git/config", "[include]\n\tpath = ~nobody/x\n")
+  H.eq(
+    git.run({ "status" }, { dir = r, untrusted = true }).ok,
+    false,
+    "untrusted: a configuration that cannot be read is refused where a filter could run"
+  )
 
   -- ── the user's own configuration stays in force ─────────────────────────
   local before = vim.env.GIT_CONFIG_GLOBAL

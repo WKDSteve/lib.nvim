@@ -233,7 +233,7 @@ end
 --- Options shared by every function that can target a repo other than the cwd.
 ---@class Lib.Git.Opts
 ---@field dir? string Run as `git -C <dir>` instead of against the cwd.
----@field untrusted? boolean Nobody vouched for the repository: a reading call also ignores a textconv and an external diff of the user's own configuration, and `fetch_async` (or `run_async` with the verb `fetch`) runs without hooks, maintenance, submodules and the `ext::` transport; `fetch_async` refuses it where the repository names a program for it. See `lib.nvim.git.safe`.
+---@field untrusted? boolean Nobody vouched for the repository: a reading call also ignores a textconv and an external diff of the user's own configuration and the filters of the repository (git may then report an unchanged file as modified), and `fetch_async` (or `run_async` with the verb `fetch`) runs without hooks, maintenance, submodules and the `ext::` transport; `fetch_async` refuses it where the repository names a program for it. See `lib.nvim.git.safe`.
 ---@field ignored? boolean Also list ignored paths (`git status --ignored`). Only honoured by `status_porcelain`/`status_porcelain_async`; every other function ignores it.
 
 --- Check if the current working directory (or `opts.dir`) is inside a Git work-tree.

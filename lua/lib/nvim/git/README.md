@@ -248,12 +248,20 @@ against it; every git call of this module says what it is for:
   repository, which asks git in the background); a program is not used, also a global one. The answer is the same,
   `status` in a big repository takes as long as without it.
 - **An option the caller passes itself wins**: `run({ "log", "-p", "--textconv" })`.
-- **`opts.untrusted`** is for a repository nobody vouched for: the textconv and external diff of the user are off, too.
+- **`opts.untrusted`** is for a repository nobody vouched for: the textconv and external diff of the user are off, too,
+  and so are the filters the repository sets (`filter.<name>.clean`, `.smudge`, `.process`). **git can then report a file
+  as modified that is not**: one that a filter changes on the way into the repository (git-crypt, `git lfs install
+  --local`) and whose time stamp is newer than the index. `diff` and `blame` compare the unfiltered text. Changes inside
+  a submodule's work tree are not reported (its commit is). Where a filter cannot be switched off -- its name has a
+  `=`, or the configuration cannot be read -- `status`, `diff`, `blame`, `ls-files` and `describe` fail with
+  "missing environment variable 'LIB_NVIM_UNTRUSTED_FILTER'" instead of running it.
+- **`diff.submodule=diff`**, of the repository or in the user's own files, is shown as `log`: git would run `git diff`
+  inside the submodule, with the programs that one names. (Set system-wide it is not seen.)
 - **Where a `textconv` was part of what is shown**, and the repository names it itself (`git-crypt`, `nbdime config
   --enable`), `run({ "diff" })`, `log -p`, `show` and `blame_porcelain` now show the stored text.
 - **Not covered.** `filter.<name>.clean` and `.process`: `status`, `diff`, `ls-files -m` and `blame` run them for a file
   whose time stamp changed. Without the filter git would call such a file modified, which is wrong in every repository
-  that uses one. `range-diff` (its textconv has no switch) and `archive` (`tar.<format>.command`, smudge filters) through
+  that uses one; only `untrusted` switches them off. `range-diff` (its textconv has no switch) and `archive` (`tar.<format>.command`, smudge filters) through
   `run`. `config` and `var` get no switches: these would be their answer.
 
 A caller that starts git without this module takes the switches from the same place:
