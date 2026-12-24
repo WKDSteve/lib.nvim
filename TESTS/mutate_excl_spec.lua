@@ -7,6 +7,11 @@ return function(H)
   local mutate = require("lib.nvim.cross.fs.mutate")
   local posix = vim.fn.has("win32") == 0
   local root = (uv.fs_realpath(vim.fn.fnamemodify(vim.fn.tempname(), ":h")) or "") .. "/excl"
+
+  -- Windows gives a link back with backslashes
+  local function slashes(path)
+    return (tostring(path):gsub("\\", "/"))
+  end
   vim.fn.mkdir(root, "p")
 
   local function read(path)
@@ -142,7 +147,11 @@ return function(H)
         )
         eq(done, false, what .. ", link to nothing: refused")
         ok(err:find("^EEXIST: "), what .. ", link to nothing: " .. err)
-        eq(uv.fs_readlink(dst), dir .. "/nothing", what .. ", link to nothing: it stays")
+        eq(
+          slashes(uv.fs_readlink(dst)),
+          slashes(dir .. "/nothing"),
+          what .. ", link to nothing: it stays"
+        )
         eq(names(dir), "dst src", what .. ", link to nothing: nothing is made")
         os.remove(dst)
       else
