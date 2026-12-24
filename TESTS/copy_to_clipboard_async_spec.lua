@@ -326,6 +326,41 @@ return function(H)
     H.eq(started, false, "no external tool when the register works")
   end
 
+  -- ------ a tool that leaves a child behind for the selection (wl-copy, xclip)
+  -- The child inherits the tool's output pipes; waiting for them meant waiting until something else was copied.
+  if vim.fn.has("win32") == 0 then
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    local tool = dir .. "/wl-copy"
+    vim.fn.writefile({ "#!/bin/sh", "cat > " .. dir .. "/out", "sleep 5 &" }, tool)
+    vim.uv.fs_chmod(tool, 493) -- 0755
+
+    local real_system = vim.system
+    scene("linux", function()
+      patched({
+        { vim, "system", real_system },
+        { vim.env, "PATH", dir .. ":" .. vim.env.PATH },
+      }, function()
+        local t0 = vim.uv.hrtime()
+        H.eq(copy("blocking"), true, "forking tool: the blocking copy worked")
+        H.ok((vim.uv.hrtime() - t0) / 1e6 < 4000, "forking tool: ... without waiting for its child")
+        H.eq(vim.fn.readfile(dir .. "/out")[1], "blocking", "forking tool: ... and has the text")
+
+        local got
+        t0 = vim.uv.hrtime()
+        copy("background", function(ok)
+          got = ok
+        end)
+        vim.wait(8000, function()
+          return got ~= nil
+        end, 5)
+        H.eq(got, true, "forking tool: the background copy worked")
+        H.ok((vim.uv.hrtime() - t0) / 1e6 < 4000, "forking tool: ... without waiting for its child")
+      end)
+    end)
+    vim.fn.delete(dir, "rf")
+  end
+
   -- --------------------------------------------- flush and :qa coverage
   H.eq(writer.flush(), true, "flush returns at once when nothing runs")
   H.ok(
