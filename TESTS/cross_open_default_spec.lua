@@ -54,6 +54,31 @@ return function(H)
       eq(captured[1], "rundll32.exe", uri .. " goes to rundll32")
       eq(captured[3], uri, uri .. " arrives unchanged")
     end
+    -- rundll32 reads the rest of its command line as the address.
+    for _, os_name in ipairs({ "is_windows", "is_wsl" }) do
+      for _, name in ipairs({ "is_windows", "is_wsl" }) do
+        package.loaded["lib.nvim.cross.platform." .. name] = function()
+          return name == os_name
+        end
+      end
+      ok(open_default('https://example.com/?q="a b"&c=ü#d'), "a URL with quotes is dispatched")
+      eq(captured[3], "https://example.com/?q=%22a b%22&c=ü#d", "a quote goes as %22")
+      eq(#captured, 3, "still one argument")
+      captured = nil
+      for _, char in ipairs({ "\n", "\r", "\t", "\1", "\127" }) do
+        local opened, why = open_default("https://example.com/a" .. char .. "b")
+        eq(opened, false, "a control character is refused")
+        ok(tostring(why):find("control character", 1, true), "with a message")
+        eq(captured, nil, "and nothing is started")
+      end
+    end
+    package.loaded["lib.nvim.cross.platform.is_windows"] = function()
+      return true
+    end
+    package.loaded["lib.nvim.cross.platform.is_wsl"] = function()
+      return false
+    end
+
     -- A drive letter or a relative path is still a path.
     for _, path in ipairs({ "C:\\x", "C:/x/y.txt", "./rel.txt", "rel.txt" }) do
       ok(open_default(path), path .. " is dispatched")
