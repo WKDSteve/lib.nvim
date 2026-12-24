@@ -26,6 +26,33 @@ return function(H)
     vim.fn.writefile({ "x" }, path)
   end
 
+  -- ── the shared ignore list: every entry matches the file it is there for ──────
+  do
+    local ignore = require("lib.nvim.fs.ignore.list")
+    ---@param patterns string[]
+    ---@param name string
+    ---@return boolean
+    local function hit(patterns, name)
+      for _, pattern in ipairs(patterns) do
+        if name:find(pattern) then
+          return true
+        end
+      end
+      return false
+    end
+    for _, name in ipairs({ "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "a.pyc", "a.log" }) do
+      ok(hit(ignore.patterns, name), "ignore list, patterns: " .. name)
+    end
+    for _, name in ipairs({ "package.json", "package.lock.json", "yarn-lock", "pnpm-lock-yaml" }) do
+      ok(not hit(ignore.patterns, name), "ignore list, patterns: not " .. name)
+    end
+    local telescope = ignore.as_telescope_patterns()
+    for i, name in ipairs(ignore.basenames) do
+      ok(("x/" .. name .. "/y"):find(telescope[i]), "ignore list, telescope: " .. name)
+    end
+    ok(not hit(telescope, "src/digit.lua"), "ignore list, telescope: the dot of .git is a dot")
+  end
+
   ---@param list string[]
   ---@return string[] # sorted, relative to root, forward slashes
   local function rel(list)

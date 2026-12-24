@@ -102,7 +102,7 @@ matching (such as Telescope).
 
 Examples:
 - `%.log`
-- `pnpm%-lock.yaml`
+- `package%-lock%.json`
 - `%.class`
 
 These are suitable for:
@@ -147,7 +147,7 @@ The output includes:
 ### `as_telescope_patterns() -> string[]`
 
 Returns a combined list of:
-- Exact basenames
+- Exact basenames, escaped as Lua patterns
 - Pattern-based ignores
 
 Suitable for:
