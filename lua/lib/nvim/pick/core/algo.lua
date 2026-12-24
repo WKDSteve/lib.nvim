@@ -48,6 +48,20 @@ local C = {}
 ---@type integer[] byte offset of each character of a decoded text
 local O = {}
 
+--- Scratch that has grown beyond this many characters is given back after the call: one line of 10 MB would
+--- otherwise keep hundreds of megabytes for the rest of the session.
+local KEEP_SCRATCH = 64 * 1024
+
+---The scratch holds a very long text: the next call drops it first.
+local oversized = false
+
+---Drop the scratch (the next call grows it again).
+local function release()
+  T, CL, B, F, H, C = {}, {}, {}, {}, {}, {}
+  O = {}
+  M.offsets = O
+end
+
 ---Positions of the matched characters (in characters, 1-based, any order) after a call with `with_pos`.
 ---@type integer[]
 M.pos = {}
@@ -577,6 +591,14 @@ end
 ---@return integer|nil to One past the last matched character.
 ---@return integer|nil npos Number of entries in `M.pos` (0: the match is the whole range `from..to - 1`).
 function M.match(text, wide, term, scheme, with_pos)
+  if oversized then
+    -- the call before this one grew the scratch for a very long text; its positions have been read by now
+    oversized = false
+    release()
+  end
+  if #text > KEEP_SCRATCH then
+    oversized = true
+  end
   local P, m = term.cps, term.n
   local typ = term.typ
   local cs = term.cs

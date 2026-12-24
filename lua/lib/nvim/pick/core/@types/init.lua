@@ -75,6 +75,9 @@
 ---@field run fun(self: Lib.Pick.Core.Scheduler, task: Lib.Pick.Core.Task, budget_ms?: number): boolean One slice of one task, now. True when it is done.
 ---@field drain fun(self: Lib.Pick.Core.Scheduler, timeout_ms?: number): boolean Run everything to its end, now. False on a timeout.
 ---@field idle fun(self: Lib.Pick.Core.Scheduler): boolean
+---@field tick fun(self: Lib.Pick.Core.Scheduler) One slice of every task, now. Does nothing when called from a step of a tick.
+---@field report fun(self: Lib.Pick.Core.Scheduler, err: any) Report a failure of a caller's function: to `on_error`, else as an error on the main loop.
+---@field on_error? fun(err: string)
 ---@field stats { ticks: integer, last_ms: number, max_ms: number }
 
 ---@class Lib.Pick.Core.UpdateInfo
@@ -96,6 +99,10 @@
 ---@field boost? fun(item: any): integer|nil Added to the score of a matching item (frecency); with an empty query it alone ranks.
 ---@field on_update? fun(info: Lib.Pick.Core.UpdateInfo) After a slice that changed what `rows` answers, and when a run ends.
 ---@field scheduler? Lib.Pick.Core.Scheduler Default: one shared by every session.
+---@field max_text_len? integer Bytes of an item's text that are searched; the rest of a longer text is not looked at. Default 4096, 0: no limit.
+
+---@class Lib.Pick.Core.FilterOpts: Lib.Pick.Core.SessionOpts
+---@field timeout_ms? number Give up after this long and answer what was found (third value false). Default: run to the end.
 
 ---@class Lib.Pick.Core.Session
 ---@field set_items fun(self: Lib.Pick.Core.Session, items: any[])

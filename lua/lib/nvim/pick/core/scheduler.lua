@@ -20,6 +20,7 @@ local M = {}
 ---@class Lib.Pick.Core.SchedulerImpl: Lib.Pick.Core.Scheduler
 ---@field tasks Lib.Pick.Core.TaskImpl[]
 ---@field armed boolean A tick is on its way.
+---@field ticking boolean A tick is running: a step that lets the event loop run must not start another.
 ---@field now fun(): number
 ---@field defer fun(fn: fun())
 ---@field on_error? fun(err: string)
@@ -36,12 +37,13 @@ local function cancel(task)
   task.done = true
 end
 
----@param self Lib.Pick.Core.SchedulerImpl
+---Report a failure of a caller's function: to `on_error`, else as an error on the main loop.
 ---@param err any
-local function report(self, err)
+function Scheduler:report(err)
   local message = type(err) == "string" and err or vim.inspect(err)
   if self.on_error then
-    self.on_error(message)
+    -- a reporter that fails itself must not stop the tick
+    pcall(self.on_error, message)
   else
     -- on the main loop and outside of the tick, so the other tasks have had their slice
     self.defer(function()
@@ -61,7 +63,7 @@ local function slice(self, task, deadline)
   end)
   if not ok then
     task.done = true
-    report(self, done)
+    self:report(done)
   elseif done then
     task.done = true
   end
@@ -81,6 +83,11 @@ end
 
 ---Run one slice of every task within the budget and plan the next tick if work is left.
 function Scheduler:tick()
+  if self.ticking then
+    -- a step of the tick that is running let the event loop run; that tick plans the next one itself
+    return
+  end
+  self.ticking = true
   local tasks = self.tasks
   local start = self.now()
   local finish = start + self.budget_ms
@@ -101,6 +108,7 @@ function Scheduler:tick()
       i = i + 1
     end
   end
+  self.ticking = false
   local took = self.now() - start
   local stats = self.stats
   stats.ticks = stats.ticks + 1
@@ -140,6 +148,9 @@ end
 ---@param timeout_ms? number Default 10000.
 ---@return boolean done False when the time ran out first.
 function Scheduler:drain(timeout_ms)
+  if self.ticking then
+    return false -- called from a step: its tick cannot finish from in here
+  end
   local give_up = self.now() + (timeout_ms or 10000)
   while #self.tasks > 0 do
     if self.now() >= give_up then
@@ -166,6 +177,7 @@ function M.new(opts)
   self.on_error = opts.on_error
   self.tasks = {}
   self.armed = false
+  self.ticking = false
   self.stats = { ticks = 0, last_ms = 0, max_ms = 0 }
   return self
 end

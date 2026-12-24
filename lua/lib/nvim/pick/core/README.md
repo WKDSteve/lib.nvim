@@ -47,6 +47,8 @@ s:close()
 
 -- one answer, now (a list short enough to wait for)
 local hits, hit_idx = core.filter(names, "^foo | bar$")
+-- or with a time limit: `complete` is false when it ran out
+local some, some_idx, complete = core.filter(names, "foo", { timeout_ms = 200 })
 
 -- the parts
 local q = core.parse("'pick lua$")            -- Lib.Pick.Core.Query
@@ -64,12 +66,23 @@ local score, tie = m:match("lua/pick/init.lua")  -- nil: no match
 | `rows(from?, to?)` | items and their indices, best first, as far as known by now. Default: the top-K (`limit`, 300). Asking further down orders more rows in slices; `on_update` says when they are there |
 | `count()` | matched so far, total |
 | `positions(idx)` | byte ranges of the match per field (`text` is the item's own text): 0-based, end exclusive, sorted and merged — ready for extmarks |
-| `busy()` / `sync(timeout_ms?)` | whether a run is going / finish it now |
-| `item(idx)`, `query()`, `close()` | |
+| `busy()` / `sync(timeout_ms?)` | whether a run is going / finish it now (false: out of time, a step failed, or called from a callback of the run) |
+| `item(idx)`, `query()`, `close()` | a closed session takes nothing more: `append`, `set_items` and `set_query` do nothing, so a finder that still delivers fills nothing |
 
 An item is told apart by its index in the session, never by its text. What is
 matched is the item itself if it is a string, else `item.text`, or what
-`opts.text(item)` answers.
+`opts.text(item)` answers (nil counts as an empty text). Only the first
+`opts.max_text_len` bytes of it are searched, 4096 by default and cut between
+characters: a longer line is a minified file or a dump, and searching all of
+it costs time and memory in proportion. `max_text_len = 0` searches
+everything.
+
+`core.new` refuses an option it does not know (a misspelt `limit` is an
+error, not a silent default) and a field called `text`.
+
+`core.filter` runs to the end, however long that takes, and raises what a
+`text`, `boost` or field raised. With `timeout_ms` it stops there and says so
+in its third value.
 
 Every change starts a run. Its first slice runs inside the call, so a short
 list is filtered before the key that changed the query returns; the rest
@@ -116,10 +129,25 @@ Two additions fzf does not have, both off unless asked for:
 another; `now` and `defer` are there so that a spec owns the clock. A task is
 a function `step(over) -> done` that works until `over()` says its slice is up.
 
-A callback of yours that raises (`text`, `boost`, `on_update`) ends the run it
-was called in; the error is raised on the main loop, or handed to `on_error`.
-The session stays usable. If `text` or `boost` raised, that run has no rows
-and the next change looks at every item again.
+A `text`, `boost` or field of yours that raises ends the run it was called
+in; the error is raised on the main loop, or handed to `on_error`. The session
+stays usable; that run has no rows and the next change looks at every item
+again. An `on_update` that raises is reported the same way, once per run, and
+the run goes on.
+
+Two rules for whoever calls this module:
+
+* **Not from a fast event.** Characters beyond ASCII ask Neovim
+  (`vim.fn.tolower`, `vim.fn.charclass`), which a libuv callback must not do.
+  Hand the batch of a finder over with `vim.schedule` before `append`.
+* **Callbacks must not wait.** `text`, `boost`, the fields and `on_update` are
+  called in the middle of a slice. One that lets the event loop run
+  (`vim.wait`, a blocking `:sleep`, a synchronous job) would start the next
+  slice inside this one. The session and the scheduler notice and do nothing
+  in the nested one, so the list stays right, but the time is lost and the
+  editor stalls. They may call back into the session (`append`, `set_query`,
+  `set_items`, `close`): a slice whose run was overtaken that way drops what it
+  was doing.
 
 ---
 

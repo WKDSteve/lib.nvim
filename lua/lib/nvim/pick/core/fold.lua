@@ -234,6 +234,10 @@ end
 ---@return string
 function M.lower(s)
   if M.is_wide(s) then
+    if s:find("%z") then
+      -- a NUL cannot be handed to a Vim function (E976): fold what lies between them
+      return (s:gsub("[^%z]+", vim.fn.tolower))
+    end
     return vim.fn.tolower(s)
   end
   return s:lower()

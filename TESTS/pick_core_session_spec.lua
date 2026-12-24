@@ -547,7 +547,8 @@ return function(H)
       "\t\n",
     }
     local function f(query)
-      local _, idx = core.filter(items, query)
+      -- the whole text of every item: one of them is far beyond the default `max_text_len`
+      local _, idx = core.filter(items, query, { max_text_len = 0 })
       return list(idx)
     end
     H.eq(f("本テ"), list({ 3 }))
@@ -579,13 +580,14 @@ return function(H)
     m = core.matcher("本テ")
     H.eq(list(m:positions("日本語のテキスト")), list({ text = { { 3, 6 }, { 12, 15 } } }))
     -- a query as long as a text, and longer than any
-    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("ab"):rep(5000))), 1)
-    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("ab"):rep(5001))), 0)
-    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("b"):rep(5000))), 1)
-    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("b"):rep(5001))), 0)
+    local whole = { max_text_len = 0 }
+    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("ab"):rep(5000), whole)), 1)
+    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("ab"):rep(5001), whole)), 0)
+    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("b"):rep(5000), whole)), 1)
+    H.eq(#(core.filter({ ("ab"):rep(5000) }, ("b"):rep(5001), whole)), 0)
     -- nothing to filter
-    H.eq(list({ core.filter({}, "a") }), "{ {}, {} }")
-    H.eq(list({ core.filter({}, "") }), "{ {}, {} }")
+    H.eq(list({ core.filter({}, "a") }), "{ {}, {}, true }")
+    H.eq(list({ core.filter({}, "") }), "{ {}, {}, true }")
   end
 
   -- ── the matcher alone ────────────────────────────────────────────────────────────────────────────────────
@@ -727,6 +729,279 @@ return function(H)
     local units = {}
     H.eq(require("lib.nvim.pick.core.fold").codepoints("a\245\128\128b", units), 5)
     H.eq(require("lib.nvim.pick.core.fold").codepoints("a\244\128\128\128b", units), 3)
+  end
+
+  -- ── what a caller is told: filter, options, an on_update that raises ─────────────────────────────────────
+  do
+    -- filter: a `text` that raises is raised to the caller, not answered with an empty list
+    local ok, err = pcall(core.filter, { "a", "b" }, "a", {
+      text = function()
+        error("no text here")
+      end,
+    })
+    H.eq(ok, false, "filter raises what a callback raised")
+    H.ok(tostring(err):find("no text here", 1, true), tostring(err))
+    H.ok(tostring(err):find("lib.nvim.pick.core: filter", 1, true), tostring(err))
+
+    -- filter runs to the end unless it is given a time; then it says whether the answer is the whole one
+    local function slow(item)
+      local till = vim.uv.hrtime() + 2e6
+      while vim.uv.hrtime() < till do
+      end
+      return item
+    end
+    local many = {}
+    for i = 1, 60 do
+      many[i] = "x" .. i
+    end
+    local part, _, complete = core.filter(many, "x", { text = slow, timeout_ms = 20 })
+    H.eq(complete, false, "out of time: the answer is marked as a part")
+    H.ok(#part < 60, "and it is one: " .. #part)
+    local whole, _, all_done = core.filter(many, "x", { text = slow })
+    H.eq(all_done, true)
+    H.eq(#whole, 60, "without a time it runs to the end")
+    local okt = pcall(core.filter, many, "x", { timeout_ms = "soon" })
+    H.eq(okt, false, "a timeout that is no number is refused")
+
+    -- a text that is nil is an empty text, not the word "nil"
+    local function none()
+      return nil
+    end
+    H.eq(#core.filter({ 1, 2 }, "", { text = none }), 2)
+    H.eq(#core.filter({ 1, 2 }, "nil", { text = none }), 0, "nil is not searched as a word")
+
+    -- options: a misspelt one, a field called `text`, a length that is none
+    local function refused(what, opts, needle)
+      local ok2, err2 = pcall(core.new, opts)
+      H.eq(ok2, false, what .. " is refused")
+      H.ok(tostring(err2):find(needle, 1, true), tostring(err2))
+    end
+    refused("an unknown option", { limt = 3 }, "unknown option")
+    refused("a field called text", { fields = { text = tostring } }, "'text'")
+    refused("a negative max_text_len", { max_text_len = -1 }, "max_text_len")
+    local okf, errf = pcall(core.filter, { "a" }, "a", { limt = 3 })
+    H.eq(okf, false, "filter refuses an unknown option too")
+    H.ok(tostring(errf):find("unknown option", 1, true), tostring(errf))
+
+    -- only the first `max_text_len` bytes of a text are searched (default 4096), cut between characters
+    local long = ("a"):rep(5000) .. "needle"
+    H.eq(#core.filter({ long }, "needle"), 0, "beyond the default limit")
+    H.eq(#core.filter({ long }, "needle", { max_text_len = 0 }), 1, "0: no limit")
+    H.eq(#core.filter({ long }, "needle", { max_text_len = 6000 }), 1)
+    local sm = core.new({ max_text_len = 4 })
+    sm:set_items({ "äöü" }) -- 6 bytes: the cut at 4 falls between ö and ü
+    sm:set_query("ö")
+    H.eq(sm:sync(1000), true)
+    local _, mi = sm:rows()
+    H.eq(list(sm:positions(mi[1]).text), list({ { 2, 4 } }), "the second character is whole")
+    sm:set_query("ü")
+    H.eq(sm:sync(1000), true)
+    H.eq(select(1, sm:count()), 0, "the third is beyond the limit")
+    sm:close()
+
+    -- an on_update that raises in the middle of a run: reported once, and the run goes on to its end
+    local env = fake(5)
+    local errors = {}
+    env.s.on_error = function(e)
+      errors[#errors + 1] = e
+    end
+    local calls = 0
+    local su = core.new({
+      scheduler = env.s,
+      on_update = function()
+        calls = calls + 1
+        error("cannot draw")
+      end,
+    })
+    su:set_query("a")
+    local before_run = #errors
+    calls = 0
+    su:set_items(paths(4000))
+    H.eq(su:busy(), true, "more than one slice")
+    env.finish(su)
+    H.ok(calls > 2, "on_update was called in every slice: " .. calls)
+    H.eq(#errors - before_run, 1, "reported once for the run")
+    local _, every = core.filter(paths(4000), "a")
+    H.eq(select(1, su:count()), #every, "and the run found everything")
+    su:close()
+  end
+
+  -- ── callbacks that reach back into the session ───────────────────────────────────────────────────────────
+  do
+    -- a `text` that lets the event loop run (it must not, but it happens: vim.wait, a blocking call) starts
+    -- the next tick inside the slice. That tick must leave the slice alone: every row once.
+    local env = fake(5)
+    local nested = 0
+    local s = core.new({
+      scheduler = env.s,
+      limit = 5000,
+      text = function(item)
+        if item == 3 or item % 400 == 0 then -- 3: inside the slice that runs in set_items
+          nested = nested + 1
+          env.s:tick()
+        end
+        return "x" .. item
+      end,
+    })
+    local items = {}
+    for i = 1, 2000 do
+      items[i] = i
+    end
+    s:set_query("x")
+    s:set_items(items)
+    env.finish(s)
+    H.ok(nested >= 5, "the tick was entered from inside: " .. nested)
+    H.eq(select(1, s:count()), 2000, "every item counted once")
+    local rows = s:rows(1, 5000)
+    local seen, twice = {}, 0
+    for _, item in ipairs(rows) do
+      if seen[item] then
+        twice = twice + 1
+      end
+      seen[item] = true
+    end
+    H.eq(#rows, 2000)
+    H.eq(twice, 0, "no row twice")
+    H.eq(s:sync(100), true)
+    s:close()
+
+    -- sync from a callback of the run cannot finish that run: it says so instead of spinning
+    local inner
+    local s0
+    s0 = core.new({
+      scheduler = fake(5).s,
+      text = function(item)
+        if item == "a2" then
+          inner = s0:sync(50)
+        end
+        return item
+      end,
+    })
+    s0:set_query("a")
+    s0:set_items({ "a1", "a2", "a3" })
+    H.eq(inner, false, "sync inside a slice answers false")
+    H.eq(select(1, s0:count()), 3)
+    s0:close()
+
+    -- append from a `text`: the item is not lost (the caller's table is not the session's)
+    local env2 = fake(5)
+    local s1
+    local added = false
+    s1 = core.new({
+      scheduler = env2.s,
+      text = function(item)
+        if item == "a1" and not added then
+          added = true
+          s1:append({ "a9" })
+        end
+        return item
+      end,
+    })
+    s1:set_query("a")
+    local mine = { "a1", "a2" }
+    s1:set_items(mine)
+    env2.finish(s1)
+    H.eq(list((s1:rows())), list({ "a1", "a2", "a9" }), "the appended item is a row")
+    H.eq(list({ s1:count() }), list({ 3, 3 }))
+    H.eq(#mine, 2, "the caller's table is untouched")
+    s1:close()
+
+    -- set_query from a `text`: the run it overtakes writes nothing back
+    local env3 = fake(5)
+    local s2
+    local switched = false
+    s2 = core.new({
+      scheduler = env3.s,
+      text = function(item)
+        if item == "ab2" and not switched then
+          switched = true
+          s2:set_query("ab")
+        end
+        return item
+      end,
+    })
+    s2:set_query("a")
+    s2:set_items({ "a1", "ab2", "a3", "ab4" })
+    env3.finish(s2)
+    H.eq(list((s2:rows())), list({ "ab2", "ab4" }), "the rows of the new query")
+    H.eq(list({ s2:count() }), list({ 2, 4 }), "and its count")
+    s2:close()
+
+    -- set_items and close from a `text`
+    local env4 = fake(5)
+    local s3
+    local replaced = false
+    s3 = core.new({
+      scheduler = env4.s,
+      text = function(item)
+        if item == "a1" and not replaced then
+          replaced = true
+          s3:set_items({ "a7", "b8" })
+        end
+        return item
+      end,
+    })
+    s3:set_query("a")
+    s3:set_items({ "a1", "a2", "a3" })
+    env4.finish(s3)
+    H.eq(list((s3:rows())), list({ "a7" }), "the rows of the new items")
+    H.eq(list({ s3:count() }), list({ 1, 2 }))
+    s3:close()
+    local s4
+    s4 = core.new({
+      scheduler = env4.s,
+      text = function(item)
+        s4:close()
+        return item
+      end,
+    })
+    s4:set_query("a")
+    s4:set_items({ "a1", "a2" })
+    H.eq(s4:busy(), false)
+    H.eq(list({ s4:count() }), list({ 0, 0 }), "closed from its own callback")
+
+    -- a closed session takes nothing more: a finder that still delivers fills nothing and starts no run
+    local env5 = fake(5)
+    local s5 = core.new({ scheduler = env5.s })
+    s5:set_query("a")
+    s5:set_items({ "a1" })
+    s5:close()
+    env5.pump()
+    s5:append({ "a2", "a3" })
+    s5:set_items({ "a4" })
+    H.eq(s5:set_query("b"), s5:query(), "set_query answers the query it has")
+    H.eq(s5:busy(), false, "a closed session is never busy")
+    H.eq(list({ s5:count() }), list({ 0, 0 }), "and holds no items")
+    env5.pump()
+    H.eq(env5.s:idle(), true, "nothing is planned for it")
+
+    -- a NUL in the query (a paste, a binary name) is a character like any other
+    local zero = string.char(0)
+    local fold = require("lib.nvim.pick.core.fold")
+    H.eq(fold.lower("É" .. zero .. "Ä"), "é" .. zero .. "ä")
+    local s6 = core.new()
+    s6:set_items({ "é" .. zero .. "x", "plain" })
+    local okq, errq = pcall(s6.set_query, s6, "é" .. zero)
+    H.eq(okq, true, "set_query with a NUL: " .. tostring(errq))
+    H.eq(s6:sync(1000), true)
+    H.eq(select(1, s6:count()), 1)
+    s6:close()
+
+    -- the scratch of the matcher is given back after a very long text
+    local m = core.matcher("x")
+    m:match("x")
+    collectgarbage()
+    collectgarbage()
+    local before = collectgarbage("count")
+    do
+      local huge = ("é"):rep(1024 * 1024)
+      m:match(huge)
+    end
+    m:match("x")
+    collectgarbage()
+    collectgarbage()
+    local kept = collectgarbage("count") - before
+    H.ok(kept < 4096, ("%.0f KB kept after a 2 MB text"):format(kept))
   end
 
   -- ── 100 000 items ────────────────────────────────────────────────────────────────────────────────────────

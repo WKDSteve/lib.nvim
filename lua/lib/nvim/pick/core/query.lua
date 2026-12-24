@@ -98,8 +98,13 @@ function M.parse(text, opts)
 
   -- fzf: leading blanks go, trailing ones too unless the last one is escaped
   local str = (text:gsub("^ +", ""))
-  while ends(str, " ") and not ends(str, "\\ ") do
-    str = str:sub(1, -2)
+  local last = #str
+  while last > 0 and str:byte(last) == 32 do
+    last = last - 1
+  end
+  if last < #str then
+    -- one blank stays behind a backslash: it is escaped
+    str = str:sub(1, (last > 0 and str:byte(last) == 92) and last + 1 or last)
   end
   str = str:gsub("\\ ", "\t")
 

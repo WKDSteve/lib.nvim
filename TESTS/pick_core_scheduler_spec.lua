@@ -276,4 +276,55 @@ return function(H)
     H.eq(n, 3)
     H.eq(s.stats.ticks, 3)
   end
+
+  -- ── a step that lets the event loop run ──────────────────────────────────────────────────────────────────
+  do
+    -- a tick entered from a step of the tick that is running does nothing: no step runs inside itself, and no
+    -- task is taken off the list in place of another
+    local env = setup({ budget_ms = 10 })
+    local a_calls, b_calls = 0, 0
+    local drained
+    env.s:add(function()
+      a_calls = a_calls + 1
+      if a_calls == 1 then
+        env.s:tick()
+        drained = env.s:drain(5)
+      end
+      return true
+    end)
+    env.s:add(function()
+      b_calls = b_calls + 1
+      return b_calls >= 2
+    end)
+    env.pump()
+    H.eq(a_calls, 1, "the step was not entered a second time")
+    H.eq(b_calls, 1, "the other task had its one slice")
+    H.eq(drained, false, "drain from a step answers false instead of spinning")
+    H.eq(env.s:idle(), false, "the unfinished task is still there")
+    env.pump()
+    H.eq(b_calls, 2)
+    H.eq(env.s:idle(), true)
+
+    -- a reporter that raises itself does not stop the tick
+    local later = {}
+    local s = scheduler.new({
+      defer = function(fn)
+        later[#later + 1] = fn
+      end,
+      on_error = function()
+        error("the reporter is broken too")
+      end,
+    })
+    local ran = false
+    s:add(function()
+      error("boom")
+    end)
+    s:add(function()
+      ran = true
+      return true
+    end)
+    later[1]()
+    H.eq(ran, true, "the task after the failing one still ran")
+    H.eq(s:idle(), true)
+  end
 end

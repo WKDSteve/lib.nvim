@@ -338,4 +338,24 @@ return function(H)
     H.eq(narrows("ext:lua", "lu", opts), false, "a field is not the text")
     H.eq(narrows("lua", "ext:lu", opts), false)
   end
+
+  -- ── blanks at the end, however many ──────────────────────────────────────────────────────────────────────
+  do
+    local parse = require("lib.nvim.pick.core.query").parse
+    local bs = string.char(92)
+    H.eq(parse("a   ").key, parse("a").key, "trailing blanks go")
+    H.eq(
+      parse("a" .. bs .. "    ").key,
+      parse("a" .. bs .. " ").key,
+      "but one stays behind a backslash"
+    )
+    H.ok(parse("a" .. bs .. " ").key ~= parse("a").key, "and it is part of the word")
+    H.eq(parse("    ").empty, true)
+    -- in one pass: 400 000 blanks took over 20 s when each of them copied the string
+    local t0 = vim.uv.hrtime()
+    local q = parse("a" .. (" "):rep(400000))
+    local ms = (vim.uv.hrtime() - t0) / 1e6
+    H.eq(q.key, parse("a").key)
+    H.ok(ms < 3000, ("400 000 trailing blanks in %.0f ms"):format(ms))
+  end
 end

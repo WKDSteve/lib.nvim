@@ -70,10 +70,13 @@ end
 
 ---Filter a list in one go: the matching items, best first. For a list short enough to wait for (a few
 ---thousand items take a few milliseconds); a list a user types into wants `M.new`.
+---
+---It runs to the end however long that takes, unless `opts.timeout_ms` is given: then the third value says
+---whether the answer is the whole one. A `text`, `boost` or field that raises is raised here.
 ---@param items any[]
 ---@param text string
----@param opts? Lib.Pick.Core.SessionOpts `limit` defaults to the whole list here.
----@return any[] items, integer[] idx
+---@param opts? Lib.Pick.Core.FilterOpts `limit` defaults to the whole list here.
+---@return any[] items, integer[] idx, boolean complete
 function M.filter(items, text, opts)
   if type(items) ~= "table" then
     error("lib.nvim.pick.core: filter expects a list, got " .. type(items), 2)
@@ -84,15 +87,34 @@ function M.filter(items, text, opts)
   local o = vim.tbl_extend("force", {}, opts or {})
   o.limit = o.limit or math.max(1, #items)
   o.on_update = nil
+  local timeout_ms = o.timeout_ms
+  o.timeout_ms = nil
+  if timeout_ms ~= nil and (type(timeout_ms) ~= "number" or timeout_ms < 0) then
+    error("lib.nvim.pick.core: filter: opts.timeout_ms must be a number", 2)
+  end
   -- a scheduler of its own that never defers: the run is finished before this returns
-  o.scheduler = scheduler.new({ defer = function() end })
-  local s = session.new(o)
+  ---@type string|nil
+  local failed
+  o.scheduler = scheduler.new({
+    defer = function() end,
+    on_error = function(err)
+      failed = failed or err
+    end,
+  })
+  local ok, s = pcall(session.new, o)
+  if not ok then
+    error(s, 2)
+  end
   s:set_query(text)
   s:set_items(items)
-  s:sync()
+  local complete = s:sync(timeout_ms or math.huge)
+  if failed then
+    s:close()
+    error("lib.nvim.pick.core: filter: " .. failed, 2)
+  end
   local out, idx = s:rows(1, o.limit)
   s:close()
-  return out, idx
+  return out, idx, complete
 end
 
 ---The scheduler the sessions share (its `stats` say how long the slices took).

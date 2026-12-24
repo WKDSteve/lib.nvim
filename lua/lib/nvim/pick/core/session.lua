@@ -10,6 +10,11 @@
 --- previous run found, and at what that run had not reached yet.
 ---
 --- The items are told apart by their index in the session, never by their text.
+---
+--- The callbacks (`text`, `boost`, the `fields`, `on_update`) are called in the middle of a slice. They must
+--- not wait (`vim.wait`, a blocking job): that would let the next slice start inside this one. A slice that
+--- finds itself inside another one does nothing, and one that finds its run overtaken by its own callback
+--- (it called `set_query`, `set_items` or `close`) drops what it was doing.
 
 local fold = require("lib.nvim.pick.core.fold")
 local matcher = require("lib.nvim.pick.core.matcher")
@@ -26,8 +31,15 @@ local is_wide = fold.is_wide
 local COST_PER_CHECK = 4096
 --- What looking at an item costs besides its length.
 local COST_PER_ITEM = 32
+--- What reading an item's text through the caller's `text` costs: that function is not ours and may be slow
+--- (it formats, it asks a buffer), so the clock is looked at every few of them.
+local COST_PER_READ = 512
 --- Entries a re-sort moves between two looks at the clock.
 local GROW_PER_CHECK = 512
+--- Bytes of an item's text that are searched unless `max_text_len` says otherwise. A line beyond it is a
+--- minified file or a dump; searching all of it costs time and memory in proportion and finds nothing a user
+--- can read.
+local MAX_TEXT_LEN = 4096
 
 ---@class Lib.Pick.Core.SessionImpl: Lib.Pick.Core.Session
 ---@field opts Lib.Pick.Core.SessionOpts
@@ -58,6 +70,9 @@ local GROW_PER_CHECK = 512
 ---@field grow { heap: Lib.Pick.Core.TopK, pos: integer }|nil A larger top-K being filled from the matches.
 ---@field done boolean
 ---@field mid boolean A slice is looking at items: what it found so far is not written back yet.
+---@field stepping boolean A slice is running (a callback that lets the event loop run must not start another).
+---@field max_len integer Bytes of a text that are searched (0: all of it).
+---@field update_failed boolean `on_update` raised in this run: it was reported, once.
 ---@field closed boolean
 local Session = {}
 Session.__index = Session
@@ -74,6 +89,32 @@ local function default_text(item)
   return tostring(item)
 end
 
+---The text of `item` as it is searched: a string, and no longer than `max_len` bytes (cut between characters).
+---@param self Lib.Pick.Core.SessionImpl
+---@param item any
+---@return string
+local function read_text(self, item)
+  local text = (self.opts.text or default_text)(item)
+  if type(text) ~= "string" then
+    -- nothing to search is an empty text, not the word "nil"
+    text = text == nil and "" or tostring(text)
+  end
+  local max = self.max_len
+  if max > 0 and #text > max then
+    local cut = max
+    -- not in the middle of a character: step back over continuation bytes
+    for _ = 1, 3 do
+      local b = string.byte(text, cut + 1)
+      if not b or b < 0x80 or b >= 0xC0 then
+        break
+      end
+      cut = cut - 1
+    end
+    text = text:sub(1, cut)
+  end
+  return text
+end
+
 ---@param self Lib.Pick.Core.SessionImpl
 ---@return Lib.Pick.Core.UpdateInfo
 local function info(self)
@@ -85,11 +126,17 @@ local function info(self)
   }
 end
 
+---Tell `on_update`. If it raises, the scheduler reports that (once per run) and the run goes on: a drawing
+---function that fails must not leave half a list.
 ---@param self Lib.Pick.Core.SessionImpl
 local function notify(self)
   local on_update = self.opts.on_update
   if on_update and not self.closed then
-    on_update(info(self))
+    local ok, err = pcall(on_update, info(self))
+    if not ok and not self.update_failed then
+      self.update_failed = true
+      self.sched:report(err)
+    end
   end
 end
 
@@ -111,6 +158,10 @@ end
 local function step(self, run_id, over)
   if self.closed or self.run_id ~= run_id then
     return true
+  end
+  if self.stepping then
+    -- a callback of the slice that is running let the event loop run: that slice goes on when it returns
+    return false
   end
   local changed = false
   local nh_before = self.nh
@@ -140,7 +191,6 @@ local function step(self, run_id, over)
 
   local items, texts, wide = self.items, self.texts, self.wide
   local m, heap = self.m, self.heap
-  local text_of = self.opts.text or default_text
   local boost = self.opts.boost
   local hit_idx, hit_score, hit_tie, nh = self.hit_idx, self.hit_score, self.hit_tie, self.nh
   local cand, cpos = self.cand, self.cpos
@@ -148,8 +198,11 @@ local function step(self, run_id, over)
   local lo = self.lo
   local per_byte, per_hit_byte = self.nterms, self.weight
   local cost = 0
+  local read_cost = self.opts.text and COST_PER_READ or 0
   local finished = false
+  local overtaken = false
   self.mid = true
+  self.stepping = true
   while true do
     local idx
     if cpos <= ncand then
@@ -166,11 +219,9 @@ local function step(self, run_id, over)
     local item = items[idx]
     local text = texts[idx]
     if text == nil then
-      text = text_of(item)
-      if type(text) ~= "string" then
-        text = tostring(text)
-      end
+      text = read_text(self, item)
       texts[idx] = text
+      cost = cost + read_cost
     end
     local w = wide[idx]
     if w == nil then
@@ -178,14 +229,23 @@ local function step(self, run_id, over)
       wide[idx] = w
     end
     local score, tie = m:match(text, item, w)
+    if score and boost then
+      local extra = boost(item)
+      if extra then
+        score = score + extra
+      end
+    end
+    -- the callbacks above are the caller's: one of them may have changed the session
+    if self.run_id ~= run_id or self.closed then
+      overtaken = true
+      break
+    end
+    if self.items ~= items then
+      -- `append` from a callback moved the items to a table of the session's own
+      items = self.items
+    end
     if score then
       ---@cast tie integer
-      if boost then
-        local extra = boost(item)
-        if extra then
-          score = score + extra
-        end
-      end
       nh = nh + 1
       hit_idx[nh], hit_score[nh], hit_tie[nh] = idx, score, tie
       if heap:push(idx, score, tie) then
@@ -201,6 +261,11 @@ local function step(self, run_id, over)
       end
     end
   end
+  self.stepping = false
+  if overtaken then
+    -- the run that took over has its own state; nothing of this slice is written back
+    return true
+  end
   self.cpos, self.lo, self.nh = cpos, lo, nh
   self.mid = false
   if finished then
@@ -215,9 +280,8 @@ local function step(self, run_id, over)
   return finished or self.run_id ~= run_id
 end
 
----The step as the scheduler's task: a step that fails (a `text`, `boost` or `on_update` of the caller raised)
----ends the run, so the session does not stay busy for ever; the scheduler reports the error. What the run had
----found stays if only `on_update` failed.
+---The step as the scheduler's task: a step that fails (a `text`, `boost` or field of the caller raised) ends
+---the run, so the session does not stay busy for ever; the scheduler reports the error.
 ---@param self Lib.Pick.Core.SessionImpl
 ---@param run_id integer
 ---@return Lib.Pick.Core.Task
@@ -225,6 +289,7 @@ local function add_task(self, run_id)
   return self.sched:add(function(over)
     local ok, done = pcall(step, self, run_id, over)
     if not ok then
+      self.stepping = false
       if self.run_id == run_id then
         if self.mid then
           -- a `text` or `boost` raised in the middle of a slice: the rows it had found are in the heap but
@@ -240,17 +305,6 @@ local function add_task(self, run_id)
   end)
 end
 
----Tell `on_update` now, by way of the scheduler: an `on_update` that raises is reported like a failing step.
----@param self Lib.Pick.Core.SessionImpl
-local function notify_now(self)
-  if self.opts.on_update and not self.closed then
-    self.sched:run(self.sched:add(function()
-      notify(self)
-      return true
-    end))
-  end
-end
-
 ---Hand the run to the scheduler and do its first slice now.
 ---@param self Lib.Pick.Core.SessionImpl
 local function start(self)
@@ -259,9 +313,10 @@ local function start(self)
     self.task = nil
   end
   self.run_id = self.run_id + 1
+  self.update_failed = false
   if self.all then
     self.done = true
-    notify_now(self)
+    notify(self)
     return
   end
   self.done = false
@@ -297,6 +352,9 @@ function Session:set_items(items)
   if type(items) ~= "table" then
     error("lib.nvim.pick.core: set_items expects a list, got " .. type(items), 2)
   end
+  if self.closed then
+    return
+  end
   self.items = items
   self.owned = false
   self.n = #items
@@ -313,7 +371,8 @@ function Session:append(batch)
     error("lib.nvim.pick.core: append expects a list, got " .. type(batch), 2)
   end
   local count = #batch
-  if count == 0 then
+  if count == 0 or self.closed then
+    -- a finder that still delivers after the list was closed delivers into nothing
     return
   end
   if not self.owned then
@@ -331,7 +390,7 @@ function Session:append(batch)
   end
   self.n = n + count
   if self.all then
-    notify_now(self)
+    notify(self)
   elseif self.done then
     start(self)
   end
@@ -342,6 +401,9 @@ end
 function Session:set_query(text)
   if type(text) ~= "string" then
     error("lib.nvim.pick.core: set_query expects a string, got " .. type(text), 2)
+  end
+  if self.closed then
+    return self.q
   end
   local old = self.q
   local q = query.parse(text, self.parse_opts)
@@ -442,22 +504,23 @@ function Session:positions(idx)
   end
   local text = self.texts[idx]
   if text == nil then
-    text = (self.opts.text or default_text)(item)
-    if type(text) ~= "string" then
-      text = tostring(text)
-    end
+    text = read_text(self, item)
   end
   return self.m:positions(text, item)
 end
 
 ---Finish the run now instead of in slices.
 ---@param timeout_ms? number Default 10000.
----@return boolean done False when the time ran out first.
+---@return boolean done False when the time ran out first, when a step failed, or when called from a callback of the run.
 function Session:sync(timeout_ms)
+  if self.stepping then
+    return false
+  end
   local now = vim.uv.hrtime
   local give_up = now() + (timeout_ms or 10000) * 1e6
   while self:busy() and self.task do
-    self.sched:run(self.task, 50)
+    -- a slice never runs past the time that is left
+    self.sched:run(self.task, math.max(0, math.min(50, (give_up - now()) / 1e6)))
     if self.task.done and self:busy() then
       return false -- the step failed
     end
@@ -481,6 +544,27 @@ function Session:close()
   self.done = true
 end
 
+---Every option a session knows; a misspelt one is an error, not a silent default.
+---@type table<string, true>
+local KNOWN = {}
+for _, name in ipairs({
+  "text",
+  "fields",
+  "scheme",
+  "location",
+  "case",
+  "normalize",
+  "fuzzy",
+  "limit",
+  "budget_ms",
+  "boost",
+  "on_update",
+  "scheduler",
+  "max_text_len",
+}) do
+  KNOWN[name] = true
+end
+
 ---@param opts? Lib.Pick.Core.SessionOpts
 ---@return Lib.Pick.Core.Session
 function M.new(opts)
@@ -499,8 +583,24 @@ function M.new(opts)
   if opts.fields ~= nil and type(opts.fields) ~= "table" then
     error("lib.nvim.pick.core: opts.fields must be a table of functions", 2)
   end
+  if opts.fields and opts.fields.text ~= nil then
+    -- `positions` answers the item's own text under that name
+    error("lib.nvim.pick.core: a field cannot be called 'text'", 2)
+  end
+  if
+    opts.max_text_len ~= nil and (type(opts.max_text_len) ~= "number" or opts.max_text_len < 0)
+  then
+    error("lib.nvim.pick.core: opts.max_text_len must be a number of bytes (0: no limit)", 2)
+  end
+  for name in pairs(opts) do
+    if not KNOWN[name] then
+      error(("lib.nvim.pick.core: unknown option %q"):format(tostring(name)), 2)
+    end
+  end
   local self = setmetatable({}, Session)
   self.opts = opts
+  self.max_len = math.floor(opts.max_text_len or MAX_TEXT_LEN)
+  self.stepping, self.update_failed = false, false
   self.sched = opts.scheduler or scheduler.shared()
   local field_names = vim.tbl_keys(opts.fields or {})
   table.sort(field_names)
