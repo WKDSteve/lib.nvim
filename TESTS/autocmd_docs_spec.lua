@@ -71,6 +71,35 @@ return function(H)
     vim.api.nvim_del_augroup_by_name("spec_docs_group")
   end
 
+  -- A pipe or a line break in a description or pattern does not end the cell: the row would lose its source.
+  do
+    local base = (vim.fn.tempname():gsub("\\", "/"))
+    local out = base .. "/out"
+    vim.fn.mkdir(out, "p")
+    register_from(
+      base,
+      [[
+        require("lib.nvim.bindings.autocmd").create("User", function() end, {
+          group = "spec_docs_cells",
+          pattern = "Spec|Pipe",
+          desc = "one | two\nthree",
+        })
+      ]]
+    )
+    ok((docs.write({ dir = out, root = base })), "write() with a pipe in a description")
+    local row
+    for _, line in ipairs(read_all(out)) do
+      if line:find("spec_docs_cells", 1, true) then
+        row = line
+      end
+    end
+    ok(
+      row and row:find("| Spec\\|Pipe | one \\| two three | ", 1, true),
+      "one row: " .. tostring(row)
+    )
+    vim.api.nvim_del_augroup_by_name("spec_docs_cells")
+  end
+
   -- ------------------------------------------------- dispatchers are listed
   -- A dispatcher is ONE autocmd fanning out to N handlers, so the record table
   -- can only ever show a single row for it. Without the handler table below it,

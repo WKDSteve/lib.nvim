@@ -86,13 +86,13 @@ function M.caller_site(level)
   return ("%s:%d"):format(src, info.currentline or -1)
 end
 
----Escape a pipe so a description cannot break a Markdown table row.
+---Escape a pipe and join lines, so a description cannot break a Markdown table row.
 ---@param s string|nil
 ---@return string
 function M.cell(s)
   -- The outer parentheses drop `gsub`'s match count, which this function
   -- does not promise.
-  return ((s or ""):gsub("|", "\\|"))
+  return ((s or ""):gsub("|", "\\|"):gsub("%s*[\r\n]+%s*", " "))
 end
 
 return M
