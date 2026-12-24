@@ -22,7 +22,7 @@ local function hidden(msg, level, prefix)
     return false
   end
   local name = min_level.name(nil, prefix, msg)
-  min_level.note(name)
+  min_level.note_covered(name)
   if not min_level.suppressed(name, level) then
     return false
   end

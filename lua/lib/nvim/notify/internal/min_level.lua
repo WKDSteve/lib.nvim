@@ -72,6 +72,17 @@ function M.note(name)
   end
 end
 
+---`note` for a name met while reporting, which may come out of the message text
+---("[17/500] copying"): kept only while a setting covers it, so `seen` does not
+---grow with every such message.
+---@param name string|nil
+---@return nil
+function M.note_covered(name)
+  if name and (levels[name] or levels[name:match("^[^.]*")]) then
+    seen[name] = true
+  end
+end
+
 ---True once any level is set. Without one, no reporting path does any extra work.
 ---@return boolean
 function M.active()

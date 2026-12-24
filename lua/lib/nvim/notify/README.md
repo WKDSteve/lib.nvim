@@ -77,7 +77,8 @@ Without the setting nothing is filtered, `debug` included.
   A new `min_level` table replaces the old one; `{}` removes it; a `setup` call
   without the key leaves it.
 - **Hidden messages** are not passed to `vim.notify`, get no toast and are not
-  written to `:messages`, but stay in the history (`:Lib notify history`).
+  written to `:messages`, but stay in the history (`:Lib notify history`);
+  `:Lib notify last` still opens the last message that was delivered.
 - **Covered:** `create()`, `lib.nvim.notify.safe` (and so the notifications of
   `lib.nvim.logger`; its log file is not affected) and `popup.deliver`.
   `popup`'s own `toast_min_level` still applies on top.

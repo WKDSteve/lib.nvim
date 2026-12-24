@@ -598,8 +598,9 @@ end
 ---@param level integer
 ---@param source string|nil
 ---@param entry_max integer|nil Override of config.entry_max_bytes
+---@param hidden boolean A `min_level` setting hides it: it does not become "the last message"
 ---@return string message As stored
-local function remember(message, level, source, entry_max)
+local function remember(message, level, source, entry_max, hidden)
   -- A message containing a raw NUL crosses the vim.fn bridge as a Blob, not a
   -- String -- wrap()'s vim.fn.strdisplaywidth/strcharpart/strchars calls then
   -- raise E976 and this whole delivery is lost. A message can be arbitrary
@@ -618,7 +619,10 @@ local function remember(message, level, source, entry_max)
     source = source,
   }
   history[#history + 1] = entry
-  last_entry = entry
+  -- `M.expand_last` opens the last message that was delivered, not one nobody saw.
+  if not hidden then
+    last_entry = entry
+  end
   if #history > HISTORY_MAX then
     table.remove(history, 1)
   end
@@ -645,7 +649,7 @@ end
 ---@param source string|nil
 ---@return nil
 M.record = fast_event.guard(function(message, level, source)
-  remember(message, level, source)
+  remember(message, level, source, nil, true)
 end)
 
 ---Records `message` and shows it as a popup.
@@ -656,17 +660,20 @@ end)
 M.deliver = fast_event.guard(function(message, level, opts)
   level = level or vim.log.levels.INFO
   opts = opts or {}
-  message = remember(message, level, opts.source, opts.entry_max_bytes)
 
   -- A `notify.setup({ min_level = ... })` entry: nothing on screen, `:messages` included.
+  local hidden = false
   if min_level.active() then
     local name = min_level.name(opts.source, opts.baked_prefix, message)
-    min_level.note(name)
-    if min_level.suppressed(name, level) then
-      return
-    end
+    min_level.note_covered(name)
+    hidden = min_level.suppressed(name, level)
   elseif opts.source then
     min_level.note(min_level.name(opts.source))
+  end
+
+  message = remember(message, level, opts.source, opts.entry_max_bytes, hidden)
+  if hidden then
+    return
   end
 
   -- Resolved into a local: `opts` belongs to the caller, who may reuse it, and
