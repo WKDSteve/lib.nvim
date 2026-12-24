@@ -69,13 +69,38 @@ local function wsl_to_win_path(unix_path)
   return require("lib.nvim.cross.fs.wslpath").to_win(unix_path)
 end
 
+--- The path `target` names. A file that exists under exactly this name keeps it: `$` and `%` are
+--- ordinary characters in a file name (`notes/$HOME.md`), so only a leading `~` is resolved for it.
+--- Anything else gets its variables expanded (`$HOME/notes.md`).
+---@internal
+---@param target string
+---@return string
+local function local_path(target)
+  local named = target
+  if target == "~" or target:match(vim.fn.has("win32") == 1 and "^~[/\\]" or "^~/") then
+    named = ((vim.uv or vim.loop).os_homedir() or "~") .. target:sub(2)
+  end
+  if (vim.uv or vim.loop).fs_lstat(named) then
+    return named
+  end
+  return expand_path(target)
+end
+
+---What the POSIX openers get: a URL untouched, a path by `local_path`.
+---@internal
+---@param target string
+---@return string
+local function local_target(target)
+  return looks_like_url(target) and target or local_path(target)
+end
+
 --- A path `explorer.exe` will actually resolve: absolute, and spelled with
 --- backslashes.
 ---
 --- Both halves are load-bearing, and the failure is the same either way:
 --- given something it cannot resolve to a file, `explorer.exe` does not
 --- report an error -- it opens a **folder window**. So a relative path (which
---- `expand_path` leaves relative: `./clip.mp4` stays `./clip.mp4`) or a
+--- `local_path` leaves relative: `./clip.mp4` stays `./clip.mp4`) or a
 --- forward-slashed one silently turns "open this video in the registered
 --- player" into "here is a file browser", which reads as the default-app
 --- association being wrong when it is not. Measured 2026-09-08 against a
@@ -89,25 +114,13 @@ local function windows_target(target)
   if looks_like_url(target) then
     return target
   end
-  local path = expand_path(target)
+  local path = local_path(target)
   -- `:p` also collapses `.` and `..`, which explorer.exe does not resolve.
   local absolute = vim.fn.fnamemodify(path, ":p")
   if absolute == "" then
     absolute = path
   end
   return (absolute:gsub("/", "\\"))
-end
-
----@internal
----What the POSIX openers get. A URL and a file that exists under exactly this name are handed over
----untouched: `$` and `%` are ordinary characters in both (`https://x/?q=$HOME`, `notes/$HOME.md`).
----@param target string
----@return string
-local function local_target(target)
-  if looks_like_url(target) or (vim.uv or vim.loop).fs_lstat(target) then
-    return target
-  end
-  return expand_path(target)
 end
 
 ---Open `target` (a filesystem path or URL) with the system default handler.
@@ -169,7 +182,7 @@ return function(target, opts)
       if win_path then
         cmd = { "explorer.exe", win_path }
       elseif vim.fn.executable("xdg-open") == 1 then
-        cmd = { "xdg-open", target }
+        cmd = { "xdg-open", local_target(target) }
       else
         return false, "cannot determine how to open: " .. target
       end

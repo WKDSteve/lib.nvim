@@ -65,6 +65,38 @@ return function(H)
     ok(not captured[2]:find("/", 1, true), "absolute and backslashed")
     eq(#captured, 2, "two elements")
 
+    -- `$NAME` and `%NAME%` in the name of an existing file are not variables; `~` is the home folder.
+    local folder = vim.fn.tempname()
+    vim.fn.mkdir(folder, "p")
+    folder = vim.uv.fs_realpath(folder)
+    vim.env.LIB_OD_SPEC = "expanded"
+    local function win_spelling(path)
+      return (path:gsub("/", "\\"))
+    end
+    local names = { "$LIB_OD_SPEC.md", "%LIB_OD_SPEC%.md", "${LIB_OD_SPEC}.md" }
+    local spec_ok, spec_err = pcall(function()
+      for _, name in ipairs(names) do
+        vim.fn.writefile({ "x" }, folder .. "/" .. name)
+        ok(open_default(folder .. "/" .. name), "windows: " .. name .. " is dispatched")
+        eq(captured[2], win_spelling(folder .. "/" .. name), "windows: ... under its own name")
+      end
+      ok(open_default(folder .. "/$LIB_OD_SPEC/none.md"), "windows: no such file")
+      eq(captured[2], win_spelling(folder .. "/expanded/none.md"), "windows: ... is still expanded")
+      H.with_patched(vim.uv, "os_homedir", function()
+        return folder
+      end, function()
+        ok(open_default("~/" .. names[1]), "windows: the file below ~ is dispatched")
+        eq(captured[2], win_spelling(folder .. "/" .. names[1]), "windows: ... only ~ is resolved")
+        ok(open_default("~/none.md"), "windows: a missing file below ~")
+        eq(captured[2], win_spelling(folder .. "/none.md"), "windows: ... is resolved as before")
+      end)
+    end)
+    vim.env.LIB_OD_SPEC = nil
+    vim.fn.delete(folder, "rf")
+    if not spec_ok then
+      error(spec_err, 0)
+    end
+
     -- opts.schemes: an allowlist per call; without it everything above stays as it was.
     local allow = { schemes = { "HTTPS", "mailto" } }
     captured = nil
@@ -115,6 +147,22 @@ return function(H)
       H.with_patched(vim.env, "PATH", dir .. ":" .. vim.env.PATH, function()
         ok(open_default(literal), "linux: a file with $HOME in its name is dispatched")
         eq(captured[2], literal, "linux: ... under its own name")
+        H.with_patched(vim.uv, "os_homedir", function()
+          return dir
+        end, function()
+          ok(open_default("~/$HOME.md"), "linux: the same file below ~ is dispatched")
+          eq(captured[2], literal, "linux: ... only ~ is resolved")
+          H.with_patched(package.loaded, "lib.nvim.cross.platform.is_wsl", function()
+            return true
+          end, function()
+            local wslpath = require("lib.nvim.cross.fs.wslpath")
+            H.with_patched(wslpath, "to_win", function() end, function()
+              ok(open_default("~/$HOME.md"), "wsl: a file without a Windows path is dispatched")
+              eq(captured[1], "xdg-open", "wsl: ... to xdg-open")
+              eq(captured[2], literal, "wsl: ... only ~ is resolved")
+            end)
+          end)
+        end)
         ok(open_default("https://example.com/?q=$HOME"), "linux: a URL is dispatched")
         eq(captured[2], "https://example.com/?q=$HOME", "linux: ... untouched")
         ok(open_default("$HOME/none.md"), "linux: a variable is still expanded")
