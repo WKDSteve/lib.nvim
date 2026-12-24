@@ -179,16 +179,12 @@ the config cannot carry every body. These raise an error, and nothing is sent:
 asked once per session, and only for a line over 100 KiB. Use `body_file` for a
 body like that.
 
-**Not covered either:** `query` is appended straight onto the URL, which is
-itself a plain argv element — never routed through `-K -`. An API that takes
-its key as `?api_key=...`/`?key=...` rather than a header puts that value in
-argv, unprotected, the same way a credential in `body` would be. Do not put a
-credential in `query` through this module; use a header (`bearer_token`,
-`secret_headers`, or a hardcoded name from `is_secret_header`) instead, even
-if the API in question also happens to accept it as a query parameter.
-Pinned as a known gap in `TESTS/curl_spec.lua`, not yet closed — closing it
-needs a new opts field (a `secret_query` counterpart to `secret_headers`) or
-routing the whole URL through `-K`'s own `url =` directive.
+**The URL** is a plain argv element, `query` included. `url_stdin = true` makes
+it a line of the config on stdin instead (`url = "..."`), for a URL that says
+something about the user, such as a looked-up word. It works with every other
+option and in all tiers. A credential still belongs in a header
+(`bearer_token`, `secret_headers`, or a name `is_secret_header` knows), even if
+the API also accepts it as `?api_key=...`: servers and proxies log URLs.
 
 `is_secret_header(name)` and `config_quote(value)` — the "which header goes
 via stdin" check and the config-file quoting rule — are exposed publicly so
@@ -209,6 +205,7 @@ gives a caller that runs curl itself the same line.
 | `headers`       | `-H "k: v"` per entry                  | `Authorization`, `Proxy-Authorization` and `Cookie` go via stdin — see below |
 | `bearer_token`  | `header = "Authorization: Bearer …"` on stdin | Never in argv — see below                              |
 | `query`         | `?k=v&...` appended to the URL         | URL-encoded                                                   |
+| `url_stdin`     | `url = "..."` on stdin                | The URL with its query, not in argv                           |
 | `body`          | `-d <body>`                            | Raw request body                                              |
 | `body_stdin`    | `--data-binary @-`, `body` on stdin    | For bodies over ~32k or private ones; with credential options a `data-raw` line of their config, see above |
 | `body_file`     | `--data-binary @<path>`                | Body from a file; works with credential options                |

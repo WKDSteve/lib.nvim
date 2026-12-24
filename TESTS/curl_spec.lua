@@ -969,19 +969,84 @@ return function(H)
     end
   end
 
-  -- BUG: opts.query is appended straight onto the URL, and the URL is a
-  -- single positional argv element -- never routed through the `-K -`
-  -- config path the way credential headers/bearer_token/auth are. Unlike
-  -- `body` (documented under "Not covered" in the README as staying in
-  -- argv), this was undocumented and untested: a caller putting a token in
-  -- `opts.query` -- a real shape for APIs that take the key as `?api_key=`
-  -- or `?key=` rather than a header -- gets exactly the leak this module
-  -- exists to prevent for headers, silently. Pinned rather than fixed here:
-  -- closing it needs a new opts field (a `secret_query` counterpart to
-  -- `secret_headers`, or routing the whole URL through `-K`'s `url =`
-  -- directive) and that is a real API-shape decision, not a same-day fix in
-  -- a library ~30 other repos depend on. See TESTS/README.md and the
-  -- curl README's "Credentials never go in argv" section for the pointer.
+  -- opts.url_stdin: the URL with its query is a line of the config, in every tier, alone and with the rest
+  do
+    local real_system = vim.system
+    local answer = "HTTP/1.1 200 OK\r\n\r\n{}\n"
+    local opts = {
+      url_stdin = true,
+      query = { word = 'looked "up" \\' },
+      headers = { ["X-Plain"] = "1" },
+    }
+    local dest = vim.fn.tempname()
+    for name, run in pairs({
+      fetch_raw = function(url)
+        return (curl.fetch_raw_blocking(url, opts))
+      end,
+      fetch_json = function(url)
+        return (curl.fetch_json_blocking(url, opts))
+      end,
+      download = function(url)
+        return (curl.download_blocking(url, dest, opts))
+      end,
+      fetch_stream = function(url)
+        local code
+        curl.fetch_stream(url, opts, {
+          on_done = function(obj)
+            code = obj.code
+          end,
+        })
+        vim.wait(30000, function()
+          return code ~= nil
+        end, 10)
+        return code == 0
+      end,
+      ["fetch_raw with a body and a key"] = function(url)
+        return (
+          curl.fetch_raw_blocking(
+            url,
+            vim.tbl_extend("force", opts, {
+              method = "POST",
+              body = "@body",
+              body_stdin = true,
+              secret_headers = { ["X-Key"] = "k" },
+            })
+          )
+        )
+      end,
+    }) do
+      local port, server, captured = start_capturing_server(answer)
+      local argv
+      ---@diagnostic disable-next-line: duplicate-set-field
+      vim.system = function(a, o, cb)
+        argv = table.concat(a, "\0")
+        return real_system(a, o, cb)
+      end
+      local ran, success = pcall(run, ("http://127.0.0.1:%d/path-of-it"):format(port))
+      vim.system = real_system
+      ok(ran and success, "url_stdin, " .. name .. ": the request succeeds: " .. tostring(success))
+      ok(
+        captured.data:find("/path-of-it?word=looked%20%22up%22%20%5C HTTP/1.1\r\n", 1, true) ~= nil,
+        "url_stdin, " .. name .. ": path and query arrive"
+      )
+      eq(
+        argv:find("path-of-it", 1, true),
+        nil,
+        "url_stdin, " .. name .. ": the path is not in argv"
+      )
+      eq(argv:find("looked", 1, true), nil, "url_stdin, " .. name .. ": nor the query")
+      if name:find("body", 1, true) then
+        eq(captured.data:sub(-5), "@body", "url_stdin: the body is a line of the same config")
+      end
+      stop_server(server)
+    end
+    vim.fn.delete(dest)
+    local ran, err = pcall(curl.fetch_raw_blocking, "http://127.0.0.1:1/a\0b", { url_stdin = true })
+    ok(not ran and tostring(err):find("NUL", 1, true) ~= nil, "url_stdin: a NUL byte is refused")
+  end
+
+  -- Without `url_stdin`, opts.query lands in the URL's argv element: every process on the machine can read it.
+  -- That is documented (README, "The URL"), and pinned here so that a change of the default is a decision.
   do
     local seen_argv = nil
     local real_system = vim.system
@@ -1011,12 +1076,11 @@ return function(H)
 
     vim.system = real_system
 
-    ok(seen_argv ~= nil, "query BUG regression: vim.system was invoked")
+    ok(seen_argv ~= nil, "query: vim.system was invoked")
     local url_arg = seen_argv[#seen_argv]
     ok(
       url_arg:find(secret, 1, true) ~= nil,
-      "query BUG regression: opts.query values still land in the URL argv element today "
-        .. "-- a credential passed this way is NOT protected the way headers/bearer_token/auth are"
+      "query: without url_stdin it is part of the URL in argv"
     )
   end
 
