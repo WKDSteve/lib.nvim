@@ -1,0 +1,32 @@
+# `lib.nvim.fs.open.is_program`
+
+Whether opening a file with the system's handler would run it instead of showing
+it. For a plugin that opens links from the text of a document.
+
+```lua
+local is_program = require("lib.nvim.fs.open.is_program")
+
+local why = is_program.link(target)
+if why then
+  return notify.warn("not opened, the link " .. why .. ": " .. target)
+end
+```
+
+| Function | Answer |
+| --- | --- |
+| `link(target)` | why a `file:` link may not be opened: `"names a program"`, `"names another computer"`, `"contains a control character"`; `nil` for any other link and for a file that is only shown |
+| `path(path)` | `true` when the system's handler would run the file of that name |
+
+What counts as a program:
+
+- **By name**, on every system: the types a system runs or that point at
+  something it runs (`exe`, `bat`, `lnk`, `url`, `hta`, `msc`, `reg`, `ps1`,
+  `desktop`, `app`, ...). On Windows and WSL a longer list, on Windows also
+  everything in `PATHEXT`. A folder counts only as a macOS bundle.
+- **By file**, on Linux and macOS: a regular file with an executable bit. A
+  symlink is judged by its own name and by what it leads to.
+
+A link is read as it stands and decoded, with and without what follows a `#` or
+`?`. A file on another computer is not touched to answer.
+
+A path the user chose is no link: `cross.open_default` does not ask this module.

@@ -382,6 +382,7 @@ local specs = {
   "cross_batch_argv_spec.lua",
   "cross_open_default_role_spec.lua",
   "system_opener_spec.lua",
+  "fs_is_program_spec.lua",
   "cross_reveal_macos_spec.lua",
   "cross_open_default_container_spec.lua",
   "cross_open_default_literal_spec.lua",
