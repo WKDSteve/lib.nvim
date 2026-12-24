@@ -7,7 +7,37 @@
 
 require("lib.nvim.notify.@types")
 
+local min_level = require("lib.nvim.notify.internal.min_level")
+
 local M = {}
+
+---True when a `notify.setup({ min_level = ... })` entry hides the message; it is then kept in
+---the popup history only. Asked at call time, before anything is scheduled.
+---@param msg any
+---@param level integer
+---@param prefix string|nil Prefix of the notifier; without one the `[name]` in `msg` counts
+---@return boolean
+local function hidden(msg, level, prefix)
+  if not min_level.active() then
+    return false
+  end
+  local name = min_level.name(nil, prefix, msg)
+  min_level.note(name)
+  if not min_level.suppressed(name, level) then
+    return false
+  end
+  require("lib.nvim.notify.popup").record(msg, level, name)
+  return true
+end
+
+---@param msg string
+---@param level integer
+---@param opts table
+local function send(msg, level, opts)
+  vim.schedule(function()
+    vim.notify(msg, level, opts)
+  end)
+end
 
 --- Safe notify using vim.schedule: schedules the notify on the main loop immediately.
 --- Use this as the default safe method when you need to notify from a fast context.
@@ -20,9 +50,9 @@ function M.schedule(msg, level, opts)
   level = level or vim.log.levels.INFO
   opts = opts or {}
 
-  vim.schedule(function()
-    vim.notify(msg, level, opts)
-  end)
+  if not hidden(msg, level) then
+    send(msg, level, opts)
+  end
 end
 
 --- Safe notify using vim.defer_fn: defers execution by delay_ms milliseconds.
@@ -38,6 +68,9 @@ function M.defer(msg, level, opts, delay_ms)
   opts = opts or {}
   local dt = tonumber(delay_ms) or 0
 
+  if hidden(msg, level) then
+    return
+  end
   vim.defer_fn(function()
     vim.notify(msg, level, opts)
   end, dt)
@@ -49,11 +82,15 @@ end
 ---
 ---@return fun(msg: string, level?: integer, opts?: table)
 function M.wrap()
-  return vim.schedule_wrap(function(msg, level, opts)
-    level = level or vim.log.levels.INFO
-    opts = opts or {}
+  local scheduled = vim.schedule_wrap(function(msg, level, opts)
     vim.notify(msg, level, opts)
   end)
+  return function(msg, level, opts)
+    level = level or vim.log.levels.INFO
+    if not hidden(msg, level) then
+      scheduled(msg, level, opts or {})
+    end
+  end
 end
 
 --- Convenience wrapper that chooses scheduling method based on mode parameter.
@@ -97,6 +134,8 @@ function M.create_safe(prefix)
 
   local notifier = {}
 
+  min_level.note(min_level.name(nil, prefix))
+
   ---@param msg string
   ---@param level? integer
   ---@param opts? table
@@ -107,7 +146,12 @@ function M.create_safe(prefix)
     level = level or vim.log.levels.INFO
     opts = opts or {}
 
-    M.schedule(prefix .. msg, level, opts)
+    if not min_level.active() then
+      M.schedule(prefix .. msg, level, opts)
+    elseif not hidden(prefix .. msg, level, prefix) then
+      -- not through M.schedule: it would ask again, by the message alone
+      send(prefix .. msg, level, opts)
+    end
   end
 
   ---@param msg string

@@ -209,6 +209,42 @@ function M.check_dialog()
   end
 end
 
+---Minimum levels set with `notify.setup({ min_level = ... })`, the entries that were ignored and
+---the names no notifier of this session carries.
+function M.check_notify_levels()
+  h_start("lib.nvim: notification levels")
+  local ok_ml, min_level = pcall(require, "lib.nvim.notify.internal.min_level")
+  if not ok_ml then
+    h_error("lib.nvim.notify failed to load: " .. tostring(min_level))
+    return
+  end
+  local report = min_level.report()
+  for _, entry in ipairs(report.rejected) do
+    h_warn("min_level entry ignored: " .. entry, {
+      "Use debug, info, warn or error (or the vim.log.levels value). Errors are always shown.",
+    })
+  end
+  if #report.levels == 0 then
+    h_info("no minimum level set: every message is shown")
+    return
+  end
+  local names = {}
+  for name, value in pairs(vim.log.levels) do
+    names[value] = name:lower()
+  end
+  for _, entry in ipairs(report.levels) do
+    local text = ("min_level %q = %s"):format(entry.key, names[entry.level])
+    if entry.known then
+      h_ok(text)
+    else
+      h_warn(text .. ": no notifier of this session has that name", {
+        "A typo, or a plugin that is not loaded yet. The name is the notifier's `source`,"
+          .. ' else its prefix without the brackets ("[gitsuite]" is "gitsuite").',
+      })
+    end
+  end
+end
+
 ---Deprecated Neovim calls still in the user's config (`lib.nvim.dev.deprecations`): the
 ---on-demand counterpart of its `watch()` save hook, which only sees the file just saved.
 function M.check_deprecations()
@@ -319,6 +355,7 @@ function M.check()
   end
 
   M.check_dialog()
+  M.check_notify_levels()
   M.check_optional()
   M.check_deprecations()
 end

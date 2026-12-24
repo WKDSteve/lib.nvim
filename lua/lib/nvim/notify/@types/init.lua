@@ -27,6 +27,10 @@
 ---@field source? string Source tag for the popup title and history filter
 ---@field messages? boolean Also write to `:messages` (default: true, see lib.nvim.notify.popup)
 
+---@class Lib.Notify.SetupOpts
+---@field popup? boolean Default of `create()`'s `popup` option
+---@field min_level? table<string, string|integer> Source name (or `"*"`) to the lowest level shown: "debug"|"info"|"warn"|"error" or a vim.log.levels value
+
 ---@alias Lib.Notify.CreateFN fun(prefix: string, opts?: Lib.Notify.CreateOpts): Lib.Notify.Notifier
 
 ---Which scheduling strategy `Lib.Notify.Safe.notify` uses to reach the main loop.
@@ -56,7 +60,7 @@
 
 ---@class Lib.Notify
 ---@field create Lib.Notify.CreateFN
----@field setup fun(opts?: { popup?: boolean }): nil
+---@field setup fun(opts?: Lib.Notify.SetupOpts): nil
 ---@field safe Lib.Notify.Safe
 ---@field popup Lib.Notify.Popup
 ---@field resolve_log_level Lib.Notify.ResolveLogLevelFn
