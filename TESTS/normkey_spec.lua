@@ -110,5 +110,15 @@ return function(H)
     )
   end
 
+  -- "~" stands for the home folder alone or before a separator; a file name may begin with it, too
+  eq(normkey("~x/y", { realpath = false }), "~x/y", "normkey: a name that starts with ~ stays")
+  local uv_home = uv.os_homedir
+  uv.os_homedir = function()
+    return "/home/50%1"
+  end
+  local percent_ok, percent = pcall(normkey, "~/a", { realpath = false })
+  uv.os_homedir = uv_home
+  eq(percent_ok and percent, "/home/50%1/a", "normkey: a % in the home folder is a character")
+
   vim.fn.delete(base, "rf")
 end
