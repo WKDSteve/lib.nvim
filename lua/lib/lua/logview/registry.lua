@@ -39,6 +39,8 @@ M.BUILTIN = {
   "lib.lua.logview.formats.flexnet",
   "lib.lua.logview.formats.hclog",
   "lib.lua.logview.formats.log4net",
+  -- last: any line with a timestamp, so every format above it wins
+  "lib.lua.logview.formats.docker",
 }
 
 --- Confidence of a config format detected by its `start` pattern.

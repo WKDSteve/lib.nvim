@@ -28,7 +28,7 @@ A format is a table: `id`, `label`, `detect(head, filename) -> 0..1`,
 `sections(lines, ctx)` instead of `parse`.
 
 lib.nvim ships the general formats (`registry.BUILTIN`): BrowserStack, Appium,
-Serilog text, Serilog JSON/CLEF, FlexNet, hclog, log4net. A plugin adds its
+Serilog text, Serilog JSON/CLEF, FlexNet, hclog, log4net, container logs (docker, compose). A plugin adds its
 own product's formats:
 
 ```lua

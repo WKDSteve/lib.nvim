@@ -119,6 +119,7 @@ return function(H)
         "flexnet",
         "hclog",
         "log4net",
+        "docker",
       }, ids(registry.builtin()))
     end)
 
@@ -135,15 +136,16 @@ return function(H)
           "flexnet",
           "hclog",
           "log4net",
+          "docker",
           "last",
         }, ids(registry.builtin()))
         -- the same id again: replaced, at its new place
         registry.register(fake("mine"))
-        assert.same("mine", ids(registry.builtin())[9])
-        assert.equals(9, #registry.builtin())
+        assert.same("mine", ids(registry.builtin())[10])
+        assert.equals(10, #registry.builtin())
         -- `before` an id that is not there: at the end
         registry.register(fake("other"), { before = "nope" })
-        assert.equals("other", ids(registry.builtin())[10])
+        assert.equals("other", ids(registry.builtin())[11])
         -- the same id as a shipped format: replaces it in place
         local own = fake("hclog")
         registry.register(own)
@@ -156,7 +158,7 @@ return function(H)
         registry.unregister(id)
       end
       assert(ok, err)
-      assert.equals(7, #registry.builtin())
+      assert.equals(8, #registry.builtin())
     end)
 
     it("register takes a module name and refuses what is no format", function()
@@ -242,10 +244,16 @@ return function(H)
         { id = "nostart" },
         { id = "myapp", start = "^y" },
       }, { where = "log_view.formats" })
-      assert.same(
-        { "myapp", "browserstack", "appium", "serilog_text", "serilog_json", "hclog", "log4net" },
-        ids(formats)
-      )
+      assert.same({
+        "myapp",
+        "browserstack",
+        "appium",
+        "serilog_text",
+        "serilog_json",
+        "hclog",
+        "log4net",
+        "docker",
+      }, ids(formats))
       assert.equals("Consul", formats[6].label)
       assert.equals(require("lib.lua.logview.formats.hclog").parse, formats[6].parse)
       assert.is_false(formats[1].builtin)
