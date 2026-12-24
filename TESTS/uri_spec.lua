@@ -123,9 +123,10 @@ return function(H)
     end
 
     -- An empty namespace and a missing one both mean "no new function".
+    -- (`false`, not nil: Neovim 0.13 loads `vim.uri` again as soon as it is nil.)
     for _, namespace in ipairs({ {}, false }) do
       calls = {}
-      H.with_patched(vim, "uri", namespace or nil, function()
+      H.with_patched(vim, "uri", namespace, function()
         H.with_patched(vim, "uri_encode", encode, function()
           H.with_patched(vim, "uri_decode", decode, function()
             H.with_patched(vim, "uri_from_fname", from_fname, function()
