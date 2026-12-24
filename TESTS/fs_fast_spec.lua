@@ -250,6 +250,14 @@ return function(H)
     "fd command: the options become fd's switches"
   )
 
+  -- a relative root may start with a dash: it is a folder, not a switch
+  for _, tier in ipairs({ "fd", "rg" }) do
+    local dashed = fast.command(tier, tier, "-odd", {})
+    local at = #dashed - (tier == "fd" and 2 or 1)
+    eq(dashed[at], "--", tier .. " command: the switches end before the root")
+    eq(dashed[#dashed], "-odd", tier .. " command: the root is the last word")
+  end
+
   -- a cancelled listing calls nothing more
   do
     local calls = 0

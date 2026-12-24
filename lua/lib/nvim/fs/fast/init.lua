@@ -238,9 +238,9 @@ local function command(tier, exe, root, o, kind)
     vim.list_extend(cmd, { "--max-depth", tostring(o.max_depth) })
   end
   if tier == "fd" then
-    vim.list_extend(cmd, { ".", root })
+    vim.list_extend(cmd, { "--", ".", root })
   else
-    cmd[#cmd + 1] = root
+    vim.list_extend(cmd, { "--", root })
   end
   return cmd
 end
