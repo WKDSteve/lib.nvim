@@ -404,7 +404,10 @@ end
 local guards = {}
 
 ---@internal
---- What the autocmd of `write_guard` executes: nothing, or a `throw`.
+--- What the autocmd of `write_guard` executes: nothing, or the reason and an interrupt.
+---
+--- `throw` alone is dropped by `:silent! w`, which then writes. `interrupt()` stops every write, and
+--- the `echoerr` before it carries the reason: a write from Lua gets it as its error.
 ---@param index integer
 ---@return string command
 function M._run_guard(index)
@@ -423,7 +426,14 @@ function M._run_guard(index)
     return ""
   end
   local reason = verdict and tostring(verdict) or file
-  return "throw " .. vim.fn.string("write refused: " .. reason:gsub("%s*[\r\n]+%s*", " "))
+  local message = "write refused: " .. reason:gsub("%s*[\r\n]+%s*", " ")
+  -- An error passes a `pcall` only under `:silent!`, which hides the message, too.
+  if pcall(vim.cmd, "echoerr 'write_guard'") then
+    vim.schedule(function()
+      notify.error(message)
+    end)
+  end
+  return ("echoerr %s | call interrupt()"):format(vim.fn.string(message))
 end
 
 --- Ask `guard` before a buffer is written, and cancel the write when it refuses.
@@ -431,8 +441,9 @@ end
 --- `guard` returns `true` (or nothing) to let the write go on, or the reason as a string; `false`
 --- and an error refuse, too. The reason is shown and the file is not touched.
 ---
---- An `error()` in a Lua callback does not cancel a typed `:w`; only a Vimscript `throw` in the
---- autocmd itself does, which is what this registers. `:noautocmd w` gets past it.
+--- An `error()` in a Lua callback does not cancel a typed `:w`; only Vimscript in the autocmd itself
+--- does, which is what this registers. It stops `:silent! w` as well. `:wall` ends at the first
+--- buffer that is refused, and typed-ahead keys are dropped. `:noautocmd w` gets past it.
 ---@param guard fun(args: Lib.Autocmd.WriteGuardArgs): boolean|string|nil
 ---@param opts LibAutocmdOpts|nil  `raw` has no meaning here
 ---@return integer autocmd_id
