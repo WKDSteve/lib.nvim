@@ -113,8 +113,9 @@ Windows → `explorer.exe <target>` (not `cmd.exe /C start`, which truncates
 URLs with unescaped `&`); WSL → URL straight to `explorer.exe`, a
 filesystem path converted via `wslpath -w` first, falling back to
 `xdg-open`; macOS → `open`; Linux → `xdg-open`. Upstreamed from
-open.nvim's `handlers/default.lua`. `target` is passed through `expand_path`
-(`~`, `$VAR`, `%VAR%`) first.
+open.nvim's `handlers/default.lua`. A path that exists under exactly the given
+name keeps it (only a leading `~` is resolved); any other path is passed through
+`expand_path` (`~`, `$VAR`, `%VAR%`) first.
 
 Detached and fire-and-forget by default (`ok` = "dispatched"). Pass
 `opts.on_exit` to run it attached and observe the exit code — the one bit

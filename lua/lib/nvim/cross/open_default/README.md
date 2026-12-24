@@ -27,8 +27,10 @@ Platform dispatch:
 - **Linux (other)**: `xdg-open <target>`; returns `false` with an error if
   `xdg-open` isn't on PATH.
 
-`target` is passed through `lib.nvim.cross.fs.expand_path` before dispatch
-(except the URL branches of Windows and WSL, which hand it over untouched). The
+A path that exists under exactly the given name is opened under that name: `$` and
+`%` are ordinary characters in a file name (`notes/$HOME.md`), only a leading `~` is
+resolved. Any other path goes through `lib.nvim.cross.fs.expand_path`
+(`$HOME/notes.md`). A URL is handed over untouched on every platform. The
 resolved command is always spawned detached via
 `lib.nvim.cross.run.run_detached` — the browser/viewer keeps running after
 Neovim exits.
