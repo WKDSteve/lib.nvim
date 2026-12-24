@@ -250,7 +250,8 @@ return function(target, opts)
     return false, "empty target"
   end
 
-  local path = expand_path(target)
+  -- A file that exists under exactly this name is not expanded: `$` is an ordinary character there.
+  local path = (vim.uv or vim.loop).fs_lstat(target) and target or expand_path(target)
   if path == "" then
     return false, "cannot resolve path: " .. target
   end
