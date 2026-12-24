@@ -38,7 +38,9 @@
 
 require("lib.nvim.checkpoint.@types")
 
+local atomic = require("lib.nvim.fs.write.atomic")
 local mutate = require("lib.nvim.cross.fs.mutate")
+local read = require("lib.nvim.fs.read")
 local token = require("lib.nvim.token")
 
 local uv = vim.uv or vim.loop
@@ -99,6 +101,27 @@ function M.create(paths, opts)
   }, nil
 end
 
+---Copying over a file empties it first, and a copy that fails half way takes the file along: a file that is there
+---gets the bytes of the backup in one step instead.
+---@param entry Lib.Checkpoint.Entry
+---@return boolean ok
+---@return string|nil err
+local function put_back(entry)
+  if not uv.fs_stat(entry.path) then
+    return mutate.copy_file(entry.backup, entry.path)
+  end
+  local content, read_err = read(entry.backup)
+  if not content then
+    return false, read_err
+  end
+  local ok, err = atomic(entry.path, content)
+  local saved = ok and uv.fs_stat(entry.backup)
+  if saved then
+    pcall(uv.fs_chmod, entry.path, saved.mode % 4096)
+  end
+  return ok, err
+end
+
 ---Restore every file tracked by `checkpoint` to its state at `M.create`
 ---time: an existing file's bytes are copied back verbatim; a file that did
 ---not exist yet is deleted if the guarded operation went on to create it.
@@ -113,7 +136,7 @@ function M.restore(checkpoint)
 
   for _, entry in ipairs(checkpoint.entries) do
     if entry.existed then
-      local ok, err = mutate.copy_file(entry.backup, entry.path)
+      local ok, err = put_back(entry)
       if not ok then
         errors[#errors + 1] = { path = entry.path, err = err }
       end

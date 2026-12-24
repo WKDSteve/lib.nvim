@@ -19,6 +19,8 @@
 ---
 --- Run it with `nvim --headless -u NONE -l scripts/pattern_usage.lua [--check]`.
 
+local atomic = require("lib.nvim.fs.write.atomic")
+
 local M = {}
 
 ---@class Lib.Dev.PatternUsage.Entry
@@ -232,7 +234,10 @@ function M.sync(opts)
   end
   local changed = not vim.deep_equal(before, after)
   if changed and not opts.check then
-    vim.fn.writefile(after, path)
+    local written, werr = atomic(path, table.concat(after, "\n") .. "\n")
+    if not written then
+      return nil, ("cannot write %s: %s"):format(path, tostring(werr))
+    end
   end
   return {
     rows = rows,

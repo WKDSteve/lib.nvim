@@ -22,6 +22,7 @@
 --- is what let the buffer- and file-level helpers move here too rather than
 --- staying behind as the third and fourth copy.
 
+local atomic = require("lib.nvim.fs.write.atomic")
 local strings = require("lib.lua.strings.core")
 
 local M = {}
@@ -641,7 +642,6 @@ function M.format_file(path, opts)
   end
   local content = fh:read("a") or ""
   fh:close()
-  local original = content
 
   local bom = content:sub(1, 3) == "\239\187\191"
   if bom then
@@ -677,34 +677,10 @@ function M.format_file(path, opts)
 
   local eol = crlf and "\r\n" or "\n"
   local body = table.concat(out, eol) .. (final_newline and eol or "")
-  local wh, werr = io.open(path, "wb")
-  if not wh then
-    return false, string.format("Cannot write %q: %s", path, werr or "?"), 0, warnings
-  end
-  -- In place (not temp + rename): keeps symlinks, hard links and permissions,
-  -- and a rename over a file another program holds open fails on Windows.
-  -- `open("wb")` has already truncated the file, so a failed write must put the
-  -- original bytes back instead of reporting success over a short file.
-  local wrote, write_err = wh:write(bom and "\239\187\191" or "", body)
-  local closed, close_err = wh:close()
-  if not wrote or not closed then
-    local restored = false
-    local rh = io.open(path, "wb")
-    if rh then
-      local rw = rh:write(original)
-      local rc = rh:close()
-      restored = rw ~= nil and rc ~= nil
-    end
-    return false,
-      string.format(
-        "Cannot write %q: %s%s",
-        path,
-        tostring(write_err or close_err or "?"),
-        restored and ""
-          or " -- AND the original could not be restored, the file may be truncated or damaged"
-      ),
-      0,
-      warnings
+  -- Keeps symlinks, hard links and permissions, and the old bytes when it fails.
+  local written, write_err = atomic(path, (bom and "\239\187\191" or "") .. body)
+  if not written then
+    return false, string.format("Cannot write %q: %s", path, write_err or "?"), 0, warnings
   end
 
   return true, nil, count, warnings

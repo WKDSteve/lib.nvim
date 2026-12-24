@@ -26,6 +26,7 @@
 --- records the run's own settings where the caller passes them. Treat it as a
 --- snapshot of one configuration, not as the plugin's full surface.
 
+local atomic = require("lib.nvim.fs.write.atomic")
 local util = require("lib.nvim.bindings.docs_util")
 local relativize, is_under, repo_of = util.relativize, util.is_under, util.repo_of
 
@@ -389,12 +390,10 @@ function M.write(opts)
   local written = {}
   for name, content in pairs(files) do
     local path = opts.dir .. "/" .. name
-    local fd, err = io.open(path, "w")
-    if not fd then
+    local ok, err = atomic(path, content)
+    if not ok then
       return false, ("could not write %s: %s"):format(path, tostring(err)), written
     end
-    fd:write(content)
-    fd:close()
     written[#written + 1] = name
   end
 
