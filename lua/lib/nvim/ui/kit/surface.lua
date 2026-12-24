@@ -107,7 +107,8 @@ function Surface:is_valid()
   return api.nvim_win_is_valid(self.winid)
 end
 
---- Run the close callbacks exactly once.
+--- Run the close callbacks exactly once. An error in one is reported and does not keep the others from running:
+--- a prompt closed with `:q` runs its `on_cancel` here.
 function Surface:fire_close()
   if self._closed then
     return
@@ -121,7 +122,15 @@ function Surface:fire_close()
     self._augroup = nil
   end
   for _, cb in ipairs(self._on_close) do
-    pcall(cb)
+    local ok, err = pcall(cb)
+    if not ok then
+      vim.schedule(function()
+        vim.notify(
+          "lib.nvim.ui.kit.surface: a close callback failed: " .. tostring(err),
+          vim.log.levels.ERROR
+        )
+      end)
+    end
   end
 end
 
