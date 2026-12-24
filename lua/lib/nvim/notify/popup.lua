@@ -53,6 +53,7 @@
 
 local fast_event = require("lib.nvim.notify.internal.fast_event")
 local strings = require("lib.lua.strings.core")
+local min_level = require("lib.nvim.notify.internal.min_level")
 
 ---@class Lib.Notify.Popup
 local M = {}
@@ -591,20 +592,20 @@ local function show_toast(message, level, opts)
   return ok
 end
 
----Records `message` and shows it as a popup.
----@param message string
----@param level? integer vim.log.levels value (default: INFO)
----@param opts? Lib.Notify.Popup.Opts
----@return nil
-M.deliver = fast_event.guard(function(message, level, opts)
-  level = level or vim.log.levels.INFO
-  opts = opts or {}
+---@internal
+---Puts `message` into the history (and `lib.nvim.messages`), without showing it.
+---@param message any
+---@param level integer
+---@param source string|nil
+---@param entry_max integer|nil Override of config.entry_max_bytes
+---@return string message As stored
+local function remember(message, level, source, entry_max)
   -- A message containing a raw NUL crosses the vim.fn bridge as a Blob, not a
   -- String -- wrap()'s vim.fn.strdisplaywidth/strcharpart/strchars calls then
   -- raise E976 and this whole delivery is lost. A message can be arbitrary
   -- command output (see toast_max_bytes above), so a stray NUL is realistic.
   message = tostring(message):gsub("%z", "\\0")
-  local entry_max = opts.entry_max_bytes or config.entry_max_bytes
+  entry_max = entry_max or config.entry_max_bytes
   if #message > entry_max then
     message = message:sub(1, utf8_safe_cut(message, entry_max)) .. "\n... (truncated)"
   end
@@ -614,7 +615,7 @@ M.deliver = fast_event.guard(function(message, level, opts)
     time = os.date("%H:%M:%S") --[[@as string]],
     level = level,
     message = message,
-    source = opts.source,
+    source = source,
   }
   history[#history + 1] = entry
   last_entry = entry
@@ -630,9 +631,43 @@ M.deliver = fast_event.guard(function(message, level, opts)
       level = level,
       kind = "notify",
       content = message,
-      source = opts.source,
+      source = source,
     })
   end)
+
+  return message
+end
+
+---@internal
+---Keeps a message that a `min_level` setting hides: history only, nothing on screen.
+---@param message string
+---@param level integer
+---@param source string|nil
+---@return nil
+M.record = fast_event.guard(function(message, level, source)
+  remember(message, level, source)
+end)
+
+---Records `message` and shows it as a popup.
+---@param message string
+---@param level? integer vim.log.levels value (default: INFO)
+---@param opts? Lib.Notify.Popup.Opts
+---@return nil
+M.deliver = fast_event.guard(function(message, level, opts)
+  level = level or vim.log.levels.INFO
+  opts = opts or {}
+  message = remember(message, level, opts.source, opts.entry_max_bytes)
+
+  -- A `notify.setup({ min_level = ... })` entry: nothing on screen, `:messages` included.
+  if min_level.active() then
+    local name = min_level.name(opts.source, opts.baked_prefix, message)
+    min_level.note(name)
+    if min_level.suppressed(name, level) then
+      return
+    end
+  elseif opts.source then
+    min_level.note(min_level.name(opts.source))
+  end
 
   -- Resolved into a local: `opts` belongs to the caller, who may reuse it, and
   -- writing the default into it would freeze a later `setup({ messages = ... })`

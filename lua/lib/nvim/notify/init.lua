@@ -14,6 +14,8 @@
 
 require("lib.nvim.notify.@types")
 
+local min_level = require("lib.nvim.notify.internal.min_level")
+
 local M = {}
 
 -- Global default for the `popup` option of `create()`, set via `M.setup`.
@@ -26,13 +28,18 @@ local M = {}
 local default_popup = false
 
 --- Changes module-wide defaults.
----@param opts? { popup?: boolean } `popup = true` makes `create()` default to
----popup delivery for notifiers that don't set `popup` explicitly themselves
+---@param opts? Lib.Notify.SetupOpts `popup = true` makes `create()` default to
+---popup delivery for notifiers that don't set `popup` explicitly themselves.
+---`min_level` hides messages below a level, per source (see the README); it
+---replaces the earlier table, and errors are always shown
 ---@return nil
 function M.setup(opts)
   opts = opts or {}
   if opts.popup ~= nil then
     default_popup = opts.popup and true or false
+  end
+  if opts.min_level ~= nil then
+    min_level.set(opts.min_level)
   end
 end
 
@@ -58,6 +65,8 @@ function M.create(prefix, create_opts)
   -- below, so declaring the class on the empty literal is a `missing-fields`.
   -- The `@return` above is what checks the finished table.
   local notifier = {}
+
+  min_level.note(min_level.name(source, prefix))
 
   ---Core notify function
   ---@param msg string
@@ -93,6 +102,15 @@ function M.create(prefix, create_opts)
         hl = opts.hl,
       })
       return
+    end
+
+    if min_level.active() then
+      local name = min_level.name(source, prefix, msg)
+      min_level.note(name)
+      if min_level.suppressed(name, level) then
+        require("lib.nvim.notify.popup").record(prefix .. msg, level, name)
+        return
+      end
     end
 
     vim.notify(prefix .. msg, level, opts)

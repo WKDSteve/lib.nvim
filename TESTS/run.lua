@@ -91,6 +91,7 @@ local specs = {
   "logger_spec.lua",
   "notify_popup_spec.lua",
   "notify_popup_fallback_spec.lua",
+  "notify_min_level_spec.lua",
   "pick_spec.lua",
   "echo_spec.lua",
   "messages_spec.lua",

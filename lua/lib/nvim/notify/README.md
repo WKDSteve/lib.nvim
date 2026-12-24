@@ -5,6 +5,7 @@
 - [`lib.nvim.notify`](#libnvimnotify)
   - [Example: usage in a module](#example-usage-in-a-module)
   - [Example: another module, another prefix](#example-another-module-another-prefix)
+  - [Minimum level per plugin: `min_level`](#minimum-level-per-plugin-min_level)
   - [`popup = true`](#popup--true-toast-instead-of-messages)
     - [Configuring the toast (cap, min level, timeouts)](#configuring-the-toast-cap-min-level-timeouts)
     - [Global default: `notify.setup({ popup = true })`](#global-default-notifysetup-popup--true)
@@ -45,6 +46,52 @@ local notify = require("lib.nvim.notify").create("[lsp]")
 
 notify.debug("Attaching server")
 ```
+
+---
+
+## Minimum level per plugin: `min_level`
+
+Say for each plugin from which level on its messages appear:
+
+```lua
+require("lib.nvim.notify").setup({
+  min_level = {
+    gitsuite = "warn", -- "[gitsuite] ..." shows warnings and errors only
+    lsp = "info",      -- "[lsp.nvim]", "[lsp.core.winbar]", ...
+    ["*"] = "debug",   -- everything else
+  },
+})
+```
+
+Without the setting nothing is filtered, `debug` included.
+
+- **Values:** `"debug"`, `"info"`, `"warn"`, `"error"` or the `vim.log.levels`
+  values. There is no `off`: **errors are always shown**. An entry with another
+  value is ignored, with one warning.
+- **Name of a message:** the notifier's `source`, else its prefix without the
+  brackets (`create("[gitsuite]")` is `gitsuite`), else a leading `[name]` in
+  the message.
+- **Which entry counts:** the whole name, then its first dot-separated segment
+  (`lsp` for `lsp.nvim`), then `"*"`.
+- **When:** asked at each report, so `setup` may run after the plugins loaded.
+  A new `min_level` table replaces the old one; `{}` removes it; a `setup` call
+  without the key leaves it.
+- **Hidden messages** are not passed to `vim.notify`, get no toast and are not
+  written to `:messages`, but stay in the history (`:Lib notify history`).
+- **Covered:** `create()`, `lib.nvim.notify.safe` (and so the notifications of
+  `lib.nvim.logger`; its log file is not affected) and `popup.deliver`.
+  `popup`'s own `toast_min_level` still applies on top.
+- `:checkhealth lib` lists the entries, and names that no notifier of the
+  session has (a typo, or a plugin not loaded yet).
+
+**Limits**
+
+- A notifier cannot tell an answer to a command you just ran from a message the
+  plugin sends on its own. A level that hides `info` also hides the "done" or
+  "nothing found" reply of a command. Questions and prompts
+  (`lib.nvim.ui.dialog`, `vim.ui.select`/`input`) are not notifications and are
+  never affected.
+- Code that calls `vim.notify` directly is out of reach.
 
 ---
 
