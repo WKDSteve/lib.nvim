@@ -196,12 +196,35 @@ local function above_opener(z, win)
   return z
 end
 
+--- Keep the focus in `winid`, just entered from inside an autocommand. Neovim puts the window of `:w` back when a
+--- `BufWriteCmd` (or another event of a write) returns: a question asked there was on the screen while the keys went
+--- into the file, with Insert mode on if the question was a prompt. Only then: on the next loop turn, and only
+--- when the focus is where it was before.
+---@param winid integer
+---@param opener integer
+---@param cursor integer[]  # the opener's, which `:startinsert!` meant for the float moves
+local function hold_focus(winid, opener, cursor)
+  -- outside an autocommand `<abuf>` is an error (E496)
+  local in_autocmd, abuf = pcall(vim.fn.expand, "<abuf>")
+  if not in_autocmd or abuf == "" then
+    return
+  end
+  vim.schedule(function()
+    if api.nvim_win_is_valid(winid) and api.nvim_get_current_win() == opener then
+      pcall(api.nvim_win_set_cursor, opener, cursor)
+      api.nvim_set_current_win(winid)
+    end
+  end)
+end
+
 --- Open a themed float and return its handle (or nil on failure).
 ---@param opts? Lib.UI.Kit.SurfaceOpts
 ---@return Lib.UI.Kit.Surface|nil
 function M.open(opts)
   opts = opts or {}
   local resolved = theme.resolve(opts.theme)
+  local opener = api.nvim_get_current_win()
+  local opener_cursor = api.nvim_win_get_cursor(opener)
 
   local winid, bufnr = make_scratch({
     lines = opts.lines,
@@ -235,6 +258,10 @@ function M.open(opts)
   end
 
   theme.apply(winid, resolved)
+
+  if (opts.modal or opts.enter == true) and api.nvim_get_current_win() == winid then
+    hold_focus(winid, opener, opener_cursor)
+  end
 
   -- Entering a window keeps the mode: a read-only float opened by an Insert-mode
   -- mapping (a picker's caller key showing details) would stand in Insert mode,
