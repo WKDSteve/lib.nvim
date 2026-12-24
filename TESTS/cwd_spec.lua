@@ -48,6 +48,49 @@ return function(H)
     H.ok(chdir(root .. "/a/"), "chdir with a trailing slash")
     H.eq(normkey(vim.fn.getcwd()), root .. "/a", "trailing slash stripped")
 
+    -- `$NAME` in a directory name is no variable, although `:cd` expands it even when escaped.
+    vim.env.LIB_CHDIR_SPEC = "val"
+    for _, dir in ipairs({ "$LIB_CHDIR_SPEC", "val", "$VIMRUNTIME", "a ${LIB_CHDIR_SPEC} $HOME" }) do
+      vim.fn.mkdir(root .. "/" .. dir, "p")
+    end
+    local changed = {}
+    local watch = vim.api.nvim_create_autocmd("DirChanged", {
+      callback = function(args)
+        changed[#changed + 1] = args.match .. " " .. args.file
+      end,
+    })
+    for scope, match in pairs({ global = "global", tab = "tabpage", win = "window" }) do
+      vim.cmd("tabnew")
+      H.ok(chdir(root, { scope = scope }), scope .. ": start in the tree root")
+      for _, name in ipairs({ "$LIB_CHDIR_SPEC", "$VIMRUNTIME", "a ${LIB_CHDIR_SPEC} $HOME" }) do
+        changed = {}
+        local l_ok, l_err = chdir(root .. "/" .. name, { scope = scope })
+        H.ok(l_ok, scope .. ": chdir into " .. name .. ": " .. tostring(l_err))
+        H.eq(normkey(vim.fn.getcwd()), root .. "/" .. name, scope .. ": the directory itself")
+        H.eq(#changed, 1, scope .. ": one DirChanged")
+        H.eq(changed[1]:match("^%a+"), match, scope .. ": for that scope")
+        H.eq(vim.env.LIB_CHDIR_SPEC, "val", scope .. ": the variable is back")
+      end
+      H.eq(vim.fn.haslocaldir(), scope == "win" and 1 or 0, scope .. ": window-local or not")
+      H.eq(vim.fn.haslocaldir(-1), scope == "tab" and 1 or 0, scope .. ": tab-local or not")
+      H.eq(
+        chdir(root .. "/missing $LIB_CHDIR_SPEC", { scope = scope }),
+        false,
+        scope .. ": missing"
+      )
+      H.eq(vim.env.LIB_NVIM_CHDIR_TARGET, nil, scope .. ": no variable is left behind")
+      vim.cmd("tabclose")
+    end
+    vim.api.nvim_del_autocmd(watch)
+    -- the command itself fails: the variable goes away all the same
+    H.with_patched(vim.api, "nvim_cmd", function()
+      error("no")
+    end, function()
+      H.eq(chdir(root), false, "a failing command is reported")
+    end)
+    H.eq(vim.env.LIB_NVIM_CHDIR_TARGET, nil, "and no variable is left behind")
+    vim.env.LIB_CHDIR_SPEC = nil
+
     -- Rejected before the command runs, never thrown.
     local bad_ok, bad_err = chdir(root .. "/does/not/exist")
     H.eq(bad_ok, false, "chdir into a missing directory fails")
