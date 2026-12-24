@@ -135,6 +135,8 @@ local function label_of(it)
   else
     s = tostring(it.label or it.name or it.text or "")
   end
+  -- one row per item: the buffer refuses a newline
+  s = s:gsub("[\r\n]", " ")
   return strings.trim(s)
 end
 
@@ -158,7 +160,7 @@ local function rtxt_of(it)
   if type(it) ~= "table" or it.rtxt == nil then
     return ""
   end
-  return tostring(it.rtxt)
+  return (tostring(it.rtxt):gsub("[\r\n]", " "))
 end
 
 --- Resolve an item's nested children. Returns nil when the item is a leaf.

@@ -290,7 +290,8 @@ function M.open(opts)
     end
     local lines = {}
     for i, it in ipairs(filtered) do
-      lines[i] = tostring(format_item(it))
+      -- one line per item, as in `kit.select`: the buffer refuses a newline
+      lines[i] = tostring(format_item(it)):gsub("[\r\n]", " ")
     end
     rs:set_lines(lines)
     if rs:is_valid() and #filtered > 0 then
