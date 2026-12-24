@@ -12,4 +12,7 @@ local found, err, too_old = require("lib.nvim.fs.latest_file").find(
 -- holds the newest file when it merely is older than max_age_s (so the caller can ask).
 ```
 
+A folder is taken as it is named, only a leading `~/` is expanded. Put a setting
+that may hold `$HOME` through `lib.nvim.cross.fs.expand_path` first.
+
 `opts.exts` selects other extensions, `opts.now` fixes the clock for specs.
