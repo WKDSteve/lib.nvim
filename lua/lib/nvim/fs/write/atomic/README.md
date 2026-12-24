@@ -20,7 +20,7 @@ owner and the mode of the file it replaces.
 |---|---|
 | a link | what it points to is replaced; the link stays |
 | a link that points to nothing | its target is created; the link stays |
-| write-protected | refused (`open failed: the file is write-protected: …`) |
+| write-protected | refused (`open failed: EACCES: the file is write-protected: …`) |
 | has several hard links | written in place, so every name has the new content |
 | in a folder that takes no new file | written in place |
 | a rename the system refuses (Windows, while another program holds the file open) | written in place |
