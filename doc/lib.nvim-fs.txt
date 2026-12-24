@@ -27,6 +27,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        project_key .............................. |lib.nvim-fs-project_key|
        globbable .................................. |lib.nvim-fs-globbable|
        glob_escape .............................. |lib.nvim-fs-glob_escape|
+       complete_path .......................... |lib.nvim-fs-complete_path|
   5. Root discovery .................................. |lib.nvim-fs-roots|
        find_root ................................ |lib.nvim-fs-find_root|
        find_upward_dir ....................... |lib.nvim-fs-find_upward_dir|
@@ -244,6 +245,18 @@ directory: |lib.nvim-fs-globbable|, then outside Windows a backslash before
 
     local glob_escape = require("lib.nvim.fs.glob_escape")
     vim.fn.globpath(glob_escape(root), "**/*.lua", false, true)
+<
+------------------------------------------------------------------------------
+complete_path({lead}, {kind})                    *lib.nvim-fs-complete_path*
+
+Function. Completion candidates for a path as typed, read from the directory
+listing: names are taken literally, never as a |wildcards| pattern. {kind} is
+"file" (default) or "dir" (directories only). `~`, `$NAME`, `${NAME}` and
+`%NAME%` work at the start of {lead}. Otherwise it answers as
+|getcompletion()| does. >lua
+
+    local complete_path = require("lib.nvim.fs.complete_path")
+    complete_path("~/no", "dir")  -- { "~/notes/" }
 <
 ==============================================================================
 5. ROOT DISCOVERY                                       *lib.nvim-fs-roots*
