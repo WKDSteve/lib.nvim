@@ -67,8 +67,10 @@ return function(H)
       source = "demo.integrations.menu",
     }, over or {})
   end
-  local function kinds(entries)
-    local findings = drift.check(root, entries)
+  ---@param entries table[]
+  ---@param below? string  the repos directory, default the fixture's
+  local function kinds(entries, below)
+    local findings = drift.check(below or root, entries)
     local out = {}
     for _, f in ipairs(findings) do
       out[#out + 1] = f.kind
@@ -87,6 +89,23 @@ return function(H)
     {},
     "fixture: the label may be in any file of the plugin"
   )
+  vim.env.LIB_CATALOG_DRIFT = "other"
+  for _, name in ipairs({ "$LIB_CATALOG_DRIFT", "app [x]", "{a,b}", "with space", "a`b" }) do
+    write(name .. "/demo.nvim/lua/demo/integrations/menu.lua", 'entry(true, "Do the thing", f)')
+    write(name .. "/demo.nvim/lua/demo/build/deep.lua", 'local x = "In a build folder"')
+    write(name .. "/demo.nvim/lua/demo/.hidden/x.lua", 'local x = "Hidden label"')
+    eq(
+      kinds({ row(), row({ label = "In a build folder" }) }, root .. "/" .. name),
+      {},
+      "fixture: repositories below a folder called " .. name
+    )
+    eq(
+      kinds({ row({ label = "Hidden label" }) }, root .. "/" .. name),
+      { "label-missing" },
+      "fixture: a hidden folder is not searched"
+    )
+  end
+  vim.env.LIB_CATALOG_DRIFT = nil
   eq(
     kinds({ row({ source = "demo.integrations.gone" }) }),
     { "source-missing" },

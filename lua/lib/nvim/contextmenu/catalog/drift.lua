@@ -66,8 +66,15 @@ end
 ---@return string
 local function plugin_text(dir)
   local parts = {}
-  for _, f in ipairs(vim.fn.glob(dir .. "/lua/**/*.lua", true, true)) do
-    parts[#parts + 1] = read(f) or ""
+  local walk = require("lib.nvim.fs.collect_recursive")
+  local files = walk.files(dir .. "/lua", {
+    follow = true,
+    ignore = walk.skip({ dirs = {}, hidden = false }),
+  })
+  for _, f in ipairs(files) do
+    if f:sub(-4) == ".lua" then
+      parts[#parts + 1] = read(f) or ""
+    end
   end
   return table.concat(parts, "\n")
 end
