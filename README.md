@@ -77,6 +77,7 @@ question.
 - [Examples](docs/EXAMPLES/README.md) — runnable scenarios for the larger modules.
 - [Guides](docs/guides/README.md) — ecosystem-wide findings this library absorbed so nobody has to re-solve them.
 - [Architecture](docs/architecture.md) — the `lib.lua.*` / `lib.nvim.*` split and the rule behind it.
+- [Glossary](docs/GLOSSARY.md) — the terms this repository uses.
 - [Workflow](docs/WORKFLOW.md) — building a plugin on top: which module for which job.
 - [Health check](docs/health.md) — what `:checkhealth lib` reports.
 - [Contributing](docs/CONTRIBUTING.md) — ground rules, repository layout, and how to add a module.
