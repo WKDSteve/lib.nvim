@@ -35,9 +35,12 @@ return function(H)
   local file, plain = dir .. "/c, d.txt", vim.fs.dirname(dir) .. "/plain.txt"
   vim.fn.writefile({ "x" }, file)
   vim.fn.writefile({ "x" }, plain)
+  local comma = vim.fs.dirname(dir) .. "/e,f.txt"
+  vim.fn.writefile({ "x" }, comma)
 
   ---What `reveal(target)` starts as on `os_name` ("windows"|"wsl"), without PowerShell.
-  local function started(os_name, target)
+  ---@param windows_path string|nil  what wslpath makes of the target
+  local function started(os_name, target, windows_path)
     local spawned, argv = {}, {}
     local function platform(name)
       return function()
@@ -54,7 +57,7 @@ return function(H)
             return 0
           end, function()
             H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
-              return "W:" .. path:gsub("/", "\\")
+              return windows_path or "W:" .. path:gsub("/", "\\")
             end, function()
               H.with_patched(run, "run_detached", function(cmd)
                 argv[#argv + 1] = cmd
@@ -107,12 +110,24 @@ return function(H)
 
     spawned, argv = started("wsl", file)
     eq(spawned, {}, "wsl: the command line is not ours")
-    eq(argv, { { "explorer.exe", "W:" .. win(dir) } }, "wsl: a comma: the folder")
+    local function handler(path)
+      return { { "rundll32.exe", "url.dll,FileProtocolHandler", path } }
+    end
+    eq(argv, handler("W:" .. win(dir)), "wsl: a comma in the folder: the folder, by rundll32")
+    argv = select(2, started("wsl", dir))
+    eq(argv, handler("W:" .. win(dir)), "wsl: a folder with a comma")
+    argv = select(2, started("wsl", comma))
+    eq(argv, { { "explorer.exe", "W:" .. win(vim.fs.dirname(comma)) } }, "wsl: only in the name")
+    argv = select(2, started("wsl", vim.fs.dirname(comma)))
+    eq(argv, { { "explorer.exe", "W:" .. win(vim.fs.dirname(comma)) } }, "wsl: a plain folder")
+    argv = select(2, started("wsl", comma, "C:\\a,b.txt"))
+    eq(argv, { { "explorer.exe", "C:\\" } }, "wsl: a file in the root of a drive")
     argv = select(2, started("wsl", plain))
     eq(argv, { { "explorer.exe", "/select,W:" .. win(plain) } }, "wsl: otherwise the file")
   end)
   vim.fn.delete(dir, "rf")
   vim.fn.delete(plain)
+  vim.fn.delete(comma)
   if not done then
     error(err, 0)
   end

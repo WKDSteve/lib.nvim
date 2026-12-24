@@ -34,7 +34,9 @@ local wslpath = require("lib.nvim.cross.fs.wslpath")
 -- unix → Windows  (/mnt/c/Users/x → C:\Users\x)
 local win = wslpath.to_win("/mnt/c/Users/x")
 if win then
-  require("lib.nvim.cross.run").run_detached({ "explorer.exe", win })
+  -- not explorer.exe: WSL quotes an argument only when it has a blank, and explorer.exe cuts
+  -- an unquoted path at a comma. `cross.open_default` and `cross.reveal_in_fm` do all of this.
+  require("lib.nvim.cross.run").run_detached({ "rundll32.exe", "url.dll,FileProtocolHandler", win })
 end
 
 -- Windows → unix  (C:\Users\x → /mnt/c/Users/x)
