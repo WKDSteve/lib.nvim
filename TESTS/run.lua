@@ -76,6 +76,7 @@ local specs = {
   "harness_spec.lua",
   "composer_help_modifiers_spec.lua",
   "ui_kit_picker_pending_submit_spec.lua",
+  "ui_kit_picker_spec_opt_spec.lua",
   "ui_kit_compare_pending_query_spec.lua",
   "ui_kit_typed_ahead_query_spec.lua",
   "ui_kit_compare_kept_query_spec.lua",

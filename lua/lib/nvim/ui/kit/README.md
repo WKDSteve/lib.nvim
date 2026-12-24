@@ -334,6 +334,11 @@ mode as well (a `kit.input`, a nested `kit.picker`): the prompt resumes once the
 that window's Insert mode, ahead of any key typed after it. A prompt left from Normal mode is
 given back in Normal mode.
 
+`kit.picker({ spec = { width = 0.8, height = 0.6, rows = { { name = "prompt", height = 3 }, { name = "results" } } } })`
+mounts your own arrangement instead of the template's (here: no preview). The spec is what
+`kit.layout.compute` takes; it needs the slots `prompt` and `results`, and it is what the picker
+is laid out by again when the editor is resized.
+
 `kit.picker({ prompt = "plain" })` falls back to a bare
 `kit.layout.template("picker")` whose prompt slot you wire yourself.
 

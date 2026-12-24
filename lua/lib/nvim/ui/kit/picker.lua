@@ -58,7 +58,7 @@ local function move_in(win, buf, delta)
 end
 
 --- Open an interactive picker. Item mode (`items` / `format`): see the README of the kit.
----@param opts table  # { theme?, debounce?, on_change(query), on_submit(idx, text, item?), prompt?, items?, format?(item), text?(item), key?(item), selectable?(item), preview?(item, surface), keys?, marks?, title?, results_width?, on_close? }
+---@param opts table  # { theme?, debounce?, on_change(query), on_submit(idx, text, item?), prompt?, items?, format?(item), text?(item), key?(item), selectable?(item), preview?(item, surface), keys?, marks?, title?, results_width?, spec?, on_close? }
 ---@return table|nil  # handle: { slots, query(), set_results(lines), move(delta), submit(), close() }
 function M.open(opts)
   opts = opts or {}
@@ -74,8 +74,12 @@ function M.open(opts)
   local debounce_ms = tonumber(opts.debounce) or 80
 
   -- `opts.results_width` (0..1, default 0.4) trades preview room for result room: a list of long rows wants more.
+  -- `opts.spec` is the caller's own arrangement, taken as it is (a list without a preview, another size); it
+  -- needs the slots `prompt` and `results`.
   local spec = layout.templates.picker.spec
-  if opts.results_width then
+  if type(opts.spec) == "table" then
+    spec = opts.spec
+  elseif opts.results_width then
     spec = vim.deepcopy(spec)
     local width = math.min(0.9, math.max(0.1, opts.results_width))
     spec.rows[2].cols[1].width = width
