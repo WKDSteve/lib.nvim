@@ -15,7 +15,7 @@
 ---             window (see below)
 ---   WSL     → the same script via powershell.exe, after converting both the
 ---             target and the script path with `wslpath -w`
----   macOS   → open -R <file> / open <dir>
+---   macOS   → open -R <file> / open <dir>; open -R for a bundle (`X.app`), which `open` would start
 ---   Linux   → the first available manager on PATH. Revealing a FILE only
 ---             uses a manager known to select it (nautilus, nemo, dolphin,
 ---             thunar, caja, pcmanfm); `xdg-open` is never given a file,
@@ -324,10 +324,14 @@ return function(target, opts)
       end
     end
   elseif is_macos then
+    local folder = file and parent_of(path) or path
     if file and reveal then
       cmd = { "open", "-R", path }
+    elseif require("lib.nvim.fs.open.is_program").path(folder) then
+      -- a bundle is a folder that `open` runs
+      cmd = { "open", "-R", folder }
     else
-      cmd = { "open", file and parent_of(path) or path }
+      cmd = { "open", folder }
     end
   else
     cmd = linux_argv(path, file, reveal)
