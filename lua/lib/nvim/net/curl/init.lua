@@ -84,6 +84,7 @@ require("lib.nvim.net.curl.@types")
 local nvim_json = require("lib.nvim.json")
 local line_stream = require("lib.nvim.system.lines")
 local strings = require("lib.lua.strings.core")
+local is_windows = require("lib.nvim.cross.platform.is_windows")
 
 local M = {}
 
@@ -114,6 +115,16 @@ local function build_query_string(query)
   return "?" .. table.concat(parts, "&")
 end
 
+---@type table<string, string>
+local CONFIG_ESCAPES = {
+  ["\\"] = "\\\\",
+  ['"'] = '\\"',
+  ["\t"] = "\\t",
+  ["\n"] = "\\n",
+  ["\r"] = "\\r",
+  ["\v"] = "\\v",
+}
+
 ---Escape `value` for a curl config file's quoted-string form.
 ---
 ---Public because a caller that builds its own curl argv needs the same two
@@ -126,14 +137,75 @@ end
 ---@param value string
 ---@return string
 function M.config_quote(value)
-  local escaped = value
-    :gsub("\\", "\\\\")
-    :gsub('"', '\\"')
-    :gsub("\t", "\\t")
-    :gsub("\n", "\\n")
-    :gsub("\r", "\\r")
-    :gsub("\v", "\\v")
+  local escaped = value:gsub('[\\"\t\n\r\v]', CONFIG_ESCAPES)
   return '"' .. escaped .. '"'
+end
+
+--- What a line of the config may hold at most, by curl version (`MAX_CONFIG_LINE_LENGTH` in curl's
+--- src/tool_parsecfg.c): up to 7.72 there is no limit, from 7.73.0 it is 100 KiB, from 8.2.0 10 MiB. The
+--- limit includes the line break and a closing zero byte. A longer line need not be an error to curl: before
+--- it became one, curl warned and sent the request without that line.
+local CONFIG_LINE_OLD = 100 * 1024
+local CONFIG_LINE_NEW = 10 * 1024 * 1024
+
+---@type integer|nil
+local config_line_limit
+
+---@internal
+---The limit of the installed curl. Only a line over the smallest limit needs it, so an ordinary request never
+---starts a second process, and the answer is kept for the session.
+---@return integer
+local function config_line_max()
+  if config_line_limit then
+    return config_line_limit
+  end
+  -- "-q": without the user's curlrc. In a fast event `wait` may raise; then the smallest limit holds.
+  local ran, obj = pcall(function()
+    return vim.system({ "curl", "-q", "--version" }, { text = true }):wait(5000)
+  end)
+  local major, minor = (ran and obj.stdout or ""):match("^curl (%d+)%.(%d+)")
+  if not major then
+    return CONFIG_LINE_OLD
+  end
+  major, minor = tonumber(major), tonumber(minor)
+  if major > 8 or (major == 8 and minor >= 2) then
+    config_line_limit = CONFIG_LINE_NEW
+  elseif major == 8 or (major == 7 and minor >= 73) then
+    config_line_limit = CONFIG_LINE_OLD
+  else
+    config_line_limit = math.huge
+  end
+  return config_line_limit
+end
+
+---@internal
+---One line of the config for a value that is not a header. What the config cannot carry is refused, since curl
+---would send a shortened value; the message names the value's kind and size, never the value.
+---@param option string  # curl's long option name
+---@param what string  # for the message
+---@param value string
+---@param instead string  # for the message: what to do instead
+---@return string
+local function config_line(option, what, value, instead)
+  local reason
+  -- Windows reads the config in text mode, where Ctrl-Z ends the input.
+  if value:find("%z") then
+    reason = "contains a NUL byte"
+  elseif value:find("\26", 1, true) and is_windows() then
+    reason = "contains a Ctrl-Z byte"
+  end
+  local line = option .. " = " .. M.config_quote(value)
+  local size = #line + 2
+  if not reason and size > CONFIG_LINE_OLD and size > config_line_max() then
+    reason = ("is too long for this curl (%d bytes escaped, at most %d)"):format(
+      size,
+      config_line_max()
+    )
+  end
+  if reason then
+    error(("lib.nvim.net.curl: refused, the %s %s; %s"):format(what, reason, instead), 0)
+  end
+  return line
 end
 
 ---Whether a header name carries a credential and therefore must not reach
@@ -168,8 +240,8 @@ end
 ---`fetch_raw` needs (with `-o`, `-i` would write headers into the file
 ---too). Mutually exclusive with `include_headers`.
 ---@return string[] argv
----@return string|nil stdin  curl config for the credential-bearing options (or the request body
----with `opts.body_stdin`), to be fed to the process; nil when there is neither.
+---@return string|nil stdin  curl config for the credential-bearing options (with `opts.body_stdin` the
+---request body too, or that alone), to be fed to the process; nil when there is neither.
 local function build_argv(url, opts, include_headers, download_dest)
   local argv = { "curl", "-sS", "-X", opts.method or "GET" }
 
@@ -275,14 +347,14 @@ local function build_argv(url, opts, include_headers, download_dest)
     argv[#argv + 1] = "@" .. opts.body_file
   elseif opts.body and opts.body_stdin then
     if #config > 0 then
-      -- stdin is taken by the `-K -` credential config; curl cannot read both from it.
-      error(
-        "lib.nvim.net.curl: body_stdin cannot be combined with bearer_token/secret_headers/auth; use body_file"
-      )
+      -- stdin is taken by the `-K -` config, so the body becomes a line of it. `data-raw`, not `data-binary`:
+      -- a body that starts with "@" is text, not the name of a file.
+      config[#config + 1] = config_line("data-raw", "body", opts.body, "use body_file")
+    else
+      argv[#argv + 1] = "--data-binary"
+      argv[#argv + 1] = "@-"
+      body_stdin = opts.body
     end
-    argv[#argv + 1] = "--data-binary"
-    argv[#argv + 1] = "@-"
-    body_stdin = opts.body
   elseif opts.body then
     argv[#argv + 1] = "-d"
     argv[#argv + 1] = opts.body

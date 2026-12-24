@@ -156,12 +156,28 @@ halves — the header still reaches the wire, and the value is not in argv.
 **Large or private bodies:** a plain `body` is `-d <body>` in argv, which is
 limited to about 32k characters on Windows and visible in the process list. Set
 `body_stdin = true` to send it on stdin (`--data-binary @-`), or `body_file = <path>`
-to send a file's bytes (`--data-binary @path`). stdin is also where the `-K -`
-credential config goes, so `body_stdin` together with `bearer_token`,
-`secret_headers` or `auth` raises an error: use `body_file` there (write the
-body to a temp file first). Both work for `fetch_json`, `fetch_raw`,
-`fetch_stream` and the download tier. A plain `body` is still argv: do not put
-a credential in it.
+to send a file's bytes (`--data-binary @path`). Both work for `fetch_json`,
+`fetch_raw`, `fetch_stream` and the download tier. A plain `body` is still
+argv: do not put a credential in it.
+
+stdin is also where the `-K -` credential config goes. With `bearer_token`,
+`secret_headers` or `auth`, `body_stdin` therefore makes the body a line of that
+config (`data-raw`, so a leading `@` is text). The bytes arrive unchanged, but
+the config cannot carry every body. These raise an error, and nothing is sent:
+
+- a body with a NUL byte (on Windows also one with a Ctrl-Z byte)
+- a body whose line is longer than the installed curl takes. Escaping counts:
+  `\`, `"`, tab and line breaks take two bytes each.
+
+| curl            | longest line |
+|-----------------|--------------|
+| up to 7.72      | no limit     |
+| 7.73.0 to 8.1.x | 100 KiB      |
+| from 8.2.0      | 10 MiB       |
+
+(`MAX_CONFIG_LINE_LENGTH` in curl's `src/tool_parsecfg.c`.) `curl --version` is
+asked once per session, and only for a line over 100 KiB. Use `body_file` for a
+body like that.
 
 **Not covered either:** `query` is appended straight onto the URL, which is
 itself a plain argv element — never routed through `-K -`. An API that takes
@@ -194,7 +210,7 @@ gives a caller that runs curl itself the same line.
 | `bearer_token`  | `header = "Authorization: Bearer …"` on stdin | Never in argv — see below                              |
 | `query`         | `?k=v&...` appended to the URL         | URL-encoded                                                   |
 | `body`          | `-d <body>`                            | Raw request body                                              |
-| `body_stdin`    | `--data-binary @-`, `body` on stdin    | For bodies over ~32k or private ones; not with credential options |
+| `body_stdin`    | `--data-binary @-`, `body` on stdin    | For bodies over ~32k or private ones; with credential options a `data-raw` line of their config, see above |
 | `body_file`     | `--data-binary @<path>`                | Body from a file; works with credential options                |
 | `auth`          | `user = "user:pass"` on stdin          | `{ user, pass }`; never in argv — see below                   |
 | `form`          | `-F "k=v"` per entry                   | A value starting with `@` is curl's own file-upload syntax   |
