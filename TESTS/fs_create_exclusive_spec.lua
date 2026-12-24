@@ -278,6 +278,20 @@ return function(H)
   eq(sok, false, "a short write")
   eq(uv.fs_stat(short), nil, "is removed")
 
+  -- ... and so does a close that reports the bytes lost (the descriptor is closed for real first)
+  local unclosed = dir .. "/unclosed.md"
+  local cok, cerr
+  local close_for_real = uv.fs_close
+  H.with_patched(uv, "fs_close", function(fd)
+    close_for_real(fd)
+    return nil, "EIO: i/o error"
+  end, function()
+    cok, cerr = create(unclosed, "abc")
+  end)
+  eq(cok, false, "a failed close")
+  ok(tostring(cerr):find("close failed", 1, true), "the error names the step: " .. tostring(cerr))
+  eq(uv.fs_stat(unclosed), nil, "is removed")
+
   -- ── a second creator, and every later one, learns it was too late (one after the other: no race yet) ──
   local race = dir .. "/race.md"
   local wins = 0
