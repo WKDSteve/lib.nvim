@@ -87,8 +87,23 @@ return function(H)
     )
     eq(argv, {}, "windows: not through an argv list")
     spawned, argv = started("windows", dir)
-    eq(spawned, {}, "windows: a folder needs no selection")
-    eq(argv, { { "explorer.exe", win(dir) } }, "windows: it is one argument")
+    eq(spawned, { { "explorer.exe", { '"' .. win(dir) .. '"' }, true } }, "windows: a folder")
+    eq(argv, {}, "windows: a folder, not through an argv list")
+    H.with_patched(vim.uv, "spawn", function(_, opts)
+      spawned = opts.args
+      return { unref = function() end }
+    end, function()
+      for path, want in pairs({
+        ["C:\\a,b"] = '"C:\\a,b"',
+        ["C:/a,b/"] = '"C:\\a,b"',
+        ["C:\\"] = "C:\\",
+        ["\\\\srv\\share\\a,b"] = '"\\\\srv\\share\\a,b"',
+      }) do
+        eq(explorer.open(path), true)
+        eq(spawned, { want }, "a folder: " .. path)
+      end
+      eq(explorer.open('C:\\a"b'), false, "a quote is refused")
+    end)
 
     spawned, argv = started("wsl", file)
     eq(spawned, {}, "wsl: the command line is not ours")

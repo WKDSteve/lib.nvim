@@ -62,9 +62,9 @@ end
 ---a share with a comma in the path all open.
 ---@param path string
 ---@return string
-local function explorer_argument(path)
+function M.explorer_argument(path)
   local drive = path:match("^(%a:)[/\\]+$")
-  return drive and drive .. "\\" or '"' .. path .. '"'
+  return drive and drive .. "\\" or '"' .. path:gsub("[/\\]+$", "") .. '"'
 end
 
 ---The argv that opens `target`, or why it is not opened. The target is one argument.
@@ -96,7 +96,7 @@ function M.argv(target, is_path, wsl)
         return { exe, target }
       end
     elseif not exe:find("%s") then
-      return { exe, explorer_argument(target) }, nil, true
+      return { exe, M.explorer_argument(target) }, nil, true
     end
     -- else: nothing quotes the name of the program in a verbatim command line
     name = "rundll32"
