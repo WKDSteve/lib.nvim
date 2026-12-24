@@ -120,8 +120,8 @@ end
 --- the target, where a double quote does not survive: in a URL it goes as `%22`, a path cannot have
 --- one. A control character is refused.
 ---
---- A path does not go to `explorer.exe` either: that splits its argument at commas and opens the
---- wrong thing for `a, b.pdf`.
+--- A path does not go to `explorer.exe` either: in some calls that splits its argument at
+--- commas.
 ---@internal
 ---@param target string
 ---@return string[]|nil argv
