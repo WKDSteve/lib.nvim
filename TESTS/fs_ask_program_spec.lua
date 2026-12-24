@@ -18,6 +18,10 @@ return function(H)
     vim.api.nvim_feedkeys(vim.keycode(key), "xt", false)
     vim.wait(30)
   end
+  -- a question nobody asked for takes no answer in its first moment
+  local function answerable()
+    vim.wait(require("lib.nvim.ui.kit.confirm").ASK_HOTKEY_GRACE_MS + 50)
+  end
 
   local done, err = pcall(function()
     H.with_patched(vim.api, "nvim_list_uis", function()
@@ -34,11 +38,12 @@ return function(H)
       ok(shown:find((path:gsub("%s+", "")), 1, true), "it shows the full path")
       press("y")
       eq(started, 0, "a key typed ahead is no answer")
+      answerable()
       press("<CR>")
       eq(started, 0, "<CR> is no")
 
       eq(ask_program(path, open), nil)
-      vim.wait(require("lib.nvim.ui.kit.confirm").ASK_HOTKEY_GRACE_MS + 50)
+      answerable()
       press("y")
       eq(started, 1, "yes")
 
@@ -49,6 +54,7 @@ return function(H)
           local _, value = validate(typed)
           eq(ask_program(value, open), nil, "asked: " .. typed)
           local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), ""):gsub("%s+", "")
+          answerable()
           press("<CR>")
           return text
         end

@@ -120,7 +120,12 @@ return function(H)
     do
       local dir = folder()
       for _, name in ipairs({ "fs_open", "hrtime" }) do
-        H.with_patched(uv, name, function()
+        local original = uv[name]
+        H.with_patched(uv, name, function(...)
+          -- `vim.wait`, which waits for the answer below, reads the clock itself in newer Neovims
+          if debug.getinfo(2, "S").source:find("vim/_", 1, true) then
+            return original(...)
+          end
           error("boom")
         end, function()
           local done, err = put_async(dir .. "/f", "one")
