@@ -214,6 +214,7 @@ local specs = {
   "ui_kit_viewer_help_spec.lua",
   "ui_kit_close_error_spec.lua",
   "ui_kit_open_in_write_spec.lua",
+  "ui_kit_open_from_terminal_spec.lua",
   "ui_kit_status_tokens_spec.lua",
   "ui_kit_theme_scope_spec.lua",
   "ui_kit_conceal_spec.lua",

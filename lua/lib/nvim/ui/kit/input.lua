@@ -121,6 +121,27 @@ function M.opened_count()
   return opened
 end
 
+---@internal
+--- Insert mode at the end of the line in the prompt `winid`, which has just been entered. Opened by a
+--- Terminal-mode mapping, `:startinsert` is dropped with the terminal's own mode: the prompt stood in Normal
+--- mode and the first letters typed were commands. It is asked for again then, once that mode has ended.
+---@param winid integer
+function M.start_insert(winid)
+  local from_terminal = api.nvim_get_mode().mode:sub(1, 1) == "t"
+  vim.cmd("startinsert!")
+  if from_terminal then
+    vim.schedule(function()
+      if
+        api.nvim_win_is_valid(winid)
+        and api.nvim_get_current_win() == winid
+        and api.nvim_get_mode().mode:sub(1, 1) == "n"
+      then
+        vim.cmd("startinsert!")
+      end
+    end)
+  end
+end
+
 --- The group of the one `InsertLeave` hook `scrub_insert_traces` may leave waiting.
 --- Asking for it again clears it, so a second request replaces the first.
 local SCRUB_GROUP = "lib_kit_input_scrub"
@@ -1298,7 +1319,7 @@ function M.open(opts)
   -- Place the cursor at end of the default text and enter insert mode.
   if surf:is_valid() then
     api.nvim_win_set_cursor(surf.winid, { 1, #default })
-    vim.cmd("startinsert!")
+    M.start_insert(surf.winid)
   end
 
   return surf

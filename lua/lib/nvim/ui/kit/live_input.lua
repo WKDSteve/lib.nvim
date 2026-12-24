@@ -142,7 +142,7 @@ function M.open(opts)
     api.nvim_win_set_cursor(surf.winid, { 1, #default })
     -- A prompt that closes while its callback opens this one must leave Insert mode on.
     input.mark_opened()
-    vim.cmd("startinsert!")
+    input.start_insert(surf.winid)
   end
 
   return surf
