@@ -248,6 +248,47 @@ return function(H)
     ok(late[1].err:find("boom", 1, true), "... but one after it")
     empty_bin()
 
+    -- ── Neovim is left meanwhile ────────────────────────────────────────────
+    local function leave()
+      vim.api.nvim_exec_autocmds("VimLeavePre", { group = "lib.nvim.fs.trash.recycle_bin" })
+    end
+    vim.fn.delete(at("a"), "rf")
+    put("a/lost", "L")
+    wait_for = function(done)
+      vim.defer_fn(done, 100)
+    end
+    late = nil
+    bin.send({ at("a/lost") }, function(results)
+      late = results
+    end)
+    ok(ls("a")[1]:find("^lost%.keep%-"), "left while the program runs: the second link is there")
+    local began = uv.hrtime()
+    leave()
+    same(ls("a"), { "lost" }, "... it is waited for, the file is back and nothing beside it")
+    eq(late and late[1].no_trash, "put back", "... with the answer")
+    ok((uv.hrtime() - began) / 1e6 < bin.LEAVE_MS - 1000, "... no longer than it takes")
+    local done_later
+    wait_for = function(done)
+      done_later = done
+    end
+    bin.LEAVE_MS = 50
+    bin.send({ at("a/lost") }, function(results)
+      late = results
+    end)
+    leave()
+    eq(cat("a/" .. ls("a")[1]), "L", "it takes too long: the second link stays, whole")
+    late, wait_for = nil, nil
+    done_later()
+    vim.wait(5000, function()
+      return late ~= nil
+    end, 5)
+    began = uv.hrtime()
+    bin.LEAVE_MS = 5000
+    leave()
+    ok((uv.hrtime() - began) / 1e6 < 2500, "nothing runs: no waiting")
+    vim.fn.delete(at("a"), "rf")
+    empty_bin()
+
     -- ── a folder and a symlink ──────────────────────────────────────────────
     put("c/dir/in", ("x"):rep(600))
     put("c/big/a/in", ("x"):rep(600))

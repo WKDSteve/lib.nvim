@@ -486,6 +486,28 @@ end
 ---@type table<string, true>
 local busy = {}
 
+---How long Neovim waits for the program when it is left meanwhile (ms).
+M.LEAVE_MS = 10000
+
+---@internal
+---When Neovim is left while the program runs, nobody would remove the second links, or put back what was deleted for
+---good. So it waits a while. After that they stay: nothing is lost, `name.keep-…` is the file itself.
+local function wait_when_leaving()
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = vim.api.nvim_create_augroup("lib.nvim.fs.trash.recycle_bin", { clear = true }),
+    callback = function()
+      if next(busy) == nil then
+        return
+      end
+      vim.api.nvim_echo({ { "Waiting for the Recycle Bin ..." } }, false, {})
+      vim.cmd.redraw()
+      vim.wait(M.LEAVE_MS, function()
+        return next(busy) == nil
+      end, 20)
+    end,
+  })
+end
+
 ---@internal
 ---Whether one of two items is, or lies in, the other.
 ---@param a string  A `key`.
@@ -588,6 +610,10 @@ function M.send(paths, cb, opts)
   end
   for _, path in ipairs(taken) do
     busy[path] = true
+  end
+
+  if #sent > 0 and not opts.blocking then
+    wait_when_leaving()
   end
 
   local answered = false
