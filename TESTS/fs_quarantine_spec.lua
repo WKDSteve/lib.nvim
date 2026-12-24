@@ -69,6 +69,21 @@ return function(H)
   eq(backup, path .. ".corrupt.3", "equal length is not equal content")
   eq(read(path .. ".corrupt.2"), second)
 
+  -- a backup of another size is not opened: a broken file may be loaded over and over
+  local sized_path = folder("sizes") .. "/s.json"
+  write(sized_path .. ".corrupt", "ab")
+  write(sized_path .. ".corrupt.2", "abcdef")
+  local opened = {}
+  local open_for_real = uv.fs_open
+  H.with_patched(uv, "fs_open", function(p, ...)
+    opened[#opened + 1] = p
+    return open_for_real(p, ...)
+  end, function()
+    backup = quarantine(sized_path, "abcdef")
+  end)
+  eq(backup, sized_path .. ".corrupt.2", "found by size and bytes")
+  eq(#opened, 1, "only the backup of the same size is read")
+
   -- ── a rival takes the name between the check and the exclusive open ──
   ---@param rival_bytes string
   ---@param mine string

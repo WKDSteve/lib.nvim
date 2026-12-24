@@ -45,7 +45,12 @@ local DEFAULT_MAX_COPIES = 100
 ---@param content string
 ---@return boolean  # a regular file (no link) with exactly these bytes
 local function holds(backup_path, content)
-  -- refuses a link, a folder and anything larger before reading
+  -- another size is other data: not read, a caller may load the same broken file many times
+  local stat = uv.fs_lstat(backup_path)
+  if not stat or stat.size ~= #content then
+    return false
+  end
+  -- refuses a link and a folder before reading
   return read_bounded(backup_path, #content, { follow_symlinks = false }) == content
 end
 
