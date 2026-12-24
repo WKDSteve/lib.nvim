@@ -49,8 +49,15 @@ return function(H)
           vim.rpcrequest(chan, "nvim_input", "<CR>")
           return false
         end
-        return mode.mode == "n"
-          and vim.rpcrequest(chan, "nvim_eval", "get(g:, 'typed_done', 0)") == 1
+        if mode.mode ~= "n" then
+          return false
+        end
+        if vim.rpcrequest(chan, "nvim_eval", "get(g:, 'typed_done', 0)") == 1 then
+          return true
+        end
+        -- a refused write drops what was typed ahead, so ask until it is answered
+        vim.rpcrequest(chan, "nvim_input", ":let g:typed_done = 1<CR>")
+        return false
       end, 20)
       local text = is_alive
           and vim.rpcrequest(chan, "nvim_exec2", "messages", { output = true }).output
@@ -64,29 +71,45 @@ return function(H)
     return disk, messages, alive
   end
 
-  local DONE = ":let g:typed_done = 1<CR>"
   local refuse = 'function() return "it\'s\\nnot ready" end'
 
   local passed, err = pcall(function()
-    local disk, messages = typed(refuse, ":w<CR>" .. DONE)
+    local disk, messages = typed(refuse, ":w<CR>")
     eq(disk, "old", ":w does not touch the file")
     ok(messages:find("write refused: it's not ready", 1, true), "the reason is shown: " .. messages)
 
-    local wq_disk, _, alive = typed(refuse, ":wq<CR>" .. DONE)
+    local wq_disk, _, alive = typed(refuse, ":wq<CR>")
     eq(wq_disk, "old", ":wq does not write either")
     eq(alive, true, "and does not quit")
 
-    disk = typed("function() error('boom') end", ":w<CR>" .. DONE)
+    -- a `throw` in the autocmd is dropped by `:silent!`, and the file is written
+    for _, keys in ipairs({ ":silent! w<CR>", ":silent! wq<CR>", ":wall<CR>", ":x<CR>" }) do
+      disk, messages, alive = typed(refuse, keys)
+      eq(disk, "old", keys .. " does not write")
+      eq(alive, true, keys .. " does not quit")
+      local _, said = messages:gsub("write refused: it's not ready", "")
+      eq(said, 1, keys .. " says why, once: " .. messages)
+    end
+
+    -- a write from Lua gets the reason as its error, not only "Keyboard interrupt"
+    disk, messages = typed(
+      refuse,
+      ":lua local _, e = pcall(vim.cmd, 'write'); print('from Lua: ' .. e:gsub('.*write', 'write'))<CR>"
+    )
+    eq(disk, "old", "a write from Lua does not touch the file")
+    ok(messages:find("from Lua: write refused: it's not ready", 1, true), "its error: " .. messages)
+
+    disk = typed("function() error('boom') end", ":w<CR>")
     eq(disk, "old", "an error in the guard refuses")
-    disk = typed("function() return false end", ":w<CR>" .. DONE)
+    disk = typed("function() return false end", ":w<CR>")
     eq(disk, "old", "so does false")
 
     disk = typed(
       "function(a) return (a.buf == vim.api.nvim_get_current_buf() and a.file:match('file.txt$')) and true or 'args' end",
-      ":w<CR>" .. DONE
+      ":w<CR>"
     )
     eq(disk, "new", "true lets the write go on, and the guard knows the buffer and the file")
-    disk = typed("function() end", ":w<CR>" .. DONE)
+    disk = typed("function() end", ":w<CR>")
     eq(disk, "new", "so does returning nothing")
   end)
   vim.fn.delete(dir, "rf")
