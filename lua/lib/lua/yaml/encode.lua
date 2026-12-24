@@ -184,6 +184,11 @@ end
 ---@return string|nil encoded
 ---@return string|nil err
 local function encode_key(k)
+  -- A number key is spelled like a number value: `tostring` keeps 14 digits
+  -- and would turn two keys into one.
+  if type(k) == "number" and k ~= math.huge and k ~= -math.huge then
+    return encode_number(k)
+  end
   local s = tostring(k)
   if s:find("[%z\1-\8\10-\31]") then
     return nil, "cannot encode a key containing a newline or control character"
