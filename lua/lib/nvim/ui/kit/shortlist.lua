@@ -288,11 +288,14 @@ function M.open(opts)
   ---@param width integer
   ---@return string
   local function format_line(idx, raw, width)
-    if not (number_keys and number_keys.label) then
-      return format_item(raw, width, idx)
+    local prefix = ""
+    if number_keys and number_keys.label then
+      prefix = (idx <= MAX_DIGIT and tostring(idx) or " ") .. " "
+      width = math.max(1, width - LABEL_WIDTH)
     end
-    local label = idx <= MAX_DIGIT and tostring(idx) or " "
-    return label .. " " .. format_item(raw, math.max(1, width - LABEL_WIDTH), idx)
+    -- one line per item, as in `kit.select`: the buffer refuses a newline
+    local text = tostring(format_item(raw, width, idx)):gsub("[\r\n]", " ")
+    return prefix .. text
   end
   --- Also the fallback for `<CR>` in the preview, which adds the cursor position.
   ---@type fun(item: any, idx: integer, pos?: { row: integer, col: integer })

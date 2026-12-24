@@ -208,6 +208,7 @@ local specs = {
   "ui_kit_ask_modal_spec.lua",
   "ui_kit_select_cancel_order_spec.lua",
   "ui_kit_select_marks_spec.lua",
+  "ui_kit_newline_label_spec.lua",
   "ui_kit_prompt_default_spec.lua",
   "ui_kit_dialog_hook_spec.lua",
   "ui_kit_lazy_spec.lua",

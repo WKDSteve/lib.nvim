@@ -131,7 +131,8 @@ end
 local function wrap_lines(lines, width, max_rows)
   local out = {}
   for _, line in ipairs(lines) do
-    local rest = strings.nul_safe(line)
+    -- a message given as a table may have a newline in an element, which the buffer refuses
+    local rest = strings.nul_safe(line):gsub("[\r\n]", " ")
     while #out <= max_rows and vim.fn.strdisplaywidth(rest) > width do
       local lo, hi = 1, vim.fn.strchars(rest)
       while lo < hi do
