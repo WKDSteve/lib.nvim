@@ -84,8 +84,9 @@ Each `run` receives a context table:
 Each type carries validation and completion. Built-ins: STRING, INT, FLOAT,
 BOOL, PATH, DIR, FILE, BUFFER, WINDOW, plus `enum = {...}` on any ArgSpec (closed set,
 case-insensitive, completed from the members). Coercion reuses
-`lib.nvim.normalize` validators; PATH/DIR/FILE completion uses Neovim's own
-file completion. Register a custom type once: >lua
+`lib.nvim.normalize` validators; PATH/DIR/FILE expand `~` and variables,
+but a name that exists as typed (a folder called `$NAME`) comes first; their
+completion is `lib.nvim.fs.complete_path`. Register a custom type once: >lua
     composer.register_type("HIGHLIGHT_GROUP", {
       validate = function(raw) return true, raw, nil end,
       complete = function(lead) return vim.fn.getcompletion(lead, "highlight") end,

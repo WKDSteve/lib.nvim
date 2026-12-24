@@ -9,6 +9,9 @@ local is_dir = require("lib.nvim.fs.is_dir")
 local expand_path = require("lib.nvim.cross.fs.expand_path")
 local roots = require("lib.nvim.fs.roots")
 local complete_path = require("lib.nvim.fs.complete_path")
+local path_core = require("lib.nvim.fs.complete_path.core")
+local literal = require("lib.nvim.fs.literal")
+local is_windows = require("lib.nvim.cross.platform.is_windows")
 
 local M = {}
 
@@ -131,7 +134,39 @@ M.register("BOOL", {
 -- resolves instead of failing "not a directory" on the literal token. A leading
 -- reference to a named root (`lib.nvim.fs.roots`: `$NVIM_CONFIG_DIR`, an `extra`
 -- root, ...) is resolved by the registry, also where no real environment
--- variable exists.
+-- variable exists. A name that really is there comes first: in `/dir/$NAME/new.txt`
+-- the folder `$NAME` of `/dir`, if it has one (`complete_path.core.resolve`), so a
+-- candidate of the completion is taken as the file it was offered for.
+---@internal
+---@param path string
+---@return boolean
+local function exists(path)
+  return (vim.uv or vim.loop).fs_stat(path) ~= nil
+end
+
+---@internal
+---@param raw string
+---@return string
+local function typed_path(raw)
+  return path_core.resolve(raw, { windows = is_windows(), exists = exists })
+end
+
+---@internal
+--- `raw` as a path that passes `test`; nil when there is none. A path that is only there with every
+--- variable expanded is found too, also beside a folder really called `$NAME`.
+---@param raw string
+---@param test fun(path: string): boolean
+---@return string|nil
+local function existing_path(raw, test)
+  for _, resolve in ipairs({ typed_path, expand_path }) do
+    local path = resolve(raw)
+    if test(literal.absolute(path)) then
+      return path
+    end
+  end
+  return nil
+end
+
 ---@internal
 --- Complete a path lead typed by the user -- or inserted by an earlier completion.
 ---
@@ -158,7 +193,7 @@ end
 
 M.register("PATH", {
   validate = function(raw)
-    return true, expand_path(raw), nil
+    return true, typed_path(raw), nil
   end,
   complete = function(arg_lead)
     return path_completion(arg_lead, "file")
@@ -167,11 +202,11 @@ M.register("PATH", {
 
 M.register("DIR", {
   validate = function(raw)
-    local expanded = expand_path(raw)
-    if not is_dir(vim.fn.fnamemodify(expanded, ":p")) then
+    local path = existing_path(raw, is_dir)
+    if not path then
       return false, nil, ("'%s' is not a directory"):format(raw)
     end
-    return true, expanded, nil
+    return true, path, nil
   end,
   complete = function(arg_lead)
     return path_completion(arg_lead, "dir")
@@ -180,12 +215,13 @@ M.register("DIR", {
 
 M.register("FILE", {
   validate = function(raw)
-    local expanded = expand_path(raw)
-    local p = vim.fn.fnamemodify(expanded, ":p")
-    if vim.fn.filereadable(p) ~= 1 then
+    local path = existing_path(raw, function(p)
+      return vim.fn.filereadable(p) == 1
+    end)
+    if not path then
       return false, nil, ("'%s' is not a readable file"):format(raw)
     end
-    return true, expanded, nil
+    return true, path, nil
   end,
   complete = function(arg_lead)
     return path_completion(arg_lead, "file")
