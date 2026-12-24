@@ -5,6 +5,8 @@ return function(H)
   local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
   dofile(dir .. "/typed_child.lua").with(function(child)
     child.lua([[
+      -- the order is what counts here, not the moment in which a new question takes no answer
+      require("lib.nvim.ui.kit.confirm").ASK_HOTKEY_GRACE_MS = 0
       local function say(what)
         return function(answer) got[#got + 1] = what .. "=" .. tostring(answer) end
       end
