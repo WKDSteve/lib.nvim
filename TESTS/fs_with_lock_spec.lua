@@ -290,6 +290,86 @@ return function(H)
     os.remove(lock)
   end
 
+  -- ── a machine whose clock is not that of the file system (a network drive) ──
+  do
+    local real_time, fs_open = os.time, uv.fs_open
+    local guard = lock .. ".takeover"
+    ---Call `with_lock` with this machine's clock `off` seconds away; the files keep the real time.
+    ---@param off integer
+    ---@param wait_ms integer
+    ---@return string code  "ran", or why not
+    ---@return integer made  files made to look at the clock
+    local function with_clock(off, wait_ms)
+      local made, code = 0, nil
+      H.with_patched(os, "time", function(t)
+        return t and real_time(t) or real_time() + off
+      end, function()
+        H.with_patched(uv, "fs_open", function(path, flags, ...)
+          if flags == "wx" and (path:find("%.takeover$") or path:find("%.clock%.%d+$")) then
+            made = made + 1
+          end
+          return fs_open(path, flags, ...)
+        end, function()
+          local got, _, why = with_lock(target, function()
+            return "ran"
+          end, { wait_ms = wait_ms })
+          code = got or why.code
+        end)
+      end)
+      return code, made
+    end
+    ---@param path string
+    ---@param age integer
+    local function aged(path, age)
+      write(path, "4242\nother")
+      local at = real_time() - age
+      uv.fs_utime(path, at, at)
+    end
+
+    -- ahead: the fresh lock of another machine looks old from here
+    aged(lock, 0)
+    local code, made = with_clock(3600, 200)
+    eq(code, "locked", "a clock ahead: a fresh lock is respected, and busy, not stuck")
+    eq(H.read_lines(lock), { "4242", "other" }, "... and still the other machine's")
+    eq(made, 1, "... the file system is asked once, not on every turn")
+    aged(lock, 60)
+    eq(with_clock(3600, 1000), "ran", "a clock ahead: a lock that is really old is taken over")
+
+    -- ... and so does the guard of somebody who is taking over right now
+    aged(lock, 60)
+    aged(guard, 0)
+    code, made = with_clock(3600, 200)
+    eq(code, "lock_stuck", "a clock ahead: nobody enters beside a fresh guard")
+    ok(exists(guard) and exists(lock), "... which stays, as the lock does")
+    ok(made <= 1, "... one look at the clock: " .. made)
+    aged(guard, 60)
+    eq(with_clock(3600, 1000), "ran", "a clock ahead: an old guard is removed")
+    ok(not exists(guard), "... and gone")
+
+    aged(lock, 60)
+    aged(guard, 60)
+    eq(with_clock(-3600, 1000), "ran", "a clock behind: an old guard is removed")
+    ok(not exists(guard), "... and gone too")
+
+    -- behind: an old lock looks early or fresh from here
+    for _, off in ipairs({ -3600, -55 }) do
+      aged(lock, 60 + (off == -55 and -10 or 0))
+      eq(with_clock(off, 1000), "ran", "a clock behind: an old lock is taken over: " .. off)
+      aged(lock, 0)
+      code, made = with_clock(off, 200)
+      eq(code, "locked", "a clock behind: a fresh lock is respected: " .. off)
+      eq(made, 1, "... at the price of one look")
+      os.remove(lock)
+    end
+
+    -- the same clock: a lock that is not old costs nothing
+    aged(lock, 5)
+    code, made = with_clock(0, 100)
+    eq({ code, made }, { "locked", 0 }, "the same clock: no file is made while the lock is young")
+    os.remove(lock)
+    eq(#vim.fn.glob(dir .. "/.locked.md.lock*", true, true), 0, "nothing is left behind")
+  end
+
   -- ── two waiters judge the SAME stale lock: the slow one must not delete the fresh lock of the first ──
   -- (deterministic: right after the age of the lock was read by `with_lock`, a successor does its whole takeover)
   local guard = lock .. ".takeover"

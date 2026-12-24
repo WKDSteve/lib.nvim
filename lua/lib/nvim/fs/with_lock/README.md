@@ -33,6 +33,9 @@ end
   (default 10 s; a locked write takes milliseconds) is taken over. One dated
   more than `stale_s` ahead (the clock was set back) is given the present time
   by the first waiter and gets old from there; it is never deleted at once.
+  The age counts by the clock of the **file system**, read off the takeover
+  file: on a network drive a machine whose clock is ahead does not break the
+  fresh lock of another, and one whose clock is behind still sees it get old.
 - The takeover is **one waiter at a time**: it makes a transient sibling file
   `.<name>.lock.takeover` (exclusively, removed within microseconds) and reads
   the age of the lock again inside it, so a slow waiter never deletes the fresh
