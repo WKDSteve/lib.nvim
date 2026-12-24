@@ -183,6 +183,33 @@ return function(H)
     vim.fn.delete(base, "rf")
   end
 
+  -- Linux: a broken entry in the trash is passed over, and does not stand in the way of a whole one.
+  if not is_windows and not is_macos then
+    local base = dir .. "/broken_xdg"
+    local info, files = base .. "/Trash/info/", base .. "/Trash/files/"
+    vim.fn.mkdir(info, "p")
+    vim.fn.mkdir(files, "p")
+    local orig = dir .. "/lost.txt"
+    vim.fn.writefile({ "the copy" }, files .. "lost.txt")
+    vim.fn.writefile(
+      { "[Trash Info]", "Path=" .. orig, "DeletionDate=2026-01-01T00:00:00" },
+      info .. "lost.txt.trashinfo"
+    )
+    -- newer, but its file is gone; and one nobody may read (root may)
+    vim.fn.writefile(
+      { "[Trash Info]", "Path=" .. orig, "DeletionDate=2026-02-01T00:00:00" },
+      info .. "lost.2.txt.trashinfo"
+    )
+    vim.fn.writefile({ "[Trash Info]" }, info .. "other.trashinfo")
+    vim.uv.fs_chmod(info .. "other.trashinfo", 0)
+    H.with_patched(vim.env, "XDG_DATA_HOME", base, function()
+      local r_ok, r_err = trash.restore_blocking(orig)
+      ok(r_ok, "restore beside broken entries: " .. tostring(r_err))
+    end)
+    eq(H.read_lines(orig)[1], "the copy", "... the copy that is there is restored")
+    vim.fn.delete(orig)
+  end
+
   -- The answer comes on the main loop, where the caller may touch buffers (`vim.notify` as in the README).
   -- A stand-in for the program: nothing is started, and nothing reaches a real trash.
   do
