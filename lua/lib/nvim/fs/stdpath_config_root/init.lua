@@ -80,6 +80,7 @@
 ---@see lib.nvim.fs.polymorphic_rootresolver
 ---@see lib.nvim.fs.is_subpath
 
+local literal = require("lib.nvim.fs.literal")
 local normkey = require("lib.nvim.fs.normkey")
 
 ---@type string|nil # the raw `stdpath("config")` the two below were derived from
@@ -103,7 +104,7 @@ local cached_real
 local function spellings()
   local raw = vim.fn.stdpath("config") --[[@as string]]
   if raw ~= cached_raw then
-    local norm = vim.fs.normalize(raw)
+    local norm = literal.normalize(raw)
     -- `normkey` is not `vim.fs.normalize`-clean on its own: its own
     -- duplicate-slash collapse is deliberately skipped once a path starts
     -- with `//` (there to protect a leading UNC prefix), and when
@@ -115,7 +116,7 @@ local function spellings()
     -- below trusts both arguments to already be normalized, so `real` has to
     -- actually be -- the old `is_subpath(dir, real)` this replaced
     -- re-normalized `real` on every call and hid this gap by accident.
-    local real = vim.fs.normalize(normkey(raw))
+    local real = literal.normalize(normkey(raw))
     cached_raw, cached_norm, cached_real = raw, norm, real
   end
   -- The casts are accurate, not silencing: `cached_raw` starting `nil` is what
@@ -168,7 +169,7 @@ return function(dir)
     return nil
   end
 
-  local ndir = vim.fs.normalize(dir)
+  local ndir = literal.normalize(literal.home(dir))
 
   if prefix_match(ndir, norm) then
     return norm

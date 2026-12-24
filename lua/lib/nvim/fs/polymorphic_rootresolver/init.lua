@@ -11,6 +11,8 @@
 local uv = vim.uv or vim.loop
 local fs = vim.fs
 
+local find_upward_dir = require("lib.nvim.fs.find_upward_dir")
+local literal = require("lib.nvim.fs.literal")
 local stdpath_config_root = require("lib.nvim.fs.stdpath_config_root")
 
 -- Types: see @types/init.lua (RootResolverCfg).
@@ -43,7 +45,7 @@ return function(cfg)
     end
 
     ---@type string
-    local dir = fs.dirname(fs.normalize(fname))
+    local dir = fs.dirname(literal.normalize(literal.absolute(fname)))
     if not dir or dir == "" then
       dir = (uv.cwd and uv.cwd()) or vim.fn.getcwd()
     end
@@ -54,7 +56,13 @@ return function(cfg)
       local ok, resolved = pcall(cfg.resolve, dir, cfg)
       root = ok and resolved or nil
     else
-      root = fs.root(dir, cfg.markers)
+      -- in the order of the markers, like `vim.fs.root`, which would expand a `$NAME` in `dir`
+      for _, marker in ipairs(cfg.markers) do
+        root = find_upward_dir(type(marker) == "table" and marker or { marker }, dir)
+        if root then
+          break
+        end
+      end
     end
     if not root then
       root = dir

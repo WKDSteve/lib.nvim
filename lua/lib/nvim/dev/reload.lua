@@ -61,7 +61,7 @@ function M.watch(opts)
   local explicit_lua_dir = opts.lua_dir and (vim.fs.normalize(opts.lua_dir) .. "/") or nil
 
   autocmd.create("BufWritePost", function(args)
-    local abs = vim.fs.normalize(vim.api.nvim_buf_get_name(args.buf))
+    local abs = require("lib.nvim.fs.literal").normalize(vim.api.nvim_buf_get_name(args.buf))
 
     local lua_dir = explicit_lua_dir
     if not lua_dir then
