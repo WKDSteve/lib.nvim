@@ -28,10 +28,11 @@ function M.clipboard(text)
   if not ok_mod then
     return false, "clipboard helper unavailable"
   end
-  if copy(text) then
+  local took, err = copy(text)
+  if took then
     return true, nil
   end
-  return false, "no working clipboard provider"
+  return false, err or "no working clipboard provider"
 end
 
 --- Write `text` to `path`, creating parent directories as needed.

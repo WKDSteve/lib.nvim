@@ -185,6 +185,18 @@ return function(H)
     map.callback()
     local got = vim.fn.getreg(vim.fn.has("clipboard") == 1 and "+" or '"')
     eq(got, "[0s ago] second\n[0s ago] first\nfirst-2\n", "the whole log, unfolded, newest first")
+
+    -- Without a clipboard provider: the unnamed register, and `+` is not tried
+    -- (each try prints "clipboard: No provider").
+    local loaded = vim.g.loaded_clipboard_provider
+    vim.g.loaded_clipboard_provider = 1 -- anything but 2: no provider
+    vim.fn.setreg('"', "stale")
+    vim.cmd("messages clear")
+    map.callback()
+    local said = vim.fn.execute("messages")
+    vim.g.loaded_clipboard_provider = loaded
+    eq(said:find("No provider", 1, true), nil, "no provider: `+` is left alone")
+    eq(vim.fn.getreg('"'), "[0s ago] second\n[0s ago] first\nfirst-2\n", "no provider: unnamed")
     handle:close()
   end
 end

@@ -142,6 +142,19 @@ return function(H)
     "tier 3: a moved register is captured with no cooperation"
   )
 
+  -- ------------------------------------------------- no clipboard provider
+
+  -- Every access to `+` or `*` prints a line there, two of them ask for <CR>.
+  reset_registers()
+  vim.g.loaded_clipboard_provider = 1 -- anything but 2: no provider
+  vim.cmd("messages clear")
+  press("\\[y")
+  local said = vim.fn.execute("messages")
+  vim.g.loaded_clipboard_provider = 2
+  eq(said:find("No provider", 1, true), nil, "no provider: `+` and `*` are left alone")
+  eq(vim.fn.getreg('"'), "RESULT-FROM-REGISTER", "no provider: the unnamed register has the result")
+  eq(clipboard(), "", "no provider: nothing went to `+`")
+
   reset_registers()
   press("\\[s")
   eq(

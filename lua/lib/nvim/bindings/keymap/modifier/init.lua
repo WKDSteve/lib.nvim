@@ -120,10 +120,22 @@ local function resolve_target()
   return nil, seq
 end
 
+---The watched registers that can hold anything: without a clipboard provider
+---every access to `+` and `*` only prints "clipboard: No provider".
+---@return string[]
+local function watched()
+  if vim.fn.has("clipboard") == 1 then
+    return WATCHED
+  end
+  return vim.tbl_filter(function(r)
+    return r ~= "+" and r ~= "*"
+  end, WATCHED)
+end
+
 ---@return table<string, string>
 local function snapshot_registers()
   local snap = {}
-  for _, r in ipairs(WATCHED) do
+  for _, r in ipairs(watched()) do
     local ok, value = pcall(vim.fn.getreg, r)
     snap[r] = ok and value or ""
   end
@@ -134,7 +146,7 @@ end
 ---@param before table<string, string>
 ---@return string|nil value, string|nil register
 local function changed_register(before)
-  for _, r in ipairs(WATCHED) do
+  for _, r in ipairs(watched()) do
     local ok, now = pcall(vim.fn.getreg, r)
     -- `getreg` answers with a string for every register this watches; the
     -- type also covers the list form of `getreg(r, 1, 1)`, which is not
@@ -218,7 +230,9 @@ end
 
 ---@param result string
 local function to_clipboard(result)
-  pcall(vim.fn.setreg, "+", result)
+  if vim.fn.has("clipboard") == 1 then
+    pcall(vim.fn.setreg, "+", result)
+  end
   pcall(vim.fn.setreg, '"', result)
 end
 

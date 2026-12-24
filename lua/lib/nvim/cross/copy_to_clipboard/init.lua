@@ -11,9 +11,9 @@
 --- tool is actually on PATH if the display-server guess doesn't pan out.
 ---
 --- Called as `copy(text)` it waits for the tool and returns whether the copy
---- took. Called as `copy(text, on_done)` it never waits for a tool: the
+--- took, and when it did not, why. Called as `copy(text, on_done)` it never waits for a tool: the
 --- external fallback runs in the background (one write at a time, in order;
---- see `copy_to_clipboard.writer`) and `on_done(ok)` is called later on the
+--- see `copy_to_clipboard.writer`) and `on_done(ok, err)` is called later on the
 --- main loop. That is the form for a keypress: the Windows fallback
 --- (`powershell ... Set-Clipboard`) alone froze the editor 150-800 ms per copy.
 
@@ -31,15 +31,43 @@ local core = require("lib.nvim.core")
 --- Every caller across this fleet trusted that return value to tell a user
 --- "copied" -- that was the actual bug, not a CI quirk: any Linux session
 --- with no `xclip`/`xsel`/`wl-copy` and no `g:clipboard` configured hit it.
+---
+--- Without a provider the register is not touched at all: the write and the
+--- read would each print that message, and two lines ask for <CR>. `has()`
+--- looks for the provider as `setreg` does (`g:clipboard`, the tools, tmux,
+--- OSC 52), and not again once Neovim knows the answer.
 ---@param text string
----@return boolean
+---@return boolean took
+---@return string|nil err
 local function try_native_register(text)
+  if vim.fn.has("clipboard") == 0 then
+    return false, "no clipboard provider"
+  end
+  local refused = "the clipboard provider did not take the text"
   local ok = pcall(vim.fn.setreg, "+", text)
   if not ok then
-    return false
+    return false, refused
   end
   local ok2, got = pcall(vim.fn.getreg, "+")
-  return ok2 and got == text
+  if ok2 and got == text then
+    return true, nil
+  end
+  return false, refused
+end
+
+---@internal
+--- Why no way took the text: the provider's part and the tools that were tried.
+---@param native_err string|nil
+---@param list string[][]
+---@return string
+local function reason(native_err, list)
+  local names = {}
+  for _, argv in ipairs(list) do
+    names[#names + 1] = vim.fn.fnamemodify(argv[1], ":t")
+  end
+  local tools = #names == 0 and "no clipboard program found"
+    or ("failed: " .. table.concat(names, ", "))
+  return native_err and (native_err .. ", " .. tools) or tools
 end
 
 ---@internal
@@ -112,13 +140,15 @@ end
 --- Copy text to system clipboard using platform-appropriate backend.
 ---
 --- Without `on_done`: blocks until the copy is done and returns whether it
---- took. With `on_done`: returns nil at once and calls `on_done(ok)` later
+--- took, and the reason when it did not. With `on_done`: returns nil at once
+--- and calls `on_done(ok, err)` later
 --- (always on a later tick, also when the `+` register took it right away).
 --- A blocking copy first waits for background copies still running, so the
 --- clipboard always ends with the text of the last call.
 ---@param text string
----@param on_done? fun(ok: boolean)
----@return boolean|nil
+---@param on_done? fun(ok: boolean, err: string|nil)
+---@return boolean|nil ok
+---@return string|nil err why it did not take (blocking form)
 return function(text, on_done)
   local writer = require("lib.nvim.cross.copy_to_clipboard.writer")
   if on_done ~= nil and type(on_done) ~= "function" then
@@ -126,16 +156,28 @@ return function(text, on_done)
   end
 
   if on_done then
-    if not writer.busy() and try_native_register(text) then
-      vim.schedule(function()
-        on_done(true)
-      end)
-      return nil
+    local native_err
+    if not writer.busy() then
+      local took
+      took, native_err = try_native_register(text)
+      if took then
+        vim.schedule(function()
+          on_done(true)
+        end)
+        return nil
+      end
     end
     -- While a background write runs, this one queues behind it even if the
     -- register would take it now: the earlier write finishing later would
     -- otherwise leave its older text on the clipboard.
-    writer.submit(text, candidates(), on_done)
+    local list = candidates()
+    writer.submit(text, list, function(ok)
+      if ok then
+        on_done(true)
+      else
+        on_done(false, reason(native_err, list))
+      end
+    end)
     return nil
   end
 
@@ -143,18 +185,17 @@ return function(text, on_done)
   writer.flush()
 
   -- 1) Try Neovim register (+)
-  if try_native_register(text) then
+  local took, native_err = try_native_register(text)
+  if took then
     return true
   end
 
   -- 2) the external tools
-  if not vim.system then
-    return false
-  end
-  for _, argv in ipairs(candidates()) do
+  local list = vim.system and candidates() or {}
+  for _, argv in ipairs(list) do
     if run_with_stdin(argv, text) then
       return true
     end
   end
-  return false
+  return false, reason(native_err, list)
 end
