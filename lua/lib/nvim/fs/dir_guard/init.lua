@@ -40,30 +40,64 @@ local M = {}
 local _seq = 0
 
 ---@internal
----Read the cwd of the scope a guard holds.
----
----`getcwd()` takes window/tab *numbers*, not handles, so an explicit
----`opts.win`/`opts.tab` is translated first. `-1` means "not scoped" — the
----pair `(-1, -1)` is the global cwd, which is what a global hold compares
----against: a `:lcd` elsewhere must not count as a violation.
+---`opts` with the window or tabpage it is about named. "The current one" means the one at the time of the
+---hold: read again at every event it would be whichever window the user is in by then, and the guard would
+---move that one, too.
 ---@param opts Lib.Fs.DirGuard.Opts
+---@return Lib.Fs.DirGuard.Opts
+local function pin_target(opts)
+  local scope = opts.scope or "global"
+  if scope == "global" then
+    return opts
+  end
+  local out = vim.tbl_extend("force", {}, opts) --[[@as Lib.Fs.DirGuard.Opts]]
+  local win = opts.win
+  if not win or win == 0 then
+    local tab = opts.tab or 0
+    -- (an invalid one is left to `chdir`, which says so)
+    win = vim.api.nvim_tabpage_is_valid(tab) and vim.api.nvim_tabpage_get_win(tab) or nil
+  end
+  if scope == "win" then
+    out.win = win
+  elseif win and vim.api.nvim_win_is_valid(win) then
+    -- the tabpage outlives its windows
+    out.win, out.tab = nil, vim.api.nvim_win_get_tabpage(win)
+  end
+  return out
+end
+
+---@internal
+---Whether the window or tabpage a guard holds is still there.
+---@param opts Lib.Fs.DirGuard.Opts  From `pin_target`.
+---@return boolean
+local function target_exists(opts)
+  if opts.scope == "win" then
+    return opts.win ~= nil and vim.api.nvim_win_is_valid(opts.win)
+  elseif opts.scope == "tab" then
+    return opts.tab ~= nil and vim.api.nvim_tabpage_is_valid(opts.tab)
+  end
+  return true
+end
+
+---@internal
+---Read the cwd of the scope a guard holds; "" when its window or tabpage is gone.
+---
+---`getcwd()` takes window/tab *numbers*, not handles, so they are translated
+---first. `-1` means "not scoped" — the pair `(-1, -1)` is the global cwd,
+---which is what a global hold compares against: a `:lcd` elsewhere must not
+---count as a violation.
+---@param opts Lib.Fs.DirGuard.Opts  From `pin_target`.
 ---@return string
 local function scope_cwd(opts)
-  local scope = opts.scope or "global"
-
-  local tabnr = -1
-  if opts.tab and vim.api.nvim_tabpage_is_valid(opts.tab) then
-    tabnr = vim.api.nvim_tabpage_get_number(opts.tab)
-  elseif scope ~= "global" then
-    tabnr = 0
+  if not target_exists(opts) then
+    return ""
   end
-
-  local winnr = -1
-  if scope == "win" then
-    winnr = 0
-    if opts.win and vim.api.nvim_win_is_valid(opts.win) then
-      winnr = vim.api.nvim_win_get_number(opts.win)
-    end
+  local winnr, tabnr = -1, -1
+  if opts.scope == "win" then
+    winnr = vim.api.nvim_win_get_number(opts.win)
+    tabnr = vim.api.nvim_tabpage_get_number(vim.api.nvim_win_get_tabpage(opts.win))
+  elseif opts.scope == "tab" then
+    tabnr = vim.api.nvim_tabpage_get_number(opts.tab)
   end
 
   local ok, cwd = pcall(vim.fn.getcwd, winnr, tabnr)
@@ -88,7 +122,7 @@ end
 ---@return Lib.Fs.DirGuard.Handle? handle nil when the initial change failed
 ---@return string? err
 function M.hold(path, opts)
-  opts = opts or {}
+  opts = pin_target(opts or {})
 
   local ok, err = chdir(path, opts)
   if not ok then
@@ -127,6 +161,10 @@ function M.hold(path, opts)
 
   au.create("DirChanged", function()
     if released or reasserting then
+      return
+    end
+    if not target_exists(opts) then
+      handle.release()
       return
     end
     local now = key(scope_cwd(opts))
@@ -185,7 +223,9 @@ function M.hold(path, opts)
       reasserting = true
       local ok2, res = pcall(fn)
       reasserting = false
-      if key(scope_cwd(opts)) ~= held then
+      if not target_exists(opts) then
+        handle.release()
+      elseif key(scope_cwd(opts)) ~= held then
         reassert()
       end
       return ok2, res
