@@ -207,7 +207,9 @@ require("lib.nvim.bindings.autocmd").docs.write({
 `docs.check()` compares against what is on disk without writing, for CI — a
 generated file nobody verifies goes stale, which is the failure this whole
 registry exists to end. Pass it the *same* opts as `write`, since `note` and
-`root` are part of the rendered output.
+`root` are part of the rendered output. Its third value names generated pages
+for which nothing is registered in this session; a hint, not drift, and nothing
+is deleted.
 
 `docs.create_usercmd()` registers `:LibAutocmdDocs` and
 `:LibAutocmdDocsCheck`. Put that one line in **your own config**, not in a

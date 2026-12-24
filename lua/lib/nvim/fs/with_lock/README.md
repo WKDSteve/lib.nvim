@@ -30,7 +30,9 @@ end
 - What `fn` answers (up to three values) is handed back. An **error** of `fn`
   is raised again as it was (no position added) after the lock is released.
 - A holder that died leaves its file behind: a lock older than `opts.stale_s`
-  (default 10 s; a locked write takes milliseconds) is taken over.
+  (default 10 s; a locked write takes milliseconds) is taken over. One dated
+  more than `stale_s` ahead (the clock was set back) is given the present time
+  by the first waiter and gets old from there; it is never deleted at once.
 - The takeover is **one waiter at a time**: it makes a transient sibling file
   `.<name>.lock.takeover` (exclusively, removed within microseconds) and reads
   the age of the lock again inside it, so a slow waiter never deletes the fresh
