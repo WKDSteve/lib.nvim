@@ -74,6 +74,31 @@ return function(H)
   local ga_other_prefix = autocmd.get_augroup("shared", { prefix = "spec.autocmd.other" })
   ok(ga_other_prefix ~= ga1, "get_augroup(): a different prefix is a different augroup")
 
+  -- A group deleted behind the module's back is made anew, not answered with an id Neovim no longer knows.
+  do
+    local full = "spec.autocmd.deleted"
+    local first = autocmd.get_augroup("deleted", { prefix = "spec.autocmd" })
+    vim.api.nvim_create_autocmd("User", { group = first, pattern = "SpecKept", command = "" })
+    eq(
+      autocmd.get_augroup("deleted", { prefix = "spec.autocmd" }),
+      first,
+      "get_augroup(): a live group keeps its id"
+    )
+    eq(#vim.api.nvim_get_autocmds({ group = first }), 1, "... and its autocmds")
+    for _, opts in ipairs({ { prefix = "spec.autocmd" }, { prefix = "spec.autocmd", clear = true } }) do
+      vim.api.nvim_del_augroup_by_name(full)
+      local again = autocmd.get_augroup("deleted", opts)
+      local created = pcall(vim.api.nvim_create_autocmd, "User", {
+        group = again,
+        pattern = "SpecDeleted",
+        command = "",
+      })
+      eq(created, true, "get_augroup(): after a delete the id is a group again")
+      eq(#vim.api.nvim_get_autocmds({ group = full }), 1, "... the one of that name")
+    end
+    vim.api.nvim_del_augroup_by_name(full)
+  end
+
   -- BUG regression: get_augroup(name, { clear = true }) used to only clear on
   -- the FIRST call that created the cache entry -- every later call with
   -- clear = true silently returned the cached id without re-clearing, unlike
