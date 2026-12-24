@@ -20,6 +20,8 @@ require("lib.nvim.fs.etag.@types")
 
 local M = {}
 
+---For a text with a NUL byte the value is NOT the one of `vim.fn.sha256` (Neovim 0.12 hashes the bytes as they are): no
+---drop-in replacement where stored hashes have to keep matching.
 ---@param text string
 ---@return string  # 64 hex digits
 function M.sha256(text)
