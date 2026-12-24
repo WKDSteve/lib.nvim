@@ -934,6 +934,306 @@ local ok_, throttle = pcall(require, "lib.nvim.patterns.throttle")
     vim.fn.delete(root, "rf")
   end
 
+  -- nested functions ----------------------------------------------------------------------------------------
+
+  ---What a detector finds in `src`, as "symbol:line" in line order.
+  ---@param src string
+  ---@param pattern string
+  ---@return string
+  local function places(src, pattern)
+    local out = {}
+    for _, f in ipairs(of(scan(src), pattern)) do
+      out[#out + 1] = ("%s:%d"):format(tostring(f.symbol), f.line)
+    end
+    return table.concat(out, " ")
+  end
+
+  -- a finding belongs to the innermost function that holds it: the functions around it do not report it again
+  local function nested_once()
+    local RETRY = [[
+local M = {}
+function M.fetch(run)
+  local attempt, delay = 0, 100
+  local function try()
+    attempt = attempt + 1
+    if run() or attempt >= 5 then return end
+    delay = delay * 2
+    vim.defer_fn(try, delay)
+  end
+  try()
+end
+return M
+]]
+    eq(places(RETRY, "retry_backoff"), "try:7", "a retry in a nested function is one finding")
+    eq(
+      places("local function outer()\n" .. RETRY .. "end\n", "retry_backoff"),
+      "try:8",
+      "also two functions deep"
+    )
+
+    eq(
+      places(
+        [[
+local timer
+local function setup()
+  timer = vim.uv.new_timer()
+  local function trigger()
+    timer:stop()
+    timer:start(100, 0, function() end)
+  end
+  return trigger
+end
+]],
+        "debounce"
+      ),
+      "trigger:6",
+      "a trailing debounce"
+    )
+    eq(
+      places(
+        [[
+local gen = 0
+local function setup()
+  vim.schedule(function()
+    gen = gen + 1
+    local mine = gen
+    vim.defer_fn(function()
+      if mine ~= gen then return end
+    end, 100)
+  end)
+end
+]],
+        "debounce"
+      ),
+      "setup:4",
+      "a generation counter in a callback without a name: the function around it names it"
+    )
+    eq(
+      count(
+        [[
+local last = 0
+local function setup()
+  return function()
+    local now = vim.uv.now()
+    if now - last < 100 then return end
+    last = now
+  end
+end
+]],
+        "debounce"
+      ),
+      1,
+      "a throttle"
+    )
+    eq(
+      places(
+        [[
+local items = {}
+local function register_all()
+  local function register(id, v)
+    items[id] = v
+  end
+  register("a", 1)
+end
+local function get(id) return items[id] end
+]],
+        "registry"
+      ),
+      "register:3",
+      "a registry: the function that stores, not the one around it"
+    )
+    eq(
+      places(
+        [[
+local topics = {}
+local function subscribe()
+  local function on(topic, fn)
+    table.insert(topics[topic], fn)
+  end
+  return on
+end
+local function emit(topic)
+  for _, fn in ipairs(topics[topic]) do fn() end
+end
+]],
+        "event_bus"
+      ),
+      "on:3",
+      "an event bus"
+    )
+    eq(
+      places(
+        [[
+local cache = {}
+local function outer()
+  local function get(k)
+    if cache[k] then return cache[k] end
+    cache[k] = k .. "!"
+    return cache[k]
+  end
+  return get
+end
+]],
+        "memoize"
+      ),
+      "get:3",
+      "a memoize"
+    )
+    eq(
+      count(
+        [[
+local function outer()
+  local state = "idle"
+  local function step()
+    if state == "idle" then
+      state = "running"
+    elseif state == "running" then
+      state = "idle"
+    end
+  end
+  return step
+end
+]],
+        "state_machine"
+      ),
+      1,
+      "a state machine"
+    )
+  end
+
+  -- two of them, one outside and one inside, stay two, whichever comes first
+  local function nested_twice()
+    local INNER = [[
+  local function inner()
+    delay_in = delay_in * 2
+    if attempt_in >= 5 then return end
+    vim.defer_fn(inner, delay_in)
+  end
+]]
+    local OWN = [[
+  delay = delay * 2
+  if attempt >= 5 then return end
+  vim.defer_fn(outer, delay)
+]]
+    eq(
+      places("local function outer()\n" .. INNER .. OWN .. "end\n", "retry_backoff"),
+      "inner:3 outer:7",
+      "a retry inside and one after it"
+    )
+    eq(
+      places("local function outer()\n" .. OWN .. INNER .. "end\n", "retry_backoff"),
+      "outer:2 inner:6",
+      "a retry before the one inside"
+    )
+    eq(
+      places(
+        [[
+local a, b
+local function outer()
+  local function inner()
+    b:stop()
+    b:start(50, 0, function() end)
+  end
+  a:stop()
+  a:start(100, 0, inner)
+end
+local uv = vim.uv.new_timer
+]],
+        "debounce"
+      ),
+      "inner:5 outer:8",
+      "two debounces"
+    )
+    eq(
+      places(
+        [[
+local gen_a, gen_b = 0, 0
+local function outer()
+  local function inner()
+    gen_b = gen_b + 1
+    local mine = gen_b
+    vim.defer_fn(function() if mine ~= gen_b then return end end, 50)
+  end
+  gen_a = gen_a + 1
+  local mine = gen_a
+  vim.defer_fn(function() if mine == gen_a then inner() end end, 100)
+end
+]],
+        "debounce"
+      ),
+      "inner:4 outer:8",
+      "two generation counters"
+    )
+    eq(
+      places(
+        [[
+local xs, ys = {}, {}
+local function register(id, v)
+  xs[id] = v
+  local function register_y(k) ys[k] = v end
+  register_y(id)
+end
+local function get(id) return xs[id], ys[id] end
+]],
+        "registry"
+      ),
+      "register:2 register_y:4",
+      "two registries"
+    )
+    eq(
+      places(
+        [[
+local xs, ys = {}, {}
+local function on(topic, fn)
+  table.insert(xs[topic], fn)
+  local function subscribe(name) table.insert(ys[name], fn) end
+  subscribe(topic)
+end
+]],
+        "event_bus"
+      ),
+      "on:2 subscribe:4",
+      "two event buses"
+    )
+    eq(
+      places(
+        [[
+local cache, memo = {}, {}
+local function outer(k)
+  local function inner(j)
+    if memo[j] then return memo[j] end
+    memo[j] = j .. "!"
+    return memo[j]
+  end
+  if cache[k] then return cache[k] end
+  cache[k] = inner(k)
+  return cache[k]
+end
+]],
+        "memoize"
+      ),
+      "outer:2 inner:3",
+      "two memos"
+    )
+    -- the evidence may lie in a callback that is no finding of its own
+    eq(
+      places(
+        [[
+local function retry(run)
+  delay = delay * 2
+  if attempt >= 5 then return end
+  vim.schedule(function()
+    vim.defer_fn(run, delay)
+  end)
+end
+]],
+        "retry_backoff"
+      ),
+      "retry:2",
+      "a callback is part of the function around it"
+    )
+  end
+
   local blocks = {
     registry_cases,
     registry_prototype_nine,
@@ -947,6 +1247,8 @@ local ok_, throttle = pcall(require, "lib.nvim.patterns.throttle")
     uses_lib_cases,
     api_cases,
     scan_cases,
+    nested_once,
+    nested_twice,
   }
   local failed = {}
   for i, block in ipairs(blocks) do
