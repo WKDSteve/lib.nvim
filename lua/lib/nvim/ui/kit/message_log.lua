@@ -250,10 +250,20 @@ function Handle:_redraw(anchor)
     end
     pcall(vim.api.nvim_buf_clear_namespace, self.surf.bufnr, self._arrow_ns, 0, -1)
     if self.has_more_older then
-      pcall(vim.api.nvim_buf_set_extmark, self.surf.bufnr, self._arrow_ns, 0, 0, {
-        virt_lines = { { { "󰁝 more above -- <C-j> or +", "Comment" } } },
-        virt_lines_above = true,
-      })
+      -- where the older entries will appear: at the end when the newest one is first
+      local below = self.opts.order == "newest_first"
+      local text = below and "󰁅 more below -- <C-j> or +" or "󰁝 more above -- <C-j> or +"
+      pcall(
+        vim.api.nvim_buf_set_extmark,
+        self.surf.bufnr,
+        self._arrow_ns,
+        below and #lines - 1 or 0,
+        0,
+        {
+          virt_lines = { { { text, "Comment" } } },
+          virt_lines_above = not below,
+        }
+      )
       visible_rows = visible_rows + 1
     end
     if self.has_more_newer then
@@ -303,12 +313,13 @@ function Handle:_reveal_more_above_hint()
   if not vim.api.nvim_win_is_valid(self.surf.winid) then
     return
   end
+  local above = self.has_more_older and self.opts.order ~= "newest_first"
   pcall(vim.api.nvim_win_call, self.surf.winid, function()
     -- Only when the view starts at line 1: the cursor sits on the newest entry
     -- (the last line) when the content outgrows the window, and a filler row
     -- above some middle line would only push a content row out of view.
     if vim.fn.winsaveview().topline == 1 then
-      vim.fn.winrestview({ topfill = self.has_more_older and 1 or 0 })
+      vim.fn.winrestview({ topfill = above and 1 or 0 })
     end
   end)
 end

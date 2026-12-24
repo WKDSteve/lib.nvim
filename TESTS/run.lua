@@ -82,6 +82,7 @@ local specs = {
   "ui_kit_chip_zindex_spec.lua",
   "ui_kit_chip_tabclose_spec.lua",
   "ui_kit_message_log_unload_trim_spec.lua",
+  "ui_kit_message_log_hint_side_spec.lua",
   "ui_kit_sidebar_wiped_spec.lua",
   "deps_project_waiters_spec.lua",
   "deps_multiline_why_spec.lua",
