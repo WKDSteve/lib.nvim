@@ -176,6 +176,7 @@ M.defaults: Lib.Cross.Fs.Mutate.RetryOpts   -- { attempts, backoff_ms, on_retry 
 M.retry(op: fun(): boolean|nil, string|nil, opts?): boolean ok, string|nil err
 M.delete_file(path: string, opts?): boolean ok, string|nil err
 M.copy_file(src: string, dst: string, opts?): boolean ok, string|nil err
+  -- dst is replaced once the copy is complete; src and dst being one file is an error
 M.rename_file(src: string, dst: string, opts?): boolean ok, string|nil err
 M.mkdir_p(path: string, opts?): boolean ok, string|nil err
 M.symlink(target: string, link_path: string, is_dir?: boolean, opts?): boolean ok, string|nil err

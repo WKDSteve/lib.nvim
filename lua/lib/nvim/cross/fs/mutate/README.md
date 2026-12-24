@@ -30,6 +30,26 @@ end
 All primitives return libuv-style `(ok, err)` and take an optional
 `RetryOpts` as their last argument.
 
+### Copying
+
+`copy_file(src, dst)` makes the copy beside `dst` (`<dst>.copy-tmp.<pid>.<hrtime>`) with the copy of the system
+(`uv.fs_copyfile`, so a large file is not read into the memory) and renames it once it is complete. A full disk, a
+source that cannot be read to its end or a killed editor leave the file that was there; where there was none, there is
+none. Only a killed editor leaves the temp file.
+
+| Case | What happens |
+| --- | --- |
+| mode | that of `src`, as with `uv.fs_copyfile` |
+| time stamps | as the system's copy does it: new on Linux, those of `src` on Windows and macOS |
+| `dst` is a link | it stays one, and the file it leads to is replaced; when nothing is there yet, it is created |
+| `dst` has several hard links, its folder takes no new file, the rename is refused | written in place, with a copy of the old content on the disk until it is done |
+| `dst` is write-protected | refused (`EACCES`) |
+| `src` and `dst` are one file, also through a link or a hard link | refused (`EINVAL`) |
+| `dst` is a folder, a device or a pipe | refused (`EISDIR`, `EINVAL`) |
+
+The rules are those of `lib.nvim.fs.write.atomic`. Errors begin with libuv's code (`ENOSPC: …`). Like
+`uv.fs_copyfile` without `excl` it replaces what is there; it does not ask. There has to be room for both files.
+
 ### Links
 
 ```lua

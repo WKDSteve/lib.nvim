@@ -11,7 +11,8 @@
 --- On POSIX these errors mean what they say, so retrying is off by default
 --- there (`M.defaults.attempts` is 1) and this stays a plain passthrough.
 
-local retry_backoff = require("lib.nvim.patterns.retry_backoff")
+local copy = require("lib.nvim.fs.write._copy")
+local retry = require("lib.nvim.cross.fs.mutate._retry")
 
 local M = {}
 
@@ -21,85 +22,25 @@ local function uv()
   return vim.uv or vim.loop
 end
 
----@internal
----Local, matching the precedent in `lib.nvim.buf_win_tab.windows_utils`.
----@return boolean
-local function is_windows()
-  return vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
-end
-
 -- ── Retry ─────────────────────────────────────────────────────────────────────
 
----libuv surfaces errors as `"EPERM: operation not permitted"`, so match on the
----code prefix rather than the whole string.
----@type table<string, true>
-local TRANSIENT = {
-  EPERM = true, -- Windows: handle open elsewhere (watcher, indexer, AV)
-  EACCES = true, -- Windows: same cause, different libuv mapping
-  EBUSY = true, -- Windows: file mapped/in use; POSIX: mountpoint busy
-}
+---@type Lib.Cross.Fs.Mutate.RetryOpts
+M.defaults = retry.defaults
 
----@internal
----@param err string|nil
----@return boolean
-local function is_transient(err)
-  if type(err) ~= "string" then
-    return false
-  end
-  local code = err:match("^(%u+):") or err
-  return TRANSIENT[code] == true
+---@param opts? Lib.Cross.Fs.Mutate.RetryOpts
+---@return Lib.Cross.Fs.Mutate.RetryOpts
+local function with_defaults(opts)
+  return vim.tbl_extend("force", M.defaults, opts or {})
 end
 
----@type Lib.Cross.Fs.Mutate.RetryOpts
-M.defaults = {
-  -- Retrying only pays off where the errors are spurious. See module header.
-  attempts = is_windows() and 3 or 1,
-  backoff_ms = 50,
-  on_retry = nil,
-}
-
----Run `op` until it succeeds or its error stops looking transient.
----
----Waits with `vim.wait` rather than `uv.sleep`: the delay is only useful if the
----event loop keeps running during it, since that is what lets pending libuv
----handle-close callbacks actually complete and release the very handle that
----caused the failure. `uv.sleep` would block the loop and guarantee the retry
----hits the identical state. A coroutine hands in `opts.wait`, which suspends it.
----
+---Run `op` until it succeeds or its error stops looking transient. The wait between two attempts keeps the event
+---loop running (see `mutate._retry`).
 ---@param op fun(): boolean|nil, string|nil  Returns libuv-style ok, err.
 ---@param opts? Lib.Cross.Fs.Mutate.RetryOpts
 ---@return boolean ok
 ---@return string|nil err  Error of the final attempt.
 function M.retry(op, opts)
-  local cfg = vim.tbl_extend("force", M.defaults, opts or {})
-  local attempts = math.max(1, cfg.attempts or 1)
-  local backoff_ms = cfg.backoff_ms or 50
-
-  local ok, err
-  for attempt = 1, attempts do
-    ok, err = op()
-    if ok then
-      return true, nil
-    end
-    if not is_transient(err) then
-      return false, err
-    end
-    if attempt < attempts then
-      -- Give a consumer the chance to release its own handles on the path
-      -- before we try again — a retry alone does not help if *we* are the
-      -- process holding it open.
-      if cfg.on_retry then
-        pcall(cfg.on_retry, attempt, err)
-      end
-      -- Escalating backoff: 50ms, 100ms, 200ms, … An AV scan or an indexer
-      -- pass takes longer than a watcher close, so a flat delay would either
-      -- be wastefully long for the common case or too short for the rare one.
-      (cfg.wait or vim.wait)(
-        retry_backoff.delay(attempt, { base_ms = backoff_ms, factor = 2, max_ms = math.huge })
-      )
-    end
-  end
-  return false, err
+  return retry.run(op, with_defaults(opts))
 end
 
 -- ── Primitives ────────────────────────────────────────────────────────────────
@@ -114,15 +55,17 @@ function M.delete_file(path, opts)
   end, opts)
 end
 
+---Copy a file. The copy is made beside `dst` and takes its name once it is complete: a copy that fails leaves the old
+---file, or nothing where there was none. It has the mode of `src`. A target that is there keeps its owner, its links
+---and its hard links (`lib.nvim.fs.write.atomic` has the rules), and a write-protected one is refused. `src` and `dst`
+---being one file, also through a link or a hard link, is an error.
 ---@param src string
 ---@param dst string
 ---@param opts? Lib.Cross.Fs.Mutate.RetryOpts
 ---@return boolean ok
 ---@return string|nil err
 function M.copy_file(src, dst, opts)
-  return M.retry(function()
-    return uv().fs_copyfile(src, dst)
-  end, opts)
+  return copy(src, dst, with_defaults(opts))
 end
 
 ---@param src string
