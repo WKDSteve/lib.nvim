@@ -443,8 +443,9 @@ question raised at a moment the user did not pick (a stream ending minutes after
 the command) would drop it with a "no" nobody gave. `kit.ask` waits until no modal kit
 dialog is open (a confirm, but also an input, a select or a sheet), then shows its own.
 It subscribes to the close once and looks again once a second in case a window went without the close
-event (`ASK_RECHECK_MS`); nothing polls faster. The dialog it shows ignores letter and digit hotkeys for half a
-second (`ASK_HOTKEY_GRACE_MS`), so keys typed ahead for the editor cannot answer a question nobody saw coming. The wait lasts `max_wait_ms` (default ten
+event (`ASK_RECHECK_MS`); nothing polls faster. The dialog it shows takes no answer for half a
+second (`ASK_HOTKEY_GRACE_MS`), not from a hotkey, `<CR>`, a key that moves the focus or a click on a button, so keys
+typed ahead for the editor cannot answer a question nobody saw coming; `<Esc>`, `q` and `<C-c>` cancel at once. The wait lasts `max_wait_ms` (default ten
 minutes), then `on_answer` gets the cancel value: `false`, or `nil` for a `choices` list,
 so "unanswered" is "no" with no second code path. It takes the options of `kit.confirm`
 (`choices` included: the answer is the label). If the float cannot open at all it falls

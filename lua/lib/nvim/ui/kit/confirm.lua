@@ -610,8 +610,10 @@ M.ASK_MAX_WAIT_MS = 10 * 60 * 1000
 --- How often a waiting `ask` looks again whether the dialog in front of it is still there.
 M.ASK_RECHECK_MS = 1000
 
---- A question that pops up on its own ignores letter and digit hotkeys for this long after it
---- opens: keys typed ahead for the editor must not answer a question nobody saw coming.
+--- A question that pops up on its own takes no answer for this long after it opens: not from a
+--- letter or digit hotkey, not from <CR>, the keys that move the focus, or a click on a button.
+--- Keys typed ahead for the editor must not answer a question nobody saw coming (`l<CR>` would be
+--- "Yes"). <Esc>, q and <C-c> cancel at once: that is the safe answer.
 M.ASK_HOTKEY_GRACE_MS = 500
 
 --- The questions `ask` is holding back, oldest first (a ticket each).
@@ -1024,30 +1026,38 @@ local function open_new(opts, settle_old)
 
   -- Throwaway buffer-local keys: not recorded (see lib.nvim.ui.kit.chooser's `mo`).
   local mo = { buffer = surf.bufnr, nowait = true, record = false }
+  local grace = tonumber(opts.hotkey_grace_ms) or 0
+  -- `hrtime`, not `uv.now()`: that one stands still while Lua runs, so after a caller that kept the
+  -- editor busy (when keys pile up) the whole wait would count as time the question was open.
+  local opened_at = vim.uv.hrtime()
+  --- `fn` for a key that answers, or leads to an answer: deaf while the question is new.
+  local function answers_late(fn)
+    return function()
+      if (vim.uv.hrtime() - opened_at) / 1e6 >= grace then
+        fn()
+      end
+    end
+  end
+  local function move(delta)
+    return answers_late(function()
+      M.move(delta)
+    end)
+  end
   for _, key in ipairs({ "l", "<Right>", "<Tab>" }) do
-    map("n", key, function()
-      M.move(1)
-    end, mo)
+    map("n", key, move(1), mo)
   end
   for _, key in ipairs({ "h", "<Left>", "<S-Tab>" }) do
-    map("n", key, function()
-      M.move(-1)
-    end, mo)
+    map("n", key, move(-1), mo)
   end
-  map("n", "<CR>", M.confirm, mo)
+  map("n", "<CR>", answers_late(M.confirm), mo)
   map("n", "<Esc>", M.cancel, mo)
   map("n", "<C-c>", M.cancel, mo)
   map("n", "q", M.cancel, mo)
-  map("n", "<LeftMouse>", M.click, mo)
-  local opened_at = vim.uv.now()
-  local grace = tonumber(opts.hotkey_grace_ms) or 0
+  map("n", "<LeftMouse>", answers_late(M.click), mo)
   for key, index in pairs(keys) do
-    local pick = function()
-      if grace > 0 and vim.uv.now() - opened_at < grace then
-        return
-      end
+    local pick = answers_late(function()
       M.pick(index)
-    end
+    end)
     map("n", key, pick, mo)
     local upper = vim.fn.toupper(key)
     if upper ~= key then
