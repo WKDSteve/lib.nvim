@@ -180,6 +180,16 @@ missing root is returned unchanged.
 return function(root: string): string
 ```
 
+### `lib.nvim.fs.foreign_host` (see README)
+The other computer a path or a `file:` URI is on: `//server/x`, `\\server\x`,
+`\\?\UNC\server\x`, `file://server/x`. The text alone decides, nothing is looked
+at, and the answer is the same on every system. For code that looks at a path by
+itself: on Windows that look would connect to the computer.
+
+```
+return function(path: string): string|nil   -- lower case; "": another one, not clear which; nil: this one
+```
+
 ### `lib.nvim.fs.glob_escape` (see README)
 A directory path as a glob pattern matching exactly that directory:
 `globbable`, then a backslash before `[ ] * ? { } , $`, the backtick and the
