@@ -73,7 +73,7 @@ default application, or show it *in* the file manager without opening it.
 
 `open_default` uses `rundll32 url.dll,FileProtocolHandler <target>` on Windows
 (not `cmd.exe /C start`, which reads `&` as its own, nor `explorer.exe`, which
-splits a path at commas), the same on WSL with paths through `wslpath -w`
+splits a path at commas in some calls), the same on WSL with paths through `wslpath -w`
 first, and uses `open`/`xdg-open` on macOS/Linux. `reveal_in_fm` selects a
 file in its parent directory by default (`reveal = true`) and, on
 Windows/WSL, routes through a bundled PowerShell script
