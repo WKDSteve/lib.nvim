@@ -223,6 +223,21 @@ return function(H)
   }))
   eq(in_cwd, nil, "PATH: a bash.exe in the current directory is not taken")
   eq(why_cwd:find("current directory", 1, true) ~= nil, true, "... and said so")
+
+  -- a git.exe in the current directory is the project's: neither started nor a hint at a bash beside it
+  local asked = 0
+  local by_git, why_git = bash.locate(fake({
+    path_git = [[C:\repo\bin\git.exe]],
+    files = { "C:/repo/bin/bash.exe" },
+    exec_path = "C:/repo/mingw64/libexec/git-core",
+    on_exec_path = function()
+      asked = asked + 1
+    end,
+    cwd = [[C:\repo\bin]],
+  }))
+  eq(by_git, nil, "git in the current directory: its bash.exe is not taken")
+  eq(asked, 0, "... and the git is not started")
+  eq(why_git:find("bin/git.exe (in the current directory", 1, true) ~= nil, true, "... and said so")
   local short, short_why = bash.locate(fake({
     path_bash = "C:/PROGRA~1/WINDOW~1/bash.exe",
     files = { "C:/PROGRA~1/WINDOW~1/bash.exe" },
