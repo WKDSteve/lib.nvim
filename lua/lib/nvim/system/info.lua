@@ -137,7 +137,10 @@ end
 ---@return boolean ok
 local function to_clipboard(text)
   local ok = require("lib.nvim.cross.copy_to_clipboard")(text)
-  pcall(vim.fn.setreg, "*", text)
+  -- Without a provider the write does nothing but print "clipboard: No provider".
+  if vim.fn.has("clipboard") == 1 then
+    pcall(vim.fn.setreg, "*", text)
+  end
   return ok
 end
 

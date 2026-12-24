@@ -636,7 +636,7 @@ end
 function Handle:copy_all()
   local lines = self:text_lines()
   local reg = "+"
-  if not pcall(vim.fn.setreg, reg, lines, "V") or vim.fn.has("clipboard") == 0 then
+  if vim.fn.has("clipboard") == 0 or not pcall(vim.fn.setreg, reg, lines, "V") then
     reg = '"'
     vim.fn.setreg(reg, lines, "V")
   end

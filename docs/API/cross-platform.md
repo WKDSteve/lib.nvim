@@ -69,10 +69,10 @@ Cross-platform clipboard write. Tries Neovim's `+` register first, then an
 OS-appropriate external tool (`pbcopy` on macOS; `wl-copy`/`xclip`/`xsel`
 on Linux depending on Wayland/X11; PowerShell `Set-Clipboard` on native
 Windows; `clip.exe` on WSL). Always pipes `text` via **stdin**, never
-shell-interpolated.
+shell-interpolated. When nothing took the text, `err` says why.
 
 ```
-return function(text: string): boolean
+return function(text: string, on_done?: fun(ok: boolean, err: string|nil)): boolean|nil, string|nil
 ```
 
 ### `lib.nvim.cross.copy_image_to_clipboard` (see README)

@@ -3,8 +3,10 @@
 Cross-platform clipboard write, returning a plain `boolean` (or, with a
 callback, answering later without blocking the editor).
 
-Tries Neovim's `+` register first (`vim.fn.setreg`). If that fails (e.g. no
-clipboard provider configured), falls through to an OS-appropriate external
+Tries Neovim's `+` register first (`vim.fn.setreg`), so every provider Neovim
+knows counts: `g:clipboard`, the platform's tools, tmux, OSC 52. Without one
+the register is left alone (each access would only print "clipboard: No
+provider"). If the register does not take the text, falls through to an OS-appropriate external
 tool, with `text` always piped via **stdin** — never interpolated into a
 shell command string. String interpolation into `xclip`/`wl-copy` calls was
 a real command-injection bug fixed here: a `text` value containing shell
@@ -23,16 +25,18 @@ Platform fallback order:
 
 Each external-tool attempt is gated on `vim.system` existing and the binary
 being resolvable on PATH (via `lib.nvim.core.has_exec`); if neither the
-register write nor any applicable external tool succeeds, returns `false`.
+register write nor any applicable external tool succeeds, returns `false` and
+the reason, e.g. `"no clipboard provider, no clipboard program found"` or
+`"no clipboard provider, failed: xclip"`.
 
 ## Usage
 
 ```lua
 local copy_to_clipboard = require("lib.nvim.cross.copy_to_clipboard")
 
-local ok = copy_to_clipboard("some text")
+local ok, err = copy_to_clipboard("some text")
 if not ok then
-  vim.notify("clipboard copy failed", vim.log.levels.WARN)
+  vim.notify("clipboard copy failed: " .. err, vim.log.levels.WARN)
 end
 ```
 
@@ -40,13 +44,13 @@ end
 
 The blocking form waits for the external tool; on Windows that is a
 PowerShell start, 150-800 ms of a frozen editor per copy. For a keypress pass
-a callback instead: the call returns `nil` at once and `on_done(ok)` runs
-later on the main loop (always on a later tick, also when the `+` register
+a callback instead: the call returns `nil` at once and `on_done(ok, err)`
+runs later on the main loop (always on a later tick, also when the `+` register
 took the text right away).
 
 ```lua
-copy_to_clipboard(path, function(ok)
-  vim.notify(ok and ("copied " .. path) or "clipboard copy failed")
+copy_to_clipboard(path, function(ok, err)
+  vim.notify(ok and ("copied " .. path) or ("clipboard copy failed: " .. err))
 end)
 ```
 
