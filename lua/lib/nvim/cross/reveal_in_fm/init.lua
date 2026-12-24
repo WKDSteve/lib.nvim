@@ -10,7 +10,7 @@
 --- file manager that supports it (see below).
 ---
 --- Platform dispatch:
----   Windows → win_reveal.ps1, which runs explorer.exe /select,<path> (file,
+---   Windows → win_reveal.ps1, which runs explorer.exe /select,"<path>" (file,
 ---             reveal) or explorer.exe <dir> and then RAISES the resulting
 ---             window (see below)
 ---   WSL     → the same script via powershell.exe, after converting both the
@@ -41,7 +41,8 @@
 --- see its header for the mechanism.
 ---
 --- If PowerShell or the script is unavailable, the direct explorer.exe spawn
---- is still used: a window that opens behind other windows beats no window.
+--- is still used (explorer.lua): a window that opens behind other windows beats
+--- no window.
 ---
 --- Consolidates two independent copies of this dispatch: open.nvim's
 --- `handlers/filemanager.lua` and filetree.nvim's
@@ -292,9 +293,11 @@ return function(target, opts)
     via_helper = cmd ~= nil
     if not cmd then
       -- No PowerShell: the window will open behind other windows, but it
-      -- opens. `/select,<path>` is one argument, comma included — a space
-      -- after the comma makes explorer.exe ignore the path and open Documents.
-      cmd = { "explorer.exe", select and ("/select," .. win) or win }
+      -- opens.
+      if select then
+        return require("lib.nvim.cross.reveal_in_fm.explorer").select(win)
+      end
+      cmd = { "explorer.exe", win }
     end
   elseif is_wsl then
     local unix_target = (file and not reveal) and parent_of(path) or path
@@ -311,7 +314,13 @@ return function(target, opts)
       cmd = win_reveal_argv(win, select, reuse, true)
       via_helper = cmd ~= nil
       if not cmd then
-        cmd = { "explorer.exe", select and ("/select," .. win) or win }
+        -- WSL quotes the argument itself, so the path cannot get its own quotes
+        -- (see explorer.lua). With a comma in it the folder is opened instead.
+        if select and win:find(",", 1, true) then
+          cmd = { "explorer.exe", (win:gsub("\\[^\\]*$", "")) }
+        else
+          cmd = { "explorer.exe", select and ("/select," .. win) or win }
+        end
       end
     end
   elseif is_macos then
