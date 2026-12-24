@@ -118,9 +118,10 @@ local runner = {
 --- Execute a git command (argv, no shell) and return trimmed stdout.
 --- Stderr is suppressed to avoid user-facing noise.
 ---@param argv string[]
+---@param ropts? Lib.RunArgv.Opts
 ---@return string|nil
-local function git_system(argv)
-  local ok, out = runner.blocking_captured(argv)
+local function git_system(argv, ropts)
+  local ok, out = runner.blocking_captured(argv, nil, ropts)
   if not ok or type(out) ~= "string" then
     return nil
   end
@@ -130,6 +131,19 @@ local function git_system(argv)
   end
   return out
 end
+
+---@internal
+--- The pathspec switches, all off. An inherited `GIT_LITERAL_PATHSPECS` would
+--- turn the `:(literal)` prefix of `log_argv` into part of the name (and together
+--- with another one is a fatal "incompatible global pathspec settings"); an
+--- inherited `GIT_NOGLOB_PATHSPECS` would break `opts.pathspecs = true`. A
+--- caller's own `opts.env` entry of the same name wins.
+local PATHSPEC_ENV = {
+  GIT_LITERAL_PATHSPECS = "0",
+  GIT_GLOB_PATHSPECS = "0",
+  GIT_NOGLOB_PATHSPECS = "0",
+  GIT_ICASE_PATHSPECS = "0",
+}
 
 ---@internal
 --- Build `{ bin, ["--no-optional-locks",] ["-C", dir,] ...args }`. An absent or
@@ -275,15 +289,15 @@ function M.is_dirty(opts, git_cmd)
   return out ~= nil
 end
 
---- Check whether the given path is tracked by Git.
+--- Check whether the given path is tracked by Git. The path is a name, not a
+--- pathspec: an untracked `note[12].md` is not tracked because `note1.md` is.
 ---@param path string Absolute path, or relative to `opts.dir`/the cwd.
 ---@param opts? Lib.Git.Opts
 ---@param git_cmd? string
 ---@return boolean
 function M.is_tracked(path, opts, git_cmd)
-  local out =
-    git_system(git_argv(git_cmd or "git", opts, { "ls-files", "--error-unmatch", "--", path }))
-  return out ~= nil
+  local args = { "--literal-pathspecs", "ls-files", "--error-unmatch", "--", path }
+  return git_system(git_argv(git_cmd or "git", opts, args), { env = PATHSPEC_ENV }) ~= nil
 end
 
 --- Get the upstream branch of the current branch.
@@ -828,7 +842,10 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.relative_path(path, opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "ls-files", "--full-name", "--", path }))
+  -- the path is a name, not a pathspec: `note[12].md` answered with `note1.md`, too
+  local args =
+    { "--literal-pathspecs", "-c", "core.quotePath=false", "ls-files", "--full-name", "--", path }
+  return git_system(git_argv(git_cmd or "git", opts, args), { env = PATHSPEC_ENV })
 end
 
 --- The current ref for an explicit directory: the branch name, or (detached
@@ -1081,19 +1098,6 @@ end
 -- code and stderr, none of which the helpers above expose. Every function in
 -- this section takes `Lib.Git.RunOpts`; apart from `run`/`run_async` (which
 -- run whatever they are handed) none of them writes to the repository.
-
----@internal
---- The pathspec switches, all off. An inherited `GIT_LITERAL_PATHSPECS` would
---- turn the `:(literal)` prefix of `log_argv` into part of the name (and together
---- with another one is a fatal "incompatible global pathspec settings"); an
---- inherited `GIT_NOGLOB_PATHSPECS` would break `opts.pathspecs = true`. A
---- caller's own `opts.env` entry of the same name wins.
-local PATHSPEC_ENV = {
-  GIT_LITERAL_PATHSPECS = "0",
-  GIT_GLOB_PATHSPECS = "0",
-  GIT_NOGLOB_PATHSPECS = "0",
-  GIT_ICASE_PATHSPECS = "0",
-}
 
 ---@internal
 ---@param ropts Lib.RunArgv.Opts
