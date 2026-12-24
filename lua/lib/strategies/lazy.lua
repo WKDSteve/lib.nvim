@@ -111,6 +111,7 @@ LIB.mkdirp = lazy_module("lib.nvim.fs.mkdirp")
 LIB.path_shorten = lazy_module("lib.nvim.fs.path_shorten")
 LIB.globbable = lazy_module("lib.nvim.fs.globbable")
 LIB.glob_escape = lazy_module("lib.nvim.fs.glob_escape")
+LIB.complete_path = lazy_module("lib.nvim.fs.complete_path")
 LIB.write_to_file = require("lib.nvim.fs.write.to_file")
 LIB.write_append = require("lib.nvim.fs.write.append")
 

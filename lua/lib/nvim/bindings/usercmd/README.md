@@ -24,10 +24,10 @@ name is silently overwritten (Neovim's native default) rather than raising
 commands on every save). Pass `opts.force = false` to restore the raising
 behavior.
 
-`opts.complete = "dir"` completes through `getcompletion(lead, "dir")` (the composer's `DIR` type) instead of
+`opts.complete = "dir"` completes through `lib.nvim.fs.complete_path` (the composer's `DIR` type) instead of
 Neovim's own `-complete=dir`, which lists files as well on Windows (measured with nvim 0.12.2). The candidates are
-directories only on every system, a lead with a backtick (a command substitution to the wildcard expansion) completes
-to nothing, and `$NAME/` of a named root completes like in the composer. With `nargs = "*"` or `"+"` a space in a
+directories only on every system, names are taken literally, and `$NAME/` of a named root completes like in the
+composer. With `nargs = "*"` or `"+"` a space in a
 candidate is escaped (`a\ b`), as Neovim's own completion does, so it does not split the arguments. The record still
 says `dir`.
 

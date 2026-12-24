@@ -189,6 +189,15 @@ backtick and the backslash. For `glob`/`globpath` only; the result is not a path
 return function(root: string): string
 ```
 
+### `lib.nvim.fs.complete_path` (see README)
+Completion candidates for a typed path, read from the directory listing: names
+are taken literally, never as a wildcard pattern. `~`, `$NAME`, `${NAME}` and
+`%NAME%` work at the start of the lead.
+
+```
+return function(lead: string, kind?: "file"|"dir"): string[]   -- never raises
+```
+
 ---
 
 ## Stat checks

@@ -34,6 +34,7 @@ local MODULE_MAP = {
   path_shorten = "lib.nvim.fs.path_shorten",
   globbable = "lib.nvim.fs.globbable",
   glob_escape = "lib.nvim.fs.glob_escape",
+  complete_path = "lib.nvim.fs.complete_path",
   write_to_file = "lib.nvim.fs.write.to_file",
   write_append = "lib.nvim.fs.write.append",
 
