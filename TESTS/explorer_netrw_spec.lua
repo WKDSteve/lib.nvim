@@ -68,6 +68,44 @@ return function(H)
       end
     end
 
+    -- tree style: an entry inside expanded folders carries all of them, not only the listed directory
+    vim.fn.mkdir(dir .. "/a sub dir/inner", "p")
+    vim.fn.writefile({ "x" }, dir .. "/a sub dir/mid.txt")
+    vim.fn.writefile({ "x" }, dir .. "/a sub dir/inner/deep file.txt")
+    vim.fn.mkdir(dir .. "/z other", "p")
+    vim.fn.writefile({ "x" }, dir .. "/z other/last.txt")
+    set("netrw_liststyle", 3)
+    vim.cmd("tabnew")
+    -- netrw on Windows only keeps its tree top for a path with forward slashes
+    vim.cmd("silent Explore " .. vim.fn.fnameescape((dir:gsub(string.char(92), "/"))))
+    local top = vim.b.netrw_curdir:gsub("\\", "/"):gsub("/$", "")
+    local function open(text)
+      path_at(text)
+      vim.cmd('silent execute "normal \\<CR>"')
+    end
+    open("a sub dir/")
+    open("inner/")
+    open("z other/")
+    for text, want in pairs({
+      ["deep file.txt"] = "/a sub dir/inner/deep file.txt",
+      ["inner/"] = "/a sub dir/inner/",
+      ["mid.txt"] = "/a sub dir/mid.txt",
+      ["a sub dir/"] = "/a sub dir/",
+      ["last.txt"] = "/z other/last.txt",
+      ["b.txt"] = "/b.txt",
+    }) do
+      eq(path_at(text), top .. want, "expanded tree: " .. text)
+    end
+    eq(
+      path_at("\\^" .. vim.fn.fnamemodify(top, ":t") .. "/"),
+      top .. "/",
+      "expanded tree: the top line"
+    )
+    vim.cmd("silent bwipeout!")
+    if #vim.api.nvim_list_tabpages() > 1 then
+      vim.cmd("tabclose")
+    end
+
     -- the decorations netrw takes off a name, and the banner
     local buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_set_current_buf(buf)

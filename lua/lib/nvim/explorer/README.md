@@ -58,8 +58,8 @@ about a tree plugin. A plugin that drives a tree (filetree.nvim) registers it; a
 "show in tree" asks `can_reveal()` before it offers the action, and gets `false` on a machine without one.
 
 Built in, in this order: `neo-tree`, `nvim-tree`, `netrw`, `oil`. netrw's path is read from the listing line
-the way netrw reads it, so a name with spaces stays whole (in the tree style it is still joined to
-`b:netrw_curdir`, not to the parent directories above the line). netrw has no `reload`: it re-reads a
+the way netrw reads it, so a name with spaces stays whole; in the tree style an entry inside an expanded folder
+carries its parent folders, joined to the tree top. netrw has no `reload`: it re-reads a
 directory whenever its buffer is entered. The `oil` reload is the `refresh` action and only runs from an oil buffer (it acts on the current buffer and may ask about unsaved edits; elsewhere oil watches the disk itself).
 
 ## When it helps / when it does not (Lua view)

@@ -78,8 +78,42 @@ local function long_entry(line, dir)
   return found or (line:gsub("  .*$", ""))
 end
 
+---A line of the tree style as its depth (one bar per level) and the entry behind the bars.
+---@param line string
+---@return integer depth
+---@return string entry
+local function tree_line(line)
+  local depth, found = 0, 1
+  while found > 0 do
+    line, found = line:gsub("^| ", "")
+    if found == 0 then
+      line, found = line:gsub("^│ ", "")
+    end
+    depth = depth + found
+  end
+  return depth, line
+end
+
+---The folders of the tree style that hold the entry at `depth` on the cursor line, as `"a/b/"`: going up,
+---the next line one level less deep is the parent. The listed directory itself (depth 0) is not among them.
+---@param depth integer
+---@return string
+local function tree_parents(depth)
+  local out, want = "", depth - 1
+  local lnum = vim.fn.line(".") - 1
+  while want > 0 and lnum > 0 do
+    local at, entry = tree_line(vim.fn.getline(lnum))
+    if at == want and entry:sub(-1) == "/" then
+      out, want = entry .. out, want - 1
+    end
+    lnum = lnum - 1
+  end
+  return out
+end
+
 ---The entry the cursor names in a netrw listing, read the way netrw reads it itself (`s:NetrwGetWord`):
----`<cfile>` stops at a space. Nil on the banner, where the line is no entry.
+---`<cfile>` stops at a space. Nil on the banner, where the line is no entry. In the tree style the entry
+---carries the folders above it, and the line of the listed directory itself is `""`.
 ---@param buf integer
 ---@param dir string
 ---@return string|nil
@@ -100,15 +134,18 @@ local function netrw_entry(buf, dir)
   elseif style == NETRW_LONG then
     line = long_entry(line, dir)
   else
-    -- the tree style indents with one bar per level
-    local found = style == NETRW_TREE and 1 or 0
-    while found > 0 do
-      line, found = line:gsub("^| ", "")
-      if found == 0 then
-        line, found = line:gsub("^│ ", "")
+    local depth = 0
+    if style == NETRW_TREE then
+      depth, line = tree_line(line)
+      -- at depth 0 there are only "../" and the listed directory with its own name
+      if depth == 0 and line ~= "../" and line:sub(-1) == "/" then
+        return ""
       end
     end
     line = line:gsub("\t%s*%-%->.*$", "") -- a symlink's target
+    if depth > 1 then
+      line = tree_parents(depth) .. line
+    end
   end
   -- netrw marks a symlink with "@" and an executable with "*"
   local name = line:gsub("%s+$", ""):gsub("@$", ""):gsub("%*$", "")
@@ -158,8 +195,16 @@ local BUILTIN = {
       if type(dir) ~= "string" or dir == "" then
         return nil
       end
-      local file = netrw_entry(buf, dir) or vim.fn.expand("<cfile>")
-      if file ~= "" then
+      -- the tree style lists from its top directory, while netrw moves b:netrw_curdir around inside it
+      local top = vim.w.netrw_treetop
+      if
+        (vim.w.netrw_liststyle or vim.g.netrw_liststyle) == NETRW_TREE and type(top) == "string"
+      then
+        dir = top
+      end
+      local entry = netrw_entry(buf, dir)
+      local file = entry or vim.fn.expand("<cfile>")
+      if file ~= "" or entry == "" then
         return join(dir, file)
       end
       return nil
