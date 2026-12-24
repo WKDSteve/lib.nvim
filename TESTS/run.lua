@@ -323,6 +323,7 @@ local specs = {
   "deps_spec_pkg_values_spec.lua",
   "deps_health_python_spec.lua",
   "contextmenu_spec.lua",
+  "contextmenu_click_spec.lua",
   "contextmenu_catalog_spec.lua",
   "contextmenu_catalog_drift_spec.lua",
   "crossfeature_catalog_spec.lua",

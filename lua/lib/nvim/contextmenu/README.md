@@ -136,6 +136,14 @@ See `@types/init.lua` for full field documentation (`Lib.ContextMenu.Item`,
   defaults to `"box"`; `"header"` and `"plain"` are the quieter variants). A
   menu that names no section keeps the divider look it always had — which is
   why grouping cost the existing consumers nothing.
+- A mapped mouse key replaces Neovim's own handling of the click, so
+  `bind_buffer` puts the cursor on the clicked line itself (Normal mode only)
+  and calls `get_items(click)`. `click.line` is nil when no line was hit
+  (below the last line, on a virtual line): the cursor stays where it was, so
+  leave out what acts on a line and keep what is about the whole page.
+  `click` itself is nil for a keyboard trigger and with an open selection;
+  a click in another window than the buffer's (from the gitsuite dashboard into
+  the window beside it, say), on a winbar, status line or border opens nothing.
 - `bind_buffer` loads the kit menu at trigger time, not at bind time — safe
   to call from a plugin's setup path.
 - Consumers never call the renderer themselves. `entry`/`group`/`submenu`
