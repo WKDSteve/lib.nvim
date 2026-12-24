@@ -122,8 +122,11 @@ end
 ---`www.` target counts as `https`). Pass it when `target` comes from untrusted text such as a
 ---Markdown link: without it every scheme reaches the registered handler, on Windows also
 ---`ms-msdt:` or `search-ms:`. Paths are not affected.
+---
+---`opts.literal` is for the real name of a file (a buffer name, a directory entry): never a URL, and
+---`$NAME` in it is no variable; only a leading "~/" is resolved. A missing file is an error.
 ---@param target string
----@param opts? { on_exit?: fun(code: integer), schemes?: string[] }
+---@param opts? { on_exit?: fun(code: integer), schemes?: string[], literal?: boolean }
 ---@return boolean ok
 ---@return string|nil err
 return function(target, opts)
@@ -132,6 +135,16 @@ return function(target, opts)
   end
 
   opts = opts or {}
+
+  if opts.literal then
+    -- absolute, so nothing below takes the name for a URL
+    local literal = require("lib.nvim.fs.literal")
+    target = literal.normalize(literal.absolute(target))
+    -- a name that is gone would have its variables expanded and open another file
+    if not (vim.uv or vim.loop).fs_lstat(target) then
+      return false, "no such file or directory: " .. target
+    end
+  end
 
   if opts.schemes ~= nil then
     local allowed, why = scheme_allowed(target, opts.schemes)

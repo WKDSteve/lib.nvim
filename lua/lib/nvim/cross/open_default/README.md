@@ -63,6 +63,17 @@ Names match in any case, and a bare `www.` target counts as `https`. Paths are
 not judged. A value that is not a list of strings returns `false` and opens
 nothing, so a typo cannot turn the limit off.
 
+## `opts.literal`
+
+For the real name of a file, such as a buffer name or a directory entry: it is never
+taken for a URL, `$NAME` in it is no variable, and only a leading `~/` is resolved.
+
+```lua
+open_default(vim.api.nvim_buf_get_name(0), { literal = true })
+```
+
+A file that does not exist returns `false, "no such file or directory: …"`.
+
 ## `opts.on_exit`
 
 By default the opener is spawned detached (via `lib.nvim.cross.run.run_detached`)
