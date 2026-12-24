@@ -250,6 +250,19 @@ return function(H)
     eq(files_of(require("lib.nvim.dev.notify_scan").scan(repos)), both, "notify_scan")
     local groups = require("lib.nvim.dev.duplicates").scan(repos)
     eq(groups[1] and table.concat(groups[1].repos, " "), "one.nvim two.nvim", "duplicates")
+
+    -- ── scans that used glob ────────────────────────────────────────────
+    write(real .. "/audit/lua/a.lua", 'vim.api.nvim_create_user_command("RealOnly", f, {})\n')
+    write(other .. "/audit/lua/a.lua", 'vim.api.nvim_create_user_command("OtherOnly", f, {})\n')
+    local sites = require("lib.nvim.dev.registration_audit").scan(real .. "/audit/", "usercmd")
+    eq(#sites, 1, "registration_audit: one site")
+    eq(sites[1].key, "RealOnly", "registration_audit: of the root itself")
+
+    write(repos .. "/demo.nvim/lua/demo/menu.lua", 'entry("Real label")\n')
+    local findings = require("lib.nvim.contextmenu.catalog.drift").check(repos, {
+      { id = "demo.x", plugin = "demo", label = "Real label" },
+    })
+    eq(#findings, 0, "catalog drift: the text of the checkout itself")
   end
 
   vim.env.LIB_REAL_SPEC = "val"
