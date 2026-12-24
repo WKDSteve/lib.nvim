@@ -14,6 +14,8 @@
 --- correlating data with a specific repo (a plugin's own checkout, one row of
 --- a multi-repo overview, a file's containing repo).
 
+local safe = require("lib.nvim.git.safe")
+
 local M = {}
 
 -- =========================================================
@@ -146,7 +148,21 @@ local PATHSPEC_ENV = {
 }
 
 ---@internal
---- Build `{ bin, ["--no-optional-locks",] ["-C", dir,] ...args }`. An absent or
+---@param opts any
+---@param level integer Error level: whose line the message names.
+local function check_opts(opts, level)
+  if opts ~= nil and type(opts) ~= "table" then
+    error(
+      ("lib.nvim.git: `opts` must be a table like { dir = ... }, got %s -- `git_cmd` is now the last parameter"):format(
+        type(opts)
+      ),
+      level
+    )
+  end
+end
+
+---@internal
+--- Build `{ bin, [switches,] ["--no-optional-locks",] ["-C", dir,] ...args }`. An absent or
 --- empty `opts.dir` leaves git to use the cwd.
 ---
 --- `opts` must be a table (or nil). A string there is the pre-`opts.dir`
@@ -166,33 +182,48 @@ local PATHSPEC_ENV = {
 --- many users set globally since git 2.38.1) beats `protocol.allow`, but not
 --- `GIT_ALLOW_PROTOCOL`. Without a usable transport a partial clone's lazy fetch
 --- cannot reach its remote -- the object it needs is reported missing instead.
+---
+--- `purpose` picks the switches that keep the repository from starting programs
+--- (`lib.nvim.git.safe`): "read" for a query, "act" for what changes something.
+---@param purpose Lib.Git.Purpose
 ---@param bin string
 ---@param opts Lib.Git.Opts|nil
 ---@param args string[]
 ---@param read_only? boolean
 ---@return string[]
-local function git_argv(bin, opts, args, read_only)
-  if opts ~= nil and type(opts) ~= "table" then
-    error(
-      ("lib.nvim.git: `opts` must be a table like { dir = ... }, got %s -- `git_cmd` is now the last parameter"):format(
-        type(opts)
-      ),
-      3
-    )
-  end
+local function git_argv(purpose, bin, opts, args, read_only)
+  check_opts(opts, 4)
   local argv = { bin }
   if opts and opts.no_lazy_fetch then
     vim.list_extend(argv, { "-c", "protocol.allow=never" })
   end
+  local tail = {}
   if read_only then
-    argv[#argv + 1] = "--no-optional-locks"
+    tail[1] = "--no-optional-locks"
   end
   local dir = opts and opts.dir or nil
   if dir and dir ~= "" then
-    argv[#argv + 1] = "-C"
-    argv[#argv + 1] = dir
+    vim.list_extend(tail, { "-C", dir })
   end
-  return vim.list_extend(argv, args)
+  vim.list_extend(tail, args)
+  -- the switches stand in front of `-C <dir>`: the verb follows it
+  return vim.list_extend(
+    argv,
+    safe.args(purpose, tail, {
+      env = opts and opts.env,
+      untrusted = opts and opts.untrusted,
+      ask_fsmonitor = function(on_done)
+        M.run_async(
+          { "config", "--bool", "--get", "core.fsmonitor" },
+          { dir = dir, timeout_ms = 5000 },
+          function(res)
+            on_done(res.ok and vim.trim(res.stdout) == "true")
+          end,
+          bin
+        )
+      end,
+    })
+  )
 end
 
 -- =========================================================
@@ -202,6 +233,7 @@ end
 --- Options shared by every function that can target a repo other than the cwd.
 ---@class Lib.Git.Opts
 ---@field dir? string Run as `git -C <dir>` instead of against the cwd.
+---@field untrusted? boolean Nobody vouched for the repository: a reading call also ignores a textconv and an external diff of the user's own configuration, and `fetch_async` (or `run_async` with the verb `fetch`) runs without hooks, maintenance, submodules and the `ext::` transport; `fetch_async` refuses it where the repository names a program for it. See `lib.nvim.git.safe`.
 ---@field ignored? boolean Also list ignored paths (`git status --ignored`). Only honoured by `status_porcelain`/`status_porcelain_async`; every other function ignores it.
 
 --- Check if the current working directory (or `opts.dir`) is inside a Git work-tree.
@@ -209,7 +241,8 @@ end
 ---@param git_cmd? string Optional git binary (defaults to "git")
 ---@return boolean
 function M.in_git_repo(opts, git_cmd)
-  local out = git_system(git_argv(git_cmd or "git", opts, { "rev-parse", "--is-inside-work-tree" }))
+  local out =
+    git_system(git_argv("read", git_cmd or "git", opts, { "rev-parse", "--is-inside-work-tree" }))
   return out == "true"
 end
 
@@ -218,7 +251,7 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.repo_root(opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "rev-parse", "--show-toplevel" }))
+  return git_system(git_argv("read", git_cmd or "git", opts, { "rev-parse", "--show-toplevel" }))
 end
 
 --- Get the current branch name.
@@ -227,7 +260,7 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.current_branch(opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "symbolic-ref", "--short", "HEAD" }))
+  return git_system(git_argv("read", git_cmd or "git", opts, { "symbolic-ref", "--short", "HEAD" }))
 end
 
 --- Check out an existing local branch or other revision (`git checkout
@@ -255,7 +288,7 @@ function M.checkout(name, opts, git_cmd)
   if type(name) ~= "string" or name == "" or name:sub(1, 1) == "-" then
     return false, ("git checkout: invalid revision %s"):format(vim.inspect(name))
   end
-  local argv = git_argv(git_cmd or "git", opts, { "checkout", name })
+  local argv = git_argv("act", git_cmd or "git", opts, { "checkout", name })
   local res = runner.blocking_result(argv)
   if res.ok then
     return true, nil
@@ -270,7 +303,7 @@ end
 ---@param git_cmd? string
 ---@return boolean
 function M.is_detached_head(opts, git_cmd)
-  local out = git_system(git_argv(git_cmd or "git", opts, { "symbolic-ref", "-q", "HEAD" }))
+  local out = git_system(git_argv("read", git_cmd or "git", opts, { "symbolic-ref", "-q", "HEAD" }))
   if out ~= nil then
     return false
   end
@@ -285,7 +318,8 @@ end
 ---@param git_cmd? string
 ---@return boolean
 function M.is_dirty(opts, git_cmd)
-  local out = git_system(git_argv(git_cmd or "git", opts, { "status", "--porcelain" }, true))
+  local out =
+    git_system(git_argv("read", git_cmd or "git", opts, { "status", "--porcelain" }, true))
   return out ~= nil
 end
 
@@ -297,7 +331,7 @@ end
 ---@return boolean
 function M.is_tracked(path, opts, git_cmd)
   local args = { "--literal-pathspecs", "ls-files", "--error-unmatch", "--", path }
-  return git_system(git_argv(git_cmd or "git", opts, args), { env = PATHSPEC_ENV }) ~= nil
+  return git_system(git_argv("read", git_cmd or "git", opts, args), { env = PATHSPEC_ENV }) ~= nil
 end
 
 --- Get the upstream branch of the current branch.
@@ -307,6 +341,7 @@ end
 function M.upstream(opts, git_cmd)
   return git_system(
     git_argv(
+      "read",
       git_cmd or "git",
       opts,
       { "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}" }
@@ -320,7 +355,12 @@ end
 ---@return boolean ahead, boolean behind
 function M.ahead_behind(opts, git_cmd)
   local out = git_system(
-    git_argv(git_cmd or "git", opts, { "rev-list", "--left-right", "--count", "HEAD...@{u}" })
+    git_argv(
+      "read",
+      git_cmd or "git",
+      opts,
+      { "rev-list", "--left-right", "--count", "HEAD...@{u}" }
+    )
   )
   if not out then
     return false, false
@@ -337,7 +377,7 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.head_hash(opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "rev-parse", "HEAD" }))
+  return git_system(git_argv("read", git_cmd or "git", opts, { "rev-parse", "HEAD" }))
 end
 
 --- Get the tree id of HEAD (`git rev-parse HEAD^{tree}`). Unlike the commit
@@ -347,7 +387,7 @@ end
 ---@param git_cmd? string
 ---@return string|nil # nil outside a repo or without commits
 function M.tree_hash(opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "rev-parse", "HEAD^{tree}" }))
+  return git_system(git_argv("read", git_cmd or "git", opts, { "rev-parse", "HEAD^{tree}" }))
 end
 
 --- Get the short hash of HEAD.
@@ -355,7 +395,7 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.head_short_hash(opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "rev-parse", "--short", "HEAD" }))
+  return git_system(git_argv("read", git_cmd or "git", opts, { "rev-parse", "--short", "HEAD" }))
 end
 
 --- The nearest reachable tag (`git describe --tags`), or the short hash if
@@ -367,7 +407,7 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.describe(opts, git_cmd)
-  return git_system(git_argv(git_cmd or "git", opts, { "describe", "--tags", "--always" }))
+  return git_system(git_argv("read", git_cmd or "git", opts, { "describe", "--tags", "--always" }))
 end
 
 --- One-shot repo identity snapshot for an arbitrary directory. Takes an
@@ -380,14 +420,9 @@ end
 ---@param git_cmd? string
 ---@return { branch: string|nil, version: string|nil, commit: string|nil }
 function M.info(dir, git_cmd)
-  local bin = git_cmd or "git"
   ---@internal
   local function run(args)
-    local argv = { bin, "-C", dir }
-    for _, a in ipairs(args) do
-      argv[#argv + 1] = a
-    end
-    return git_system(argv)
+    return git_system(git_argv("read", git_cmd or "git", { dir = dir }, args))
   end
   return {
     -- `nil` in detached HEAD, same as `current_branch` above.
@@ -401,17 +436,15 @@ function M.info(dir, git_cmd)
 end
 
 ---@internal
---- The `for-each-ref` of `refs`/`refs_async`: what comes after `git` (with
---- `-C dir` when given) and the wanted groups in their order; `nil` when no
---- group is wanted.
+--- The `for-each-ref` of `refs`/`refs_async`: what comes after `git` and the
+--- wanted groups in their order; `nil` when no group is wanted.
 ---
 --- One `for-each-ref` for every wanted group (it used to be one process per
 --- group: three synchronous starts, ~75 ms on Windows, on the first <Tab>).
----@param dir string|nil
 ---@param opts { branches?: boolean, remotes?: boolean, tags?: boolean, limit?: integer }
 ---@return string[]|nil args
 ---@return string[] kinds
-local function refs_job(dir, opts)
+local function refs_job(opts)
   local kinds = {} ---@type string[]
   if opts.branches ~= false then
     kinds[#kinds + 1] = "heads"
@@ -425,12 +458,7 @@ local function refs_job(dir, opts)
   if #kinds == 0 then
     return nil, kinds
   end
-  local args = {}
-  if dir and dir ~= "" then
-    args[#args + 1] = "-C"
-    args[#args + 1] = dir
-  end
-  vim.list_extend(args, { "for-each-ref", "--sort=-creatordate", "--format=%(refname)" })
+  local args = { "for-each-ref", "--sort=-creatordate", "--format=%(refname)" }
   for _, kind in ipairs(kinds) do
     args[#args + 1] = "refs/" .. kind .. "/"
   end
@@ -504,12 +532,11 @@ end
 ---@return string[] # Possibly empty — a fresh repo with no commits has no refs, and neither does a non-repo.
 function M.refs(dir, opts, git_cmd)
   opts = opts or {}
-  local args, kinds = refs_job(dir, opts)
+  local args, kinds = refs_job(opts)
   if not args then
     return {}
   end
-  local argv = { git_cmd or "git" }
-  vim.list_extend(argv, args)
+  local argv = git_argv("read", git_cmd or "git", { dir = dir }, args)
   return refs_parse(git_system(argv), kinds, opts)
 end
 
@@ -758,7 +785,7 @@ local function status_argv(opts, bin)
   if opts and opts.ignored then
     args[#args + 1] = "--ignored"
   end
-  return git_argv(bin, opts, args, true)
+  return git_argv("read", bin, opts, args, true)
 end
 
 ---@internal
@@ -837,7 +864,7 @@ end
 function M.remote_url(remote, opts, git_cmd)
   -- `--`: a remote name is caller data and must not be readable as an option.
   return git_system(
-    git_argv(git_cmd or "git", opts, { "remote", "get-url", "--", remote or "origin" })
+    git_argv("read", git_cmd or "git", opts, { "remote", "get-url", "--", remote or "origin" })
   )
 end
 
@@ -854,7 +881,7 @@ function M.relative_path(path, opts, git_cmd)
   -- the path is a name, not a pathspec: `note[12].md` answered with `note1.md`, too
   local args =
     { "--literal-pathspecs", "-c", "core.quotePath=false", "ls-files", "--full-name", "--", path }
-  return git_system(git_argv(git_cmd or "git", opts, args), { env = PATHSPEC_ENV })
+  return git_system(git_argv("read", git_cmd or "git", opts, args), { env = PATHSPEC_ENV })
 end
 
 --- The current ref for an explicit directory: the branch name, or (detached
@@ -866,12 +893,8 @@ end
 ---@param git_cmd? string
 ---@return string|nil
 function M.current_ref(dir, git_cmd)
-  local bin = git_cmd or "git"
-  local branch = git_system({ bin, "-C", dir, "symbolic-ref", "--short", "HEAD" })
-  if branch then
-    return branch
-  end
-  return git_system({ bin, "-C", dir, "rev-parse", "--short", "HEAD" })
+  local opts = { dir = dir }
+  return M.current_branch(opts, git_cmd) or M.head_short_hash(opts, git_cmd)
 end
 
 ---@internal
@@ -905,7 +928,7 @@ end
 ---@param git_cmd? string Git binary for the fallback.
 ---@return string|nil
 function M.remote_url_fast(remote, opts, git_cmd)
-  git_argv("git", opts, {}) -- the same `opts` check as every other function
+  check_opts(opts, 3) -- the same `opts` check as every other function
   local name = remote or "origin"
   local dir = abs_dir(opts and opts.dir)
   if not dir then
@@ -932,7 +955,7 @@ function M.current_ref_fast(dir, git_cmd)
   return require("lib.nvim.git.files").current_ref(abs, function(detached)
     if detached then
       -- `current_ref` would first try `symbolic-ref`, which must fail here.
-      return git_system({ git_cmd or "git", "-C", abs, "rev-parse", "--short", "HEAD" })
+      return M.head_short_hash({ dir = abs }, git_cmd)
     end
     return M.current_ref(abs, git_cmd)
   end)
@@ -949,7 +972,7 @@ end
 ---@param git_cmd? string Git binary for the fallback.
 ---@return string|nil
 function M.head_hash_fast(opts, git_cmd)
-  git_argv("git", opts, {}) -- the same `opts` check as every other function
+  check_opts(opts, 3) -- the same `opts` check as every other function
   local dir = abs_dir(opts and opts.dir)
   if not dir then
     return nil
@@ -973,7 +996,7 @@ end
 ---@param git_cmd? string Git binary for the fallback.
 ---@return boolean ahead, boolean behind
 function M.ahead_behind_fast(opts, git_cmd)
-  git_argv("git", opts, {})
+  check_opts(opts, 3)
   local dir = abs_dir(opts and opts.dir)
   if not dir then
     return false, false
@@ -1023,11 +1046,13 @@ local function show_argv(rev, path, opts, bin)
 
   local where, rel = opts, path
   if is_absolute(path) then
-    where, rel = { dir = vim.fs.dirname(path) }, vim.fs.basename(path)
+    where = { dir = vim.fs.dirname(path), untrusted = opts and opts.untrusted }
+    rel = vim.fs.basename(path)
   elseif vim.fn.has("win32") == 1 then
     rel = (rel:gsub("\\", "/"))
   end
-  return git_argv(bin, where, { "show", ("%s:./%s"):format(rev, rel) }), ("%s:%s"):format(rev, path)
+  return git_argv("read", bin, where, { "show", ("%s:./%s"):format(rev, rel) }),
+    ("%s:%s"):format(rev, path)
 end
 
 ---@internal
@@ -1162,7 +1187,14 @@ local function run_argv_for(args, opts, git_cmd)
   if type(args) ~= "table" or #args == 0 then
     error('lib.nvim.git.run: `args` must be a non-empty list of strings, e.g. { "log", "-1" }', 3)
   end
-  return git_argv(git_cmd or "git", opts, args, opts ~= nil and opts.read_only == true)
+  check_opts(opts, 4)
+  return git_argv(
+    safe.purpose(args, opts),
+    git_cmd or "git",
+    opts,
+    args,
+    opts ~= nil and opts.read_only == true
+  )
 end
 
 ---@internal
@@ -1276,7 +1308,7 @@ function M.refs_async(dir, opts, on_done, git_cmd)
       end
     end,
   }
-  local args, kinds = refs_job(dir, opts)
+  local args, kinds = refs_job(opts)
   if not args then
     vim.schedule(function()
       if not stopped then
@@ -1285,7 +1317,7 @@ function M.refs_async(dir, opts, on_done, git_cmd)
     end)
     return handle
   end
-  job = M.run_async(args, { timeout_ms = opts.timeout_ms }, function(res)
+  job = M.run_async(args, { dir = dir, timeout_ms = opts.timeout_ms }, function(res)
     if stopped then
       return
     end
@@ -1631,7 +1663,7 @@ local function log_argv(range, opts, bin)
     -- magic. `opts.pathspecs = true` asks for that on purpose.
     args[#args + 1] = opts.pathspecs and path or (":(literal)" .. path)
   end
-  return git_argv(bin, opts, args, true)
+  return git_argv("read", bin, opts, args, true)
 end
 
 ---@internal
@@ -2255,17 +2287,13 @@ end
 ---@param bin string
 ---@return string[]
 local function blame_argv(path, opts, bin)
-  local argv = { bin }
-  if opts.dir and opts.dir ~= "" then
-    vim.list_extend(argv, { "-C", opts.dir })
-  end
-  vim.list_extend(argv, { "blame", "--porcelain" })
+  local args = { "blame", "--porcelain" }
   if opts.first and opts.last then
-    argv[#argv + 1] = "-L"
-    argv[#argv + 1] = ("%d,%d"):format(opts.first, opts.last)
+    args[#args + 1] = "-L"
+    args[#args + 1] = ("%d,%d"):format(opts.first, opts.last)
   end
-  vim.list_extend(argv, { "--", path })
-  return argv
+  vim.list_extend(args, { "--", path })
+  return git_argv("read", bin, opts, args)
 end
 
 ---@internal
@@ -2367,14 +2395,23 @@ end
 --- failure (`err` = "git fetch failed (exit code 143)" for SIGTERM), never a
 --- success; so is a git that cannot be started (`err` = the reason). `on_done`
 --- still fires once after `stop()` -- with that failure.
+---
+--- The repository's own settings are used: hooks, `core.sshCommand`, a credential helper. With `opts.untrusted` no
+--- hook runs and the fetch is refused, with the setting in `err`, where the repository itself names a program for it.
 ---@param opts? Lib.Git.NetOpts
 ---@param on_done fun(ok: boolean, err: string|nil, changed: boolean|nil)
 ---@param git_cmd? string
 ---@return { stop: fun() } handle
 function M.fetch_async(opts, on_done, git_cmd)
-  local argv = git_argv(git_cmd or "git", opts, { "fetch", "--all", "--prune" })
+  local untrusted = opts ~= nil and type(opts) == "table" and opts.untrusted == true
+  local argv = git_argv(
+    untrusted and "fetch" or "act",
+    git_cmd or "git",
+    opts,
+    { "fetch", "--all", "--prune" }
+  )
   local ropts = net_ropts(opts)
-  return run_sync_async(argv, function(ok, _stdout, code, stderr, timed_out)
+  local function finished(ok, _stdout, code, stderr, timed_out)
     if not ok then
       on_done(false, net_err("fetch", stderr, code, timed_out, ropts))
       return
@@ -2393,7 +2430,35 @@ function M.fetch_async(opts, on_done, git_cmd)
       changed = fetch_moved_ref(stderr)
     end
     on_done(true, nil, changed)
-  end, nil, ropts)
+  end
+  if not untrusted then
+    return run_sync_async(argv, finished, nil, ropts)
+  end
+  ---@cast opts Lib.Git.NetOpts
+  local active ---@type { stop: fun() }
+  active = safe.check_fetch(
+    function(args, done)
+      return M.run_async(
+        args,
+        { dir = opts.dir, env = opts.env, read_only = true, timeout_ms = 5000 },
+        done,
+        git_cmd
+      )
+    end,
+    nil,
+    function(refused_why)
+      if refused_why then
+        on_done(false, refused_why)
+        return
+      end
+      active = run_sync_async(argv, finished, nil, ropts)
+    end
+  )
+  return {
+    stop = function()
+      active.stop()
+    end,
+  }
 end
 
 ---@internal
@@ -2446,7 +2511,7 @@ local function head_hash_async(opts, on_done, git_cmd)
       }
     end
   end
-  local argv = git_argv(git_cmd or "git", opts, { "rev-parse", "HEAD" })
+  local argv = git_argv("read", git_cmd or "git", opts, { "rev-parse", "HEAD" })
   -- same environment and deadline as the pull it brackets: a `GIT_DIR` in `opts.env`
   -- must not make the before/after comparison look at another repository
   return run_sync_async(argv, function(ok, stdout, code, _stderr, timed_out)
@@ -2519,7 +2584,7 @@ function M.pull_async(opts, on_done, git_cmd)
     if cancelled then
       return
     end
-    local argv = git_argv(git_cmd or "git", opts, { "pull", "--ff-only" })
+    local argv = git_argv("act", git_cmd or "git", opts, { "pull", "--ff-only" })
     local ropts = net_ropts(opts)
     active.stop = run_sync_async(argv, function(ok, _stdout, code, stderr, timed_out)
       if cancelled then
@@ -2567,7 +2632,7 @@ end
 ---@param git_cmd? string
 ---@return { stop: fun() } handle
 function M.push_async(opts, on_done, git_cmd)
-  local argv = git_argv(git_cmd or "git", opts, { "push" })
+  local argv = git_argv("act", git_cmd or "git", opts, { "push" })
   local ropts = net_ropts(opts)
   return run_sync_async(argv, function(ok, _stdout, code, stderr, timed_out)
     if not ok then
@@ -2688,7 +2753,7 @@ end
 ---@param git_cmd string|nil
 ---@return { stop: fun() }
 local function write_async(what, args, opts, input, on_done, git_cmd)
-  local argv = git_argv(git_cmd or "git", opts, args)
+  local argv = git_argv("act", git_cmd or "git", opts, args)
   local ropts = with_pathspec_env(runner_opts(opts))
   return exec_async(argv, input, ropts, function(res)
     local out = vim.trim(res.stdout or "")
