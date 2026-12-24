@@ -123,6 +123,19 @@ local function windows_target(target)
   return (absolute:gsub("/", "\\"))
 end
 
+--- The argv that opens a URL on Windows. rundll32 reads the rest of its command line as the
+--- address, so a double quote goes as `%22`, and an address with a control character is refused.
+---@internal
+---@param url string
+---@return string[]|nil argv
+---@return string|nil err
+local function url_argv(url)
+  if url:find("%c") then
+    return nil, "the address contains a control character"
+  end
+  return { "rundll32.exe", "url.dll,FileProtocolHandler", (url:gsub('"', "%%22")) }
+end
+
 ---Open `target` (a filesystem path or URL) with the system default handler.
 ---
 ---`opts.on_exit`, when given, runs the opener **attached** (via `jobstart`)
@@ -170,7 +183,7 @@ return function(target, opts)
   local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
   local is_macos = require("lib.nvim.cross.platform.is_macos")()
 
-  local cmd
+  local cmd, err
 
   if is_windows and not is_wsl then
     if looks_like_url(target) then
@@ -181,7 +194,7 @@ return function(target, opts)
       -- it and opens the Documents folder instead -- in a hidden window, since children
       -- start hidden -- while exiting 1 exactly as on success. Measured 2026-10-14 against
       -- Chrome: `https://x/plain` opened, `https://x/?q=1` and `https://x/a&b=1` did not.
-      cmd = { "rundll32.exe", "url.dll,FileProtocolHandler", target }
+      cmd, err = url_argv(target)
     else
       -- a file or folder: explorer.exe hands it to the registered handler with no cmd.exe
       -- re-tokenizing in between
@@ -189,7 +202,7 @@ return function(target, opts)
     end
   elseif is_wsl then
     if looks_like_url(target) then
-      cmd = { "rundll32.exe", "url.dll,FileProtocolHandler", target }
+      cmd, err = url_argv(target)
     else
       local win_path = wsl_to_win_path(local_target(target))
       if win_path then
@@ -207,6 +220,10 @@ return function(target, opts)
       return false, "xdg-open not found — install xdg-utils"
     end
     cmd = { "xdg-open", local_target(target) }
+  end
+
+  if not cmd then
+    return false, err
   end
 
   if opts.on_exit then
