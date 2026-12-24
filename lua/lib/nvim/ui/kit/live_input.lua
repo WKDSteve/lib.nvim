@@ -26,6 +26,8 @@ function M.open(opts)
   opts = opts or {}
 
   local title = opts.title or opts.prompt
+  -- One line, as in `kit.input`: a newline in a buffer line is an error in `nvim_buf_set_lines`.
+  local default = (tostring(opts.default or ""):gsub("[\r\n]+", " "))
   -- A float's title is drawn within its content width; a title longer than
   -- the default 40 cols gets silently truncated by Neovim (with a leading
   -- ellipsis) instead of wrapping, so widen the box to fit it.
@@ -33,7 +35,7 @@ function M.open(opts)
 
   local surf = surface.open({
     modal = true,
-    lines = { opts.default or "" },
+    lines = { default },
     theme = opts.theme,
     title = title,
     width = opts.width or math.max(40, title_width),
@@ -64,7 +66,7 @@ function M.open(opts)
     if not api.nvim_buf_is_valid(bufnr) then
       return ""
     end
-    return api.nvim_buf_get_lines(bufnr, 0, 1, false)[1] or ""
+    return input.read_line(bufnr)
   end
 
   local change = debounce.new(function()
@@ -75,6 +77,7 @@ function M.open(opts)
   local stop_timer = change.cancel
 
   local function schedule_change()
+    input.keep_one_line(bufnr, surf.winid)
     change.call()
   end
 
@@ -123,7 +126,7 @@ function M.open(opts)
 
   -- Place the cursor at end of the default text and enter insert mode.
   if surf:is_valid() then
-    api.nvim_win_set_cursor(surf.winid, { 1, #(opts.default or "") })
+    api.nvim_win_set_cursor(surf.winid, { 1, #default })
     -- A prompt that closes while its callback opens this one must leave Insert mode on.
     input.mark_opened()
     vim.cmd("startinsert!")
