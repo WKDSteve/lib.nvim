@@ -32,6 +32,18 @@ return function(H)
   eq(audit.scan(root, "usercmd")[2].line, 2, "with the line")
   eq(keys(audit.scan(root, "diagnostic")), "reg_handler reg/other", "handlers are assignments")
 
+  -- A comma is part of a folder's name. `globpath` splits its first argument there and `glob_escape` leaves it as it
+  -- is, so such a root has to be listed: `<base>/with` is the folder the split would have scanned instead.
+  local base = vim.fn.tempname()
+  for dir, cmd in pairs({ ["with,comma"] = "RegComma", with = "RegSplit" }) do
+    vim.fn.mkdir(base .. "/" .. dir .. "/lua", "p")
+    vim.fn.writefile(
+      { ('vim.api.nvim_create_user_command("%s", f, {})'):format(cmd) },
+      base .. "/" .. dir .. "/lua/a.lua"
+    )
+  end
+  eq(keys(audit.scan(base .. "/with,comma", "usercmd")), "RegComma", "a comma in the root")
+
   local leader = vim.g.mapleader
   vim.g.mapleader = " "
   vim.api.nvim_create_user_command("RegHere", function() end, {})
