@@ -29,6 +29,33 @@ return function(H)
   local health = require("lib.nvim.deps.health")
   local detect = require("lib.nvim.deps.detect")
 
+  -- an empty value is the same as a field that is not there
+  do
+    local result = spec.parse_markdown(table.concat({
+      "```install-tool",
+      "bin: rg",
+      "why: search",
+      "required:",
+      "files: ~",
+      "probe: null",
+      "see:",
+      "bin_alternatives:",
+      "  - ripgrep",
+      "  -",
+      "pkg:",
+      "  winget: BurntSushi.ripgrep",
+      "  brew:",
+      "```",
+    }, "\n"))
+    eq(#result.errors, 0, "parse_markdown: empty values are no errors")
+    local tool = result.tools[1]
+    eq(tool.required, false, "parse_markdown: empty 'required' is the default")
+    eq(tool.files, nil, "parse_markdown: empty 'files' is absent")
+    eq(tool.probe, nil, "parse_markdown: empty 'probe' is absent")
+    eq(#tool.bin_alternatives, 1, "parse_markdown: an empty list item is skipped")
+    eq(tool.pkg.brew, nil, "parse_markdown: an empty 'pkg' entry is absent")
+  end
+
   -- ------------------------------------------------------------- parse_markdown
   do
     local text = [[
