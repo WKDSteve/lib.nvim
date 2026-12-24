@@ -139,6 +139,21 @@ return function(H)
     eq(after(whole, { 1, 0 }, { 3, 0 }, case[2]), case[3], "whole lines: " .. case[1])
   end
 
+  -- the text up to the end of the buffer goes: the mark ends behind the last line
+  for _, case in ipairs({
+    { "its last line", { "a", "b", "c" }, { 2, 1 }, 2, 3 },
+    { "its last line, an empty one", { "a", "b", "" }, { 2, 0 }, 2, 3 },
+    { "all of it", { "a", "b", "c" }, { 2, 1 }, 1, 3 },
+  }) do
+    eq(
+      after(case[2], { 1, 0 }, case[3], function(buf)
+        api.nvim_buf_set_lines(buf, case[4], case[5], false, {})
+      end),
+      "nil",
+      "range at the end of the buffer: " .. case[1]
+    )
+  end
+
   -- ── the buffer ──────────────────────────────────────────────────────────────
   local file = vim.fn.tempname() .. "-hold.txt"
   vim.fn.writefile(LINES, file)

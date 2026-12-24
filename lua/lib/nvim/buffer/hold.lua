@@ -80,6 +80,10 @@ local function hold_range(buf, from, to)
     if not at or at[3] < at[1] or (at[3] == at[1] and at[4] < at[2]) then
       return nil
     end
+    -- With the last line of the buffer gone, the mark ends one line behind the text.
+    if at[3] >= api.nvim_buf_line_count(buf) then
+      return nil
+    end
     return vim.deep_equal(api.nvim_buf_get_text(buf, at[1], at[2], at[3], at[4], {}), text) and at
       or nil
   end
