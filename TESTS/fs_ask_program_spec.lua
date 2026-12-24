@@ -42,6 +42,42 @@ return function(H)
       press("y")
       eq(started, 1, "yes")
 
+      -- what the composer hands on for a name like `$NAME`: the file that is asked about is the one meant
+      if vim.fn.has("win32") == 0 then
+        local validate = require("lib.nvim.bindings.usercmd.composer.argtypes").get("FILE").validate
+        local function question(typed)
+          local _, value = validate(typed)
+          eq(ask_program(value, open), nil, "asked: " .. typed)
+          local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), ""):gsub("%s+", "")
+          press("<CR>")
+          return text
+        end
+        vim.env.LIB_ASK_PROGRAM = "val"
+        for _, name in ipairs({ "$LIB_ASK_PROGRAM", "val" }) do
+          vim.fn.mkdir(dir .. "/" .. name, "p")
+        end
+        vim.fn.writefile({ "x" }, dir .. "/$LIB_ASK_PROGRAM/a.exe")
+        vim.fn.writefile({ "x" }, dir .. "/val/a.exe")
+        vim.fn.writefile({ "x" }, dir .. "/val/b.exe")
+        assert(vim.uv.fs_symlink(dir .. "/val/b.exe", dir .. "/$LIB_ASK_PROGRAM/b.exe"))
+
+        local text = question(dir .. "/$LIB_ASK_PROGRAM/a.exe")
+        ok(text:find("/$LIB_ASK_PROGRAM/a.exe", 1, true), "the file as it is named")
+        ok(not text:find("whichis", 1, true), "it is no link")
+        text = question(dir .. "/$LIB_ASK_PROGRAM/b.exe")
+        ok(text:find("whichis", 1, true), "a link says so")
+        ok(text:find("/val/b.exe", 1, true), "and what it leads to")
+        local cwd = vim.uv.cwd()
+        vim.uv.chdir(dir)
+        local went, why_not = pcall(function()
+          text = question("./$LIB_ASK_PROGRAM/a.exe")
+          ok(text:find("$LIB_ASK_PROGRAM/a.exe", 1, true), "a candidate of the working directory")
+          ok(not text:find("whichis", 1, true), "it is no link either")
+        end)
+        vim.uv.chdir(cwd)
+        assert(went, why_not)
+      end
+
       started, uis = 0, {}
       local why
       eq(
@@ -55,6 +91,7 @@ return function(H)
       ok(why and why:find("tool.exe", 1, true), "and it is said")
     end)
   end)
+  vim.env.LIB_ASK_PROGRAM = nil
   vim.fn.delete(dir, "rf")
   if not done then
     error(err, 0)
