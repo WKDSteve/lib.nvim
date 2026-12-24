@@ -159,7 +159,7 @@ local function is_absolute(path)
 end
 
 ---@class Lib.Git.Safe.Config
----@field text string      The configuration files of the repository, lower case, one after the other.
+---@field text string      The configuration files, lower case, one after the other, each ending with a line break.
 ---@field unsure boolean   Some of it could not be read: take everything as named.
 ---@field gitdirs string[] The git directories looked at.
 
@@ -183,7 +183,7 @@ local function add_file(cfg, path, seen)
     return
   end
   local lower = text:lower()
-  cfg.text = cfg.text .. "\n" .. lower
+  cfg.text = cfg.text .. "\n" .. lower .. "\n"
   if not lower:find("%[%s*include") then
     return
   end
@@ -194,11 +194,14 @@ local function add_file(cfg, path, seen)
       return
     end
     local value = vim.trim(text:match("^[^\r\n]*", eq + 1))
-    value = (value:match('^"([^"]*)"$') or value):gsub("\\\\", "/")
+    value = value:match('^"([^"]*)"$') or value
+    if package.config:sub(1, 1) == "\\" then
+      value = value:gsub("\\\\", "/")
+    end
     if value:sub(1, 2) == "~/" then
       value = (uv.os_homedir() or "") .. value:sub(2)
     end
-    if value:find('["\\#;]') or value:sub(1, 1) == "~" or value:sub(1, 2) == "%(" then
+    if value:find('["\\#;%c]') or value:sub(1, 1) == "~" or value:sub(1, 2) == "%(" then
       cfg.unsure = true
     elseif value ~= "" then
       add_file(cfg, is_absolute(value) and value or (vim.fs.dirname(path) .. "/" .. value), seen)
@@ -215,7 +218,7 @@ local function add_gitdir(cfg, gitdir, seen)
   add_file(cfg, gitdir .. "/config", seen)
   add_file(cfg, gitdir .. "/config.worktree", seen)
   local common = read(gitdir .. "/commondir")
-  common = common and vim.trim(common) or ""
+  common = common and common:gsub("[\r\n]+$", "") or "" -- like git: a blank belongs to the name
   if common ~= "" then
     add_file(cfg, (is_absolute(common) and common or (gitdir .. "/" .. common)) .. "/config", seen)
   end
@@ -250,7 +253,7 @@ function M.repo_config(dir, env)
       add_gitdir(cfg, base .. "/.git", seen)
     elseif st then
       local text, unsure = read(base .. "/.git")
-      local target = text and text:match("^gitdir:%s*(.-)%s*$")
+      local target = text and text:match("^gitdir: (.-)[\r\n]*$")
       cfg.unsure = cfg.unsure or unsure == true
       if target and target ~= "" then
         add_gitdir(cfg, is_absolute(target) and target or (base .. "/" .. target), seen)
@@ -267,13 +270,40 @@ function M.repo_config(dir, env)
   end
 end
 
---- Whether the repository sets `key` itself. A key cannot be quoted or escaped in a git configuration, so it stands
---- there literally.
+--- Whether the configuration sets `key`. A key cannot be quoted, escaped or continued on the next line, so it stands
+--- there literally, right behind a section header too. Without a value (`promisor` alone) it is true. More than git
+--- sees may be found (a word in a value), never less.
 ---@param cfg Lib.Git.Safe.Config
 ---@param key string Lower case, without the section.
 ---@return boolean
-local function names(cfg, key)
-  return cfg.unsure or cfg.text:find("%f[%w%-]" .. key .. "%s*=") ~= nil
+function M.names(cfg, key)
+  return cfg.unsure or cfg.text:find("%f[%w%-]" .. vim.pesc(key) .. "[ \t]*[=\r\n#;]") ~= nil
+end
+local names = M.names
+
+--- Whether a diff would show a submodule by running `git diff` in there (`diff.submodule=diff`), with the programs the
+--- submodule names: no option of the outer call reaches it. The user can have set it, so their files are read, too (the
+--- system-wide one is not).
+---@param cfg Lib.Git.Safe.Config
+---@param env table<string, any>|nil
+---@return boolean
+local function diffs_submodules(cfg, env)
+  if names(cfg, "submodule") then
+    return true
+  end
+  ---@type Lib.Git.Safe.Config
+  local user = { text = "", unsure = false, gitdirs = {} }
+  local seen = {}
+  local file = (env and env.GIT_CONFIG_GLOBAL) or uv.os_getenv("GIT_CONFIG_GLOBAL")
+  if file then
+    add_file(user, file, seen)
+  else
+    local home = uv.os_homedir() or ""
+    add_file(user, home .. "/.gitconfig", seen)
+    local xdg = uv.os_getenv("XDG_CONFIG_HOME")
+    add_file(user, (xdg and xdg ~= "" and xdg or (home .. "/.config")) .. "/git/config", seen)
+  end
+  return user.unsure or user.text:find('%f[%w%-]submodule[ \t]*=[ \t]*"?diff') ~= nil
 end
 
 --- Whether a missing object would be fetched with a program the repository names.
@@ -430,6 +460,9 @@ function M.args(purpose, args, call)
     local after = index and args[index + 1]
     if verb == "reflog" and after and after:sub(1, 1) ~= "-" then
       verb, index = after == "show" and verb or nil, index + 1 -- `reflog show` takes them, `reflog expire` does not
+    end
+    if DIFF_VERBS[verb] and diffs_submodules(cfg, call.env) then
+      settings[#settings + 1] = "diff.submodule=log" -- the commits of the submodule, listed by the outer git
     end
     if DIFF_VERBS[verb] and (all or names(cfg, "external") or names(cfg, "command")) then
       flags[#flags + 1] = "--no-ext-diff"

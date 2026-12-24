@@ -342,6 +342,94 @@ return function(H)
   append(r .. "/.git/config", "[include]\n\tpath = /dev/zero\n")
   H.eq(safe.repo_config(r).unsure, true, "an include that is no file is not read")
 
+  -- Whatever git reports as set in the repository, `names` sees too. More is allowed, less is not.
+  do
+    local bad = "gitdir:" .. box -- a condition that holds nowhere
+    local forms = {
+      { "behind the header", '[remote "o"] promisor = true\n' },
+      { "right behind the header", '[remote "o"]promisor=true\n' },
+      { "no value", '[remote "o"]\n\tpromisor\n' },
+      { "no value, behind the header", '[remote "o"] promisor\n' },
+      { "no value, blanks", "[log]\n\tshowSignature \t\n" },
+      { "no value, CR LF", '[remote "o"]\r\n\tpromisor\r\n[log]\r\nshowSignature\r\n' },
+      { "no value, at the end of the file", "[log]\nshowSignature" },
+      { "a byte order mark", "\239\187\191[log]\nshowSignature\n" },
+      { "blanks around the =", '[diff "x"]\n  TextConv \t =  cat\n' },
+      { "a comment behind the value", '[diff "x"]\n\tcommand = cat # not = this\n;external = x\n' },
+      { "a value that goes on", "[core]\n\tsshCommand = ssh \\\n\t-v\n\taskPass = x\\\n" },
+      { "a value that hides a key", '[a]\n\tb = "x;"\\\n y\n[diff]\n\texternal = x\n' },
+      { "the old section form", "[remote.O]\n\tpromisor\n[credential.X]\nhelper = x\n" },
+      { "a section with escapes", '[remote "a\\"]b\\\\"]\n\tuploadPack = x\n\tvcs = y\n' },
+      { "an empty value", "[core]\n\tgitProxy =\n\tfsmonitor = \n" },
+      { "several on one page", "[fetch]\nbundleURI=x\n\n\n[core]\n\n\talternateRefsCommand=y" },
+      { "an include", "[include]\n\tpath = more\n" },
+      { "an include in quotes", '[include]\n\tpath = "with blank"\n' },
+      { "an include in half quotes", '[include]\n\tpath = with" "blank\n' },
+      { "an include that goes on", "[include]\n\tpath = mo\\\nre\n" },
+      { "an include with a comment", "[include]\n\tpath = more # here\n" },
+      { "an include with an escape", '[include]\n\tpath = "a\\\\b"\n' },
+      { "an include with a tab", "[include]\n\tpath = with\tblank\n" },
+      { "an include behind the header", '[includeIf "gitdir:**"] path=more\n' },
+      { "a condition that does not hold", ('[includeIf "%s"]\npath = more\n'):format(bad) },
+      { "an include from the home folder", "[include]\n\tpath = ~/more\n" },
+      { "an include that is not there", "[include]\n\tpath = none\n[log]\nshowSignature\n" },
+      { "config.worktree", "", "[remote.w]\n\tpromisor\n" },
+      { "config.worktree with an include", "", "[include]\n\tpath = more\n" },
+    }
+    local home = vim.env.HOME
+    local read, seen = 0, 0
+    for _, form in ipairs(forms) do
+      local c = F.init("-form")
+      F.git(c, { "config", "extensions.worktreeConfig", form[3] and "true" or "false" })
+      for _, name in ipairs({ "more", "with blank", "a\\b" }) do
+        F.write(c .. "/.git/" .. name, "[credential]\n\thelper = x\n[log] showSignature\n")
+      end
+      if form[2]:sub(1, 1) == "\239" then -- only at the start of a file
+        local fd = assert(io.open(c .. "/.git/config", "rb"))
+        local old = fd:read("*a")
+        fd:close()
+        F.write(c .. "/.git/config", form[2] .. old)
+      else
+        append(c .. "/.git/config", form[2])
+      end
+      if form[3] then
+        F.write(c .. "/.git/config.worktree", form[3])
+      end
+      vim.env.HOME = c .. "/.git"
+      local listed = vim
+        .system({ "git", "-C", c, "config", "--list", "--show-scope", "--name-only", "-z" })
+        :wait()
+      local cfg = safe.repo_config(c)
+      vim.env.HOME = home
+      H.eq(listed.code, 0, form[1] .. ": git reads it: " .. tostring(listed.stderr))
+      read = read + 1
+      for scope, key in listed.stdout:gmatch("(%Z*)%z(%Z*)%z") do
+        if scope == "local" or scope == "worktree" then
+          seen = seen + 1
+          H.ok(
+            safe.names(cfg, key:match("[^.]*$"):lower()),
+            ("%s: git has %s, safe does not see it"):format(form[1], key)
+          )
+        end
+      end
+    end
+    H.eq(read, #forms, "forms: all of them were compared")
+    H.ok(seen > 5 * #forms, "forms: ... with keys to compare: " .. seen)
+    local none = F.init("-form-none")
+    H.eq(
+      safe.names(safe.repo_config(none), "promisor"),
+      false,
+      "forms: a plain repository has none"
+    )
+  end
+
+  -- a name with a blank at its end is another folder
+  r = fresh("-blank")
+  append(r .. "/.git/config", setting)
+  vim.uv.fs_rename(r .. "/.git", r .. "/real ")
+  F.write(r .. "/.git", "gitdir: real \n")
+  placed(r, "a .git file whose target ends in a blank")
+
   -- a submodule with a configuration of its own, not even named in .gitmodules
   local outer = make("-outer")
   F.git(outer, { "clone", "-q", origin, outer .. "/inner" })
@@ -350,10 +438,21 @@ return function(H)
   touch(outer .. "/inner")
   H.ok(git.status_porcelain({ dir = outer }) ~= nil, "submodule: status answers")
   H.eq(ran(), "", "submodule: its programs do not run either")
+  F.write(outer .. "/inner/a.txt", "three\n")
+  F.git(outer .. "/inner", { "-c", "core.fsmonitor=false", "commit", "-q", "-a", "-m", "three" })
+  F.git(outer, { "config", "diff.submodule", "diff" })
+  ran()
+  local inner = git.run({ "diff" }, { dir = outer })
+  H.ok(inner.stdout:find("Submodule inner", 1, true) ~= nil, "submodule: its commits are listed")
+  H.eq(ran(), "", "submodule: a diff that would run inside it does not")
+  F.git(outer, { "config", "--unset", "diff.submodule" })
 
   -- ── the user's own configuration stays in force ─────────────────────────
   local before = vim.env.GIT_CONFIG_GLOBAL
   vim.env.GIT_CONFIG_GLOBAL = box .. "/gitconfig"
+  F.write(box .. "/gitconfig", "[diff]\n\tsubmodule = diff\n")
+  git.run({ "diff" }, { dir = outer })
+  H.eq(ran(), "", "global: diff.submodule of the user does not run the programs of a submodule")
   F.write(box .. "/gitconfig", setting .. "[log]\n\tshowSignature = true\n")
   r = fresh("-global")
   git.run({ "log", "-1", "-p" }, { dir = r })
@@ -421,6 +520,10 @@ return function(H)
     })
     partial = partial .. "/r"
     F.git(partial, { "config", key, key:find("allow") and "always" or program("lazy") })
+    -- as git also reads it: no value is true
+    F.git(partial, { "config", "--unset", "remote.origin.promisor" })
+    F.git(partial, { "config", "--unset", "extensions.partialClone" }, { allow_fail = true })
+    append(partial .. "/.git/config", '[remote "origin"]\n\tpromisor\n')
     if value then
       F.git(partial, { "remote", "set-url", "origin", value })
     end
