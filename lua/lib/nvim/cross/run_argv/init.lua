@@ -629,14 +629,16 @@ function M.run_blocking(cmd, input)
     if not ok then
       return false, tostring(res)
     end
-    if res.code == 0 then
+    local signal = res.signal or 0
+    if res.code == 0 and signal == 0 then
       return true, nil
     end
     local detail = res.stderr or ""
     if #detail > MAX_STDERR then
       detail = drop_partial_utf8(detail:sub(1, MAX_STDERR)) .. "..."
     end
-    return false, (detail ~= "" and detail) or ("exit code " .. res.code)
+    local reason = signal ~= 0 and ("killed by signal " .. signal) or ("exit code " .. res.code)
+    return false, (detail ~= "" and detail) or reason
   end
 
   -- Legacy fallback
@@ -692,10 +694,12 @@ function M.run_blocking_captured(cmd, input, opts)
       -- still holds the pipes after the kill: report a failure, do not index it.
       return false, sink and sink_stdout(sink, opts) or ""
     end
+    -- A process killed by a signal has exit status 0, but its output is cut short.
+    local succeeded = res.code == 0 and (res.signal or 0) == 0 and not timed_out
     if sink then
-      return res.code == 0 and not sink.over and not timed_out, sink_stdout(sink, opts)
+      return succeeded and not sink.over, sink_stdout(sink, opts)
     end
-    return res.code == 0 and not timed_out, res.stdout or ""
+    return succeeded, res.stdout or ""
   end
 
   -- Legacy fallback (Neovim < 0.10): no byte-exact mode exists here, so

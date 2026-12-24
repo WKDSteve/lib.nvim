@@ -218,4 +218,23 @@ return function(H)
 
   env.clear()
   eq(type(env.candidate_dirs()), "table", "clear: the scan re-runs cleanly afterwards")
+
+  -- A process killed by a signal has exit status 0: `ok` must not call that a success. POSIX only.
+  if vim.fn.has("win32") == 0 then
+    local argv = { "sh", "-c", "kill -9 $$" }
+    local captured, streamed
+    require("lib.nvim.cross.uv.spawn_capture")(argv, {}, function(r)
+      captured = r
+    end)
+    require("lib.nvim.cross.uv.spawn_stream")(argv, {}, nil, function(r)
+      streamed = r
+    end)
+    vim.wait(30000, function()
+      return captured ~= nil and streamed ~= nil
+    end, 10)
+    for name, r in pairs({ spawn_capture = captured or {}, spawn_stream = streamed or {} }) do
+      H.eq(r.signal, 9, name .. ": the terminating signal is reported")
+      H.eq(r.ok, false, name .. ": a killed process is not ok")
+    end
+  end
 end

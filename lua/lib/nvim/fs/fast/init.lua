@@ -301,7 +301,8 @@ local function spawn(cmd, on_batch, on_done)
       if tail ~= "" then
         on_batch({ M.norm(tail) })
       end
-      on_done(result.code == 0)
+      -- killed by a signal: exit status 0, but the listing is cut short
+      on_done(result.code == 0 and (result.signal or 0) == 0)
     end)
   end)
   if not ok then

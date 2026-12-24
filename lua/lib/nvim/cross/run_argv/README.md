@@ -25,7 +25,9 @@ spawned at all (e.g. `ENOENT`); that case is caught via `pcall` and turned
 into `false, tostring(err)` like every other failure path, rather than
 letting the error escape to the caller. On success (`code == 0`) returns
 `true, nil`; on a nonzero exit returns `false, stderr` (or
-`"exit code " .. code"` if stderr was empty). Falls back to
+`"exit code " .. code"` if stderr was empty). A process killed by a signal has
+exit status 0 on POSIX; it is a failure too (`"killed by signal " .. n`), here
+and in `run_blocking_captured`. Falls back to
 `vim.fn.system(cmd, input or "")` plus `vim.v.shell_error` on Neovim
 without `vim.system`.
 

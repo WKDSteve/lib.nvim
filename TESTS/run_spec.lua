@@ -109,4 +109,20 @@ return function(H)
     async_var_res.stdout:find("from-async-opts-env", 1, true) ~= nil,
     "run: opts.env vars reach an async subprocess too"
   )
+
+  -- A process killed by a signal has exit status 0: that is not success. POSIX only.
+  if not is_windows then
+    local killed = run.run_blocking("kill -9 $$")
+    eq(killed.code, 137, "run_blocking: a killed process reports 128 + signal")
+    eq(killed.signal, 9, "run_blocking: ... and the signal")
+    local k_ok, k_res
+    run.run("kill -9 $$", function(ok_, r)
+      k_ok, k_res = ok_, r
+    end)
+    vim.wait(30000, function()
+      return k_res ~= nil
+    end, 10)
+    eq(k_ok, false, "run: a killed process is not ok")
+    eq((k_res or {}).code, 137, "run: ... and reports 128 + signal")
+  end
 end

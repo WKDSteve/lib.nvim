@@ -62,6 +62,19 @@ local function resolve_env(opts)
   return require("lib.nvim.cross.run.env").build(build_opts)
 end
 
+---@internal
+--- A process killed by a signal (the OOM killer, a crash) has exit status 0 on POSIX, which would read
+--- as success: report 128 + signal, as a shell and `run_argv.run_blocking_result` do.
+---@param code integer
+---@param signal integer|nil
+---@return integer
+local function exit_code(code, signal)
+  if code == 0 and signal and signal ~= 0 then
+    return 128 + signal
+  end
+  return code
+end
+
 --- Async run using vim.system when available; falls back to jobstart.
 ---@param cmd string
 ---@param cb fun(ok:boolean, res:OsRunResult)
@@ -72,12 +85,18 @@ function M.run(cmd, cb, opts)
   local sh = M.shell()
   local env = resolve_env(opts)
   local function pack(code, signal, stdout, stderr)
-    return { code = code or 0, signal = signal or 0, stdout = stdout or "", stderr = stderr or "" }
+    return {
+      code = exit_code(code or 0, signal),
+      signal = signal or 0,
+      stdout = stdout or "",
+      stderr = stderr or "",
+    }
   end
 
   if vim.system then
     vim.system(M.argv(cmd), { text = true, env = env }, function(obj)
-      cb(obj.code == 0, pack(obj.code, obj.signal, obj.stdout, obj.stderr))
+      local res = pack(obj.code, obj.signal, obj.stdout, obj.stderr)
+      cb(res.code == 0, res)
     end)
     return
   end
@@ -119,7 +138,7 @@ function M.run_blocking(cmd, opts)
   if vim.system then
     local obj = vim.system(M.argv(cmd), { text = true, env = env }):wait()
     return {
-      code = obj.code or 1,
+      code = exit_code(obj.code or 1, obj.signal),
       signal = obj.signal or 0,
       stdout = obj.stdout or "",
       stderr = obj.stderr or "",

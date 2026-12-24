@@ -484,6 +484,13 @@ return function(H)
     eq(killed.code, 137, "run_blocking_result: ... as 128 + signal, the shell's convention")
     eq(killed.timed_out, false, "run_blocking_result: ... which is not a timeout")
 
+    local b_ok, b_err = run_argv.run_blocking({ "sh", "-c", "kill -9 $$" })
+    eq(b_ok, false, "run_blocking: a process killed by a signal is not ok")
+    eq(b_err, "killed by signal 9", "run_blocking: ... and says so")
+    local c_ok, c_out = run_argv.run_blocking_captured({ "sh", "-c", "printf half; kill -9 $$" })
+    eq(c_ok, false, "run_blocking_captured: a process killed by a signal is not ok")
+    eq(c_out, "half", "run_blocking_captured: ... its output so far is still returned")
+
     local k_done, k_ok, k_code, k_signal
     run_argv.run_async_captured({ "sh", "-c", "kill -9 $$" }, function(ok_, _, code_, _, signal_)
       k_done, k_ok, k_code, k_signal = true, ok_, code_, signal_
