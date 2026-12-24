@@ -144,6 +144,7 @@ progress. >lua
   select  native themed list chooser (single/multi-select). This absorbed the
           former lib.nvim.ui.hover_select module, which has been removed.
   prompt  ask: `answer_type = "confirm"` (yes/no, boolean answer) or `"text"`.
+          The yes/no list starts on "No" unless `default` names a row.
           Add `layout = "buttons"` for the horizontal button dialog.
   confirm button dialog: horizontal buttons, h/l/arrows move focus, <CR>
           confirms, <Esc>/q cancels, left click confirms a button directly

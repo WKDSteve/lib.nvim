@@ -26,6 +26,8 @@ local function default_row(default, choices)
 end
 
 --- Open a prompt.
+--- The Yes/No list starts on "No" unless `default` names a row, as `kit.confirm` does: a <CR> typed
+--- too early must not say yes. A list of your own `choices` starts on its first row.
 ---@param opts table  # { question, answer_type = "confirm"|"text", choices?, default?, theme?, on_answer, expand_env? }
 --- `expand_env = true` (only meaningful for `answer_type = "text"`) runs the
 --- answer through `lib.nvim.cross.fs.expand_path` before `on_answer` — see
@@ -86,7 +88,7 @@ function M.open(opts)
     title = opts.question,
     selection = choices,
     theme = opts.theme,
-    initial_index = default_row(opts.default, choices),
+    initial_index = default_row(opts.default, choices) or (not custom and 2 or nil),
     on_select = function(choice, idx)
       if custom then
         on_answer(choice)
