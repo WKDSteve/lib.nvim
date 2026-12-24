@@ -15,6 +15,9 @@
 --- `lib.nvim.cross.uv.spawn_capture`/`spawn_stream` (argv, no shell)
 --- instead.
 ---
+--- On Windows `opts.args` are held to `cross.batch_argv.check_words`: they go unquoted onto the
+--- `cmd /c` line, so one cmd.exe would read (`& | < > ^ % ! " ( )`, control characters) starts
+--- nothing (`nil, err`). Shell syntax belongs into `cmd`.
 
 local uv = vim.uv or vim.loop
 
@@ -26,12 +29,24 @@ local uv = vim.uv or vim.loop
 ---   on_exit: fun(code:number, signal:number)|nil - callback when process exits (handle already closed,
 ---     delivered on the main loop, so `vim.api` calls are fine)
 ---@return (uv.uv_process_t)? # handle uv.spawn handle
+---@return string|nil err # why nothing was started (Windows: an argument cmd.exe would read)
 local function spawn_project_command(cmd, opts)
   opts = opts or {}
   local args = opts.args or {}
   local cwd = opts.cwd or vim.fn.getcwd() -- fallback to Neovim cwd if not specified
   local stdio = opts.stdio or { nil, 1, 2 } -- default: inherit stdout/stderr
   local on_exit = opts.on_exit
+
+  if vim.fn.has("win32") == 1 then
+    local ok, err =
+      require("lib.nvim.cross.batch_argv").check_words(vim.iter({ args }):flatten():totable())
+    if not ok then
+      require("lib.nvim.notify")
+        .create("[lib.nvim.cross.spawn_command]")
+        .error("not started: " .. err)
+      return nil, err
+    end
+  end
 
   -- Flatten the command and arguments for shell execution
   local full_cmd = table.concat(vim.iter({ cmd, args }):flatten():totable(), " ")

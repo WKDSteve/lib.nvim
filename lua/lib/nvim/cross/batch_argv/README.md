@@ -19,6 +19,7 @@ end
 | Function         | Returns                                                                 |
 | ---------------- | ----------------------------------------------------------------------- |
 | `check(argv)`    | `true`, or `false, reason`. Always `true` off native Windows and for a program that is no batch file. |
+| `check_words(words)` | For words put unquoted onto a `cmd /c` line: refuses the characters above, `(` and `)`. Every system. |
 | `is_batch(path)` | Whether `path` ends in `.cmd` or `.bat` (dots and blanks at the end ignored). |
 
 Refused for a batch file:

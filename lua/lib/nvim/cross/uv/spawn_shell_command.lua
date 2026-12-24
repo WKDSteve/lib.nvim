@@ -13,6 +13,10 @@
 --- fixed argv with no shell features should reach for
 --- `lib.nvim.cross.uv.spawn_capture`/`spawn_stream` (argv, no shell)
 --- instead.
+---
+--- On Windows `args` are held to `cross.batch_argv.check_words`: they go unquoted onto the
+--- `cmd /c` line, so one cmd.exe would read (`& | < > ^ % ! " ( )`, control characters) starts
+--- nothing (`nil, err`). Shell syntax belongs into `cmd`.
 ---@param cmd string Command to run (shell syntax allowed)
 ---@param args string[] List of arguments (optional, appended to cmd)
 ---@param opts table Optional table:
@@ -20,6 +24,7 @@
 ---           stdio: uv.spawn stdio table
 ---           on_exit: callback(code, signal) -- handle already closed, delivered on the main loop
 ---@return (uv.uv_process_t)? handle uv.spawn handle
+---@return string|nil err # why nothing was started (Windows: an argument cmd.exe would read)
 return function(cmd, args, opts)
   args = args or {}
   opts = opts or {}
@@ -28,6 +33,14 @@ return function(cmd, args, opts)
   local shell, shell_flag, full_cmd
 
   if vim.fn.has("win32") == 1 then
+    local ok, err =
+      require("lib.nvim.cross.batch_argv").check_words(vim.iter({ args }):flatten():totable())
+    if not ok then
+      require("lib.nvim.notify")
+        .create("[lib.nvim.cross.spawn_shell_command]")
+        .error("not started: " .. err)
+      return nil, err
+    end
     shell = "cmd.exe"
     shell_flag = "/c"
     full_cmd = table.concat(vim.iter({ cmd, args }):flatten(), " ")

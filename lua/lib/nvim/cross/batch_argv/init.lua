@@ -85,6 +85,37 @@ local function refuse(index, word, what)
     ("cmd.exe would read %s as more than a name (%s): %s"):format(which, what, shown(word))
 end
 
+--- May these words be put, unquoted and joined with blanks, onto a line cmd.exe reads as shell
+--- syntax (`cmd /c <command> <words>`)? Looks at strings only, on every system: the caller knows
+--- that the line goes to cmd.exe.
+---@param words any[]
+---@return boolean ok
+---@return string|nil err  # why they must not be used
+function M.check_words(words)
+  local count = 0
+  for k in pairs(words) do
+    if type(k) == "number" and k > count and k % 1 == 0 then
+      count = k
+    end
+  end
+  for i = 1, count do
+    local word = words[i]
+    if type(word) == "number" then
+      word = tostring(word)
+    end
+    if type(word) ~= "string" then
+      return false, ("argument %d is not a string"):format(i)
+    end
+    local found = word:match(ALWAYS) or word:match("[()]")
+    if found or is_overlong(word) then
+      local what = not found and "an overlong UTF-8 form"
+        or (found:find("%c") and "a control character" or ("`" .. found .. "`"))
+      return refuse(i + 1, word, what)
+    end
+  end
+  return true
+end
+
 --- May `argv` be started as it is?
 ---
 --- `true` for everything that is no batch file, and everywhere but on native Windows.
