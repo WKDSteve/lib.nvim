@@ -6,7 +6,8 @@ with options, or in WSL for a file below `/mnt/<drive>`.
 
 Windows deletes for good, and calls it a success, where there is no Recycle Bin:
 on a network drive with a letter, on a USB stick, when the bin is switched off,
-for an item larger than the bin. Here that item stays:
+for an item larger than the bin, and for a folder with a path of 260 characters or
+more in it. Here that item stays:
 
 - A file has a second hard link beside it (`name.keep-…`) while the program runs.
   When it would have been lost it is put back.

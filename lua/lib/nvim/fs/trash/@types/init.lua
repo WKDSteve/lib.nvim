@@ -4,6 +4,7 @@
 ---@class Lib.Fs.Trash.Result
 ---@field ok boolean
 ---@field err? string
+---@field late? boolean  The program was ended by a timeout: it may have been at it still.
 ---@field no_trash? "put back"|"unsure"  It is still there for want of a trash: the program would have deleted it for good, or nobody can tell and it was not started.
 ---@field path? string  Where it lies, when it did not go: not always its old place.
 

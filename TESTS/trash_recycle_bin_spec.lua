@@ -228,6 +228,37 @@ return function(H)
     ok(send({ "a/dir" })[1].err:find("could not be read", 1, true), "... a reason is given")
     answer = nil
 
+    -- ── the program may still be at it ──────────────────────────────────────
+    answer = { ok = false, code = 124, stdout = "", stderr = "timed out" }
+    put("a/x", "X")
+    local late = send({ "a/x" })[1]
+    eq(late.ok, false, "a timeout")
+    eq(cat("a/x"), "X", "... the file is there")
+    eq(
+      vim.fn.readfile(late.path)[1],
+      "X",
+      "... the second link stays, the program may still take it"
+    )
+    ok(late.path:find(".keep-", 1, true), "... that is where the result points")
+    answer = nil
+    vim.fn.delete(at("a"), "rf")
+
+    -- ── names Windows reads as another one ──────────────────────────────────
+    put("a/x", "X")
+    uv.fs_lstat = function(path) -- there, as in WSL
+      return real.lstat((path:gsub("[. ]+$", ""):gsub("[. ]+/", "/")))
+    end
+    for _, name in ipairs({ "a/x.", "a/x ", "a./x" }) do
+      for _, unchecked in ipairs({ false, true }) do
+        local other = send({ name }, { unchecked = unchecked })[1]
+        ok((other.err or ""):find("as another one", 1, true), "not sent: " .. name)
+      end
+      eq(#scripts, 0, "... no program: " .. name)
+    end
+    uv.fs_lstat = real.lstat
+    eq(cat("a/x"), "X", "... the item beside it is still there")
+    vim.fn.delete(at("a"), "rf")
+
     -- ── a folder and a symlink ──────────────────────────────────────────────
     put("c/dir/in", ("x"):rep(600))
     put("c/big/a/in", ("x"):rep(600))
@@ -351,6 +382,22 @@ return function(H)
     eq(bin.in_hand(at("a/x")), false, "done: no longer in hand")
     vim.fn.delete(at("a"), "rf")
 
+    -- ── leaving Neovim meanwhile ────────────────────────────────────────────
+    put("a/x", "X")
+    empty_bin()
+    first = nil
+    wait_for = function(done)
+      vim.defer_fn(done, 50)
+    end
+    bin.send({ at("a/x") }, function(results)
+      first = results
+    end)
+    wait_for = nil
+    vim.api.nvim_exec_autocmds("VimLeavePre", { group = "LibNvimRecycleBin" })
+    eq(first and first[1].ok, true, "leaving waits for the program")
+    same(ls("a"), {}, "... and no second link stays behind")
+    vim.api.nvim_del_augroup_by_name("LibNvimRecycleBin")
+
     -- ── WSL ─────────────────────────────────────────────────────────────────
     system = "wsl"
     eq(real_handles("/mnt/c/x"), true, "WSL: a Windows drive")
@@ -446,6 +493,10 @@ return function(H)
     ok(text:find("$LASTEXITCODE -ne 0 -or $volume -notmatch", 1, true), "a volume without a name")
     ok(text:find("-or -not $e.LinkType", 1, true), "a linked folder is not followed")
     ok(text:find("if ($sum -ge $max) { return $false }", 1, true), "it stops at the limit")
+    ok(
+      text:find("$t.Path.Length + $t.Long -ge 260", 1, true),
+      "a path that is too long for the bin"
+    )
 
     -- ── trash_many elsewhere, what lies at a place ──────────────────────────
     system = "linux"
@@ -529,6 +580,10 @@ return function(H)
       local list = vim.json.decode(res.stdout)
       eq(list[1].NoBin, true, "Windows: no bin, not sent: " .. res.stdout .. tostring(res.stderr))
       ok(uv.fs_stat(at("w/dir/in")), "Windows: it is still there")
+      -- a file with a path of 260 characters: Windows would delete the folder for good
+      local long = 260 - #at("w/dir/in")
+      eq(look(("Test-Fits '%s' 601 %d"):format(dir, long - 1)), "True", "Windows: a path of 259")
+      eq(look(("Test-Fits '%s' 601 %d"):format(dir, long)), "False", "Windows: a path of 260")
     end)
   end
   vim.fn.delete(root, "rf")

@@ -20,7 +20,8 @@
 ---```
 ---
 --- **Windows** says "done" also for an item it deleted for good, because the drive has no Recycle Bin (a network drive,
---- a USB stick), the bin is switched off, or the item is larger than the bin. Here such an item stays where it is, and
+--- a USB stick), the bin is switched off, the item is larger than the bin, or something in a folder has a path of 260
+--- characters or more. Here such an item stays where it is, and
 --- the third value has `no_trash` set: only then does it make sense to ask whether it may go for good. See
 --- `lib.nvim.fs.trash.recycle_bin`.
 

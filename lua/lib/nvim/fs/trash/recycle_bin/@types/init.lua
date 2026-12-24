@@ -18,6 +18,7 @@
 ---@field letter string  The drive.
 ---@field size integer  Of a file, else 0.
 ---@field folder boolean  A folder, not a link to one: the script adds its files up.
+---@field long? integer  How many characters its path is longer than written (a short name like `RUNNER~1`).
 
 ---@class Lib.Fs.RecycleBin.Target
 ---@field path string  As Windows writes it.

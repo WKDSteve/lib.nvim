@@ -2,7 +2,8 @@
 --- Send items to the Windows Recycle Bin, from Windows or from WSL, without losing one.
 ---
 --- Windows reports success for an item it deleted for good, because the drive has no Recycle Bin (a network drive with
---- a letter, a USB stick), the bin is switched off, or the item is larger than the bin. So:
+--- a letter, a USB stick), the bin is switched off, the item is larger than the bin, or something in a folder has a path
+--- of 260 characters or more. So:
 ---
 ---   * A file gets a second hard link beside it while the program runs. A move into the bin keeps both links; after a
 ---     delete the one beside is one short, and becomes the file again.
@@ -62,11 +63,14 @@ local GET_BIN = table.concat({
 -- the bin. Any other folder with a reparse point (OneDrive) holds files of its own and is counted; Windows PowerShell
 -- tells the two apart since 5.0. What counts is the size of the bin, not what is free in it: Windows makes room by
 -- throwing out the oldest items.
+-- One file with a path of 260 characters or more, and Windows deletes the whole folder for good (measured: 259 goes to
+-- the bin, 261 does not). `$long` is what the path is longer than written, for a short name like `RUNNER~1`.
 local TEST_FITS = table.concat({
-  [[function Test-Fits($path, $max) { $ErrorActionPreference = 'Stop'; try {]],
+  [[function Test-Fits($path, $max, $long) { $ErrorActionPreference = 'Stop'; try {]],
   [[if ($PSVersionTable.PSVersion.Major -lt 5) { return $false };]],
   [[$sum = [int64]0; $todo = New-Object Collections.Stack; $todo.Push((New-Object IO.DirectoryInfo $path));]],
   [[while ($todo.Count -gt 0) { foreach ($e in $todo.Pop().EnumerateFileSystemInfos()) {]],
+  [[if ($e.FullName.Length + $long -ge 260) { return $false };]],
   [[if ($e -is [IO.FileInfo]) { $sum += $e.Length; if ($sum -ge $max) { return $false } }]],
   [[elseif (-not ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $e.LinkType) { $todo.Push($e) } } };]],
   [[return $sum -lt $max } catch { return $false } }; ]],
@@ -78,7 +82,8 @@ local SEND = table.concat({
   [[$bins = @{}; Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem];]],
   [[[array]$results = foreach ($t in $targets) { try { $d = $t.Drive;]],
   [[if ($d) { if (-not $bins.ContainsKey($d)) { $bins[$d] = Get-Bin $d };]],
-  [[if ($bins[$d] -le $t.Size -or ($t.Folder -and -not (Test-Fits $t.Path $bins[$d]))) { @{Ok=$false;NoBin=$true}; continue } };]],
+  [[if ($bins[$d] -le $t.Size -or $t.Path.Length + $t.Long -ge 260 -or]],
+  [[($t.Folder -and -not (Test-Fits $t.Path $bins[$d] $t.Long))) { @{Ok=$false;NoBin=$true}; continue } };]],
   [[if ($t.IsDir) { $fs::DeleteDirectory($t.Path, 'OnlyErrorDialogs', 'SendToRecycleBin') }]],
   [[else { $fs::DeleteFile($t.Path, 'OnlyErrorDialogs', 'SendToRecycleBin') };]],
   [[@{Ok=$true} } catch { @{Ok=$false;Err=$_.Exception.Message} } };]],
@@ -94,10 +99,11 @@ local MAX_SCRIPT = 30000
 ---@return string
 local function item_text(t)
   local bin = t.bin
-      and (";Drive='%s';Size=%d;Folder=$%s"):format(
+      and (";Drive='%s';Size=%d;Folder=$%s;Long=%d"):format(
         t.bin.letter,
         t.bin.size,
-        tostring(t.bin.folder)
+        tostring(t.bin.folder),
+        t.bin.long or 0
       )
     or ""
   return ("@{Path='%s';IsDir=$%s%s}"):format(ps_escape(t.path), tostring(t.is_dir), bin)
@@ -147,19 +153,19 @@ end
 ---@internal
 ---@param argv string[]
 ---@param opts Lib.Fs.RecycleBin.Opts
----@param done fun(ok: boolean, stdout: string, why: string)
+---@param done fun(ok: boolean, stdout: string, why: string, late: boolean)  `late`: ended by the timeout
 local function run(argv, opts, done)
-  local function answer(ok, stdout, stderr)
+  local function answer(ok, stdout, stderr, code)
     local why = vim.trim(stderr or "")
-    done(ok, stdout or "", why ~= "" and why or vim.trim(stdout or ""))
+    done(ok, stdout or "", why ~= "" and why or vim.trim(stdout or ""), code == 124)
   end
   local how = { timeout_ms = opts.timeout_ms }
   if opts.blocking then
     local res = run_argv.run_blocking_result(argv, nil, how)
-    return answer(res.ok, res.stdout, res.stderr)
+    return answer(res.ok, res.stdout, res.stderr, res.code)
   end
-  run_argv.run_async_captured(argv, function(ok, stdout, _, stderr)
-    answer(ok, stdout, stderr)
+  run_argv.run_async_captured(argv, function(ok, stdout, code, stderr)
+    answer(ok, stdout, stderr, code)
   end, nil, how)
 end
 
@@ -191,7 +197,7 @@ local function start(targets, opts, cb)
     run(
       { exe, "-NoProfile", "-NonInteractive", "-Command", script.text },
       opts,
-      function(ok, stdout, why)
+      function(ok, stdout, why, late)
         local decoded, list = pcall(vim.json.decode, stdout)
         local whole ---@type string?
         if not ok then
@@ -207,7 +213,7 @@ local function start(targets, opts, cb)
             results[#results + 1] = unsure()
           else
             local err = type(item.Err) == "string" and item.Err or "unknown error"
-            results[#results + 1] = { ok = false, err = whole or err }
+            results[#results + 1] = { ok = false, err = whole or err, late = late or nil }
           end
         end
         next_one()
@@ -240,6 +246,16 @@ local function windows_names(paths, opts, cb)
 end
 
 ---@internal
+---How much longer the folder of `path` really is than written: `C:/Users/RUNNER~1` counts with its long name. Bytes
+---against characters, so rather too much.
+---@param path string
+---@return integer
+local function longer(path)
+  local dir = vim.fs.dirname(path)
+  return math.max(0, #(uv.fs_realpath(dir) or dir) - vim.fn.strchars(dir))
+end
+
+---@internal
 ---Send `paths`, each only when its drive has a bin where `letters` has one for it.
 ---@param paths string[]
 ---@param letters table<integer, string>
@@ -258,6 +274,7 @@ local function program(paths, letters, opts, cb)
             letter = letters[i],
             size = stat and stat.type == "file" and stat.size or 0,
             folder = stat ~= nil and stat.type == "directory",
+            long = longer(path),
           },
         }
         index[#targets] = i
@@ -392,8 +409,9 @@ function M.settle(held, results)
     local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
     local ok = results[i] ~= nil and results[i].ok
     if here and here.ino == h.ino and here.dev == h.dev then
-      -- not sure: only when it can be opened
-      fate[i] = (h.sure or opens(h)) and "untouched" or "unclear"
+      -- not sure: only when it can be opened. After a timeout the program may still be at it, and take it yet.
+      local late = results[i] ~= nil and results[i].late
+      fate[i] = not late and (h.sure or opens(h)) and "untouched" or "unclear"
     elseif not keep then
       fate[i] = "unknown"
     elseif keep.nlink < h.nlink then
@@ -454,6 +472,34 @@ end
 local busy = {}
 
 ---@internal
+---Leaving Neovim waits for the program, 10 s at most: otherwise the second links stay behind.
+local function wait_on_leave()
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = vim.api.nvim_create_augroup("LibNvimRecycleBin", { clear = true }),
+    desc = "lib.nvim: wait for the Recycle Bin",
+    callback = function()
+      vim.wait(10000, function()
+        return next(busy) == nil
+      end, 20)
+    end,
+  })
+end
+
+---@internal
+---Whether Windows takes `path` for another item: it drops a dot or a blank at the end of a name, and `x.`, made in WSL,
+---would send the `x` beside it.
+---@param path string
+---@return boolean
+local function read_differently(path)
+  for name in path:gmatch("[^/\\]+") do
+    if name:find("[. ]$") and name ~= "." and name ~= ".." then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
 ---Whether one of two items is, or lies in, the other.
 ---@param a string  A `key`.
 ---@param b string  A `key`.
@@ -504,6 +550,9 @@ function M.send(paths, cb, opts)
       results[i] = { ok = false, err = "it is not on a Windows drive" }
     elseif not uv.fs_lstat(path) then
       results[i] = { ok = false, err = "there is no such file or folder" }
+    elseif read_differently(path) then
+      results[i] =
+        { ok = false, err = "Windows reads a name that ends in a dot or a blank as another one" }
     elseif M.in_hand(path) then
       results[i] = { ok = false, err = "it is being deleted already" }
     else
@@ -548,6 +597,9 @@ function M.send(paths, cb, opts)
   end
   for _, path in ipairs(taken) do
     busy[path] = true
+  end
+  if #taken > 0 then
+    wait_on_leave()
   end
 
   local answered = false
