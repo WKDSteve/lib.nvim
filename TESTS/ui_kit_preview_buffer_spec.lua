@@ -2,7 +2,7 @@
 --
 -- `:tabnew` opened the playground's tab on an empty buffer without a name, and that one stayed in the buffer list
 -- after every close. The buffers of the user are never touched, also when they are empty and without a name or hold
--- text nobody saved.
+-- text nobody saved. The colorscheme `<S-Tab>` tries on is taken back as well.
 
 return function(H)
   local eq, ok = H.eq, H.ok
@@ -48,6 +48,8 @@ return function(H)
   local empty = api.nvim_create_buf(true, false)
   local written = api.nvim_create_buf(true, false)
   api.nvim_buf_set_lines(written, 0, -1, false, { "not saved" })
+
+  local start_scheme, start_background = vim.g.colors_name, vim.o.background
 
   local passed, err = pcall(function()
     local ways = {
@@ -114,6 +116,62 @@ return function(H)
     ok(before[api.nvim_get_current_buf()], "last tab: a buffer the user has, not a new one")
     eq(vim.bo.buflisted, true, "last tab: a listed one")
 
+    -- <S-Tab> shows another colorscheme, some of them on another background: every way to close takes both back
+    local function press_stab()
+      api.nvim_feedkeys(api.nvim_replace_termcodes("<S-Tab>", true, false, true), "xt", false)
+    end
+    ---@param light boolean  cycle on until the background is light
+    local function cycle(light)
+      for _ = 1, 60 do
+        press_stab()
+        if vim.g.colors_name ~= "habamax" and (vim.o.background == "light") == light then
+          return true
+        end
+      end
+      return false
+    end
+    ways["q as the last tab"] = function()
+      vim.cmd("tabonly")
+      press_q()
+    end
+    for _, scheme in ipairs({ "habamax", "" }) do
+      for name, close in pairs(ways) do
+        vim.cmd("silent! tabonly")
+        vim.o.background = "dark"
+        vim.cmd.colorscheme(scheme == "" and "default" or scheme)
+        if scheme == "" then
+          vim.g.colors_name = nil -- as Neovim starts
+        end
+        local want = vim.inspect({ vim.g.colors_name, vim.o.background })
+        local normal = vim.inspect(api.nvim_get_hl(0, { name = "Statement" }))
+        preview.open()
+        ok(cycle(true), "a light scheme among the installed ones")
+        close()
+        vim.wait(20)
+        local what = name .. " from " .. (scheme == "" and "no scheme" or scheme)
+        eq(
+          vim.inspect({ vim.g.colors_name, vim.o.background }),
+          want,
+          what .. ": scheme and background"
+        )
+        eq(vim.inspect(api.nvim_get_hl(0, { name = "Statement" })), normal, what .. ": the colors")
+      end
+    end
+
+    -- without <S-Tab>, or with a scheme chosen meanwhile, nothing is taken back
+    for _, cycled in ipairs({ false, true }) do
+      vim.o.background = "dark"
+      vim.cmd.colorscheme("habamax")
+      preview.open()
+      if cycled then
+        press_stab()
+      end
+      vim.cmd.colorscheme("slate")
+      vim.cmd("tabclose")
+      vim.wait(20)
+      eq(vim.g.colors_name, "slate", "a scheme the user chose while it was open stays")
+    end
+
     eq(
       table.concat(api.nvim_buf_get_lines(written, 0, -1, false), "|"),
       "not saved",
@@ -126,6 +184,9 @@ return function(H)
   while #api.nvim_list_tabpages() > 1 do
     vim.cmd("tabclose!")
   end
+  vim.o.background = start_background
+  vim.cmd.colorscheme(start_scheme or "default")
+  vim.g.colors_name = start_scheme
   if api.nvim_tabpage_is_valid(start_tab) then
     api.nvim_set_current_tabpage(start_tab)
   end

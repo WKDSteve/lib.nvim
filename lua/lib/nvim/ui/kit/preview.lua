@@ -355,7 +355,8 @@ function M.open()
   -- <S-Tab> cycles installed nvim colorschemes (kit highlights link to standard
   -- groups, so the whole preview restyles). The original scheme is restored on
   -- close.
-  local orig_scheme = vim.g.colors_name
+  local orig_scheme, orig_background = vim.g.colors_name, vim.o.background
+  local shown_scheme -- the one <S-Tab> set last; nil until then
   local schemes = vim.fn.getcompletion("", "color")
   local scheme_idx = 0
   vim.keymap.set("n", "<S-Tab>", function()
@@ -364,6 +365,7 @@ function M.open()
     end
     scheme_idx = scheme_idx % #schemes + 1
     pcall(vim.cmd.colorscheme, schemes[scheme_idx])
+    shown_scheme = vim.g.colors_name
     -- SEC-50: route through the same debounce as a real edit instead of calling
     -- M.render() synchronously here -- this handler never changes config_buf's
     -- text, but an unpatched direct M.render() call would still re-eval the
@@ -372,12 +374,43 @@ function M.open()
     schedule_render()
   end, { buffer = config_buf, nowait = true, desc = "kit preview: next colorscheme" })
 
+  -- Only what <S-Tab> set is taken back, once: a scheme the user chose meanwhile stays.
+  local function restore_scheme()
+    if not shown_scheme or shown_scheme ~= vim.g.colors_name then
+      return
+    end
+    shown_scheme = nil
+    -- The background first (a scheme may read it), then the scheme in any case: with a scheme of the other
+    -- background Neovim drops `colors_name` at that point and keeps its colors.
+    vim.o.background = orig_background
+    pcall(vim.cmd.colorscheme, orig_scheme or "default")
+    if vim.o.background ~= orig_background then
+      vim.o.background = orig_background
+    end
+    vim.g.colors_name = orig_scheme
+  end
+
+  -- `:q`, `:tabclose` and whatever else closes it: with the last of its two buffers the playground is gone.
+  local open_bufs = 2
+  for _, b in ipairs({ config_buf, preview_buf }) do
+    autocmd.create("BufWipeout", function()
+      open_bufs = open_bufs - 1
+      if open_bufs == 0 then
+        stop_render_timer()
+        vim.schedule(restore_scheme) -- not from inside the wiping of a buffer
+      end
+    end, {
+      group = group,
+      buffer = b,
+      record = false, -- throwaway per-buffer hook, as above
+      desc = "lib.nvim.ui.kit.preview: colorscheme back on close",
+    })
+  end
+
   -- q closes the whole playground tab from either window and restores the scheme.
   local function close()
     stop_render_timer()
-    if orig_scheme and orig_scheme ~= vim.g.colors_name then
-      pcall(vim.cmd.colorscheme, orig_scheme)
-    end
+    restore_scheme()
     if #api.nvim_list_tabpages() > 1 then
       pcall(function()
         vim.cmd("tabclose")
