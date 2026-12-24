@@ -112,16 +112,31 @@ function M.running()
   return live
 end
 
+---Whether the tool `name` can be taken. On Windows, Neovim up to 0.11 looks into the current directory before
+---$PATH: a program found there belongs to the project that is open, and a listing does not start it.
+---@param name string
+---@return boolean
+local function installed(name)
+  if vim.fn.executable(name) ~= 1 then
+    return false
+  end
+  if not require("lib.nvim.cross.platform.is_windows")() or resolved[name] then
+    return true
+  end
+  local dir = M.norm(vim.fn.exepath(name)):match("^(.+)/[^/]+$")
+  return dir ~= nil and dir:lower() ~= M.norm(uv.cwd() or ""):lower()
+end
+
 ---Which external tool (or the walk) lists files, the helper left aside.
 ---@return Lib.Fs.Fast.Tier tier
 ---@return string|nil exe
 local function tool_tier()
   for _, exe in ipairs({ "fd", "fdfind" }) do
-    if vim.fn.executable(exe) == 1 then
+    if installed(exe) then
       return "fd", exe
     end
   end
-  if vim.fn.executable("rg") == 1 then
+  if installed("rg") then
     return "rg", "rg"
   end
   return "lua", nil
@@ -569,7 +584,7 @@ local function list(root, o, forced, on_batch, on_done)
     if tier ~= "lua" and tier ~= "helper" then
       local found, found_exe = tool_tier()
       -- a forced tool that is not installed: the walk, which every machine has
-      exe = found == tier and found_exe or (vim.fn.executable(tier) == 1 and tier or nil)
+      exe = found == tier and found_exe or (installed(tier) and tier or nil)
       if not exe then
         tier = "lua"
       end
