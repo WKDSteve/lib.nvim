@@ -62,6 +62,9 @@ return function(path, content, opts)
   if path == "" or path:find("\0", 1, true) or path:find("[/\\]$") then
     return nil, false, "invalid arguments: the path names no file"
   end
+  if opts ~= nil and type(opts) ~= "table" then
+    return nil, false, "invalid arguments: opts must be a table"
+  end
   local max_copies = opts and opts.max_copies or DEFAULT_MAX_COPIES
   if type(max_copies) ~= "number" or not (max_copies >= 1 and max_copies < math.huge) then
     return nil, false, "invalid arguments: max_copies must be a number of at least 1"
