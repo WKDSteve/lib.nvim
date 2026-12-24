@@ -345,6 +345,7 @@ local specs = {
   "trash_restore_spec.lua",
   "trash_names_spec.lua",
   "trash_recycle_bin_spec.lua",
+  "no_globals_spec.lua",
   "to_absolute_spec.lua",
   "fs_literal_spec.lua",
   "fs_real_names_spec.lua",

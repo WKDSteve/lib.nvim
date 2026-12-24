@@ -180,6 +180,7 @@ its `run.lua` entry. `run.lua` is the authority for what runs.
 | `project_store_spec.lua` | `lib.nvim.store.project`: per-project persisted key/value storage. |
 | `harvest_spec.lua` | `lib.nvim.harvest.{scope,render,sink,emit}`: collecting and rendering buffer/window "harvest" data through its scope/sink pipeline. |
 | `mutate_spec.lua` | `lib.nvim.cross.fs.mutate`: retry-on-transient-error semantics (escalating backoff, `on_retry` hooks) against an injectable `op`, since a real Windows sharing violation (EPERM/EACCES/EBUSY) can't be reliably provoked from inside the test process itself. |
+| `no_globals_spec.lua` | Loading any module under `lua/lib` creates no key in `_G` (one named exception); all are loaded in a Neovim of their own. |
 | `trash_names_spec.lua` | `fs.trash` hands every file name over literally on macOS, Linux and Windows; stand-ins record the arguments, the real trash is never used. |
 | `trash_recycle_bin_spec.lua` | `fs.trash.recycle_bin`: what Windows would delete for good stays, for one item and many, with a second run, from WSL. PowerShell is a stand-in that moves or deletes; on Windows the functions that look for the bin run for real, too, and only read. |
 | `lock_spec.lua`   | `lib.nvim.cross.fs.lock`: platform-gated (`supported()` tracks whether the host is Windows) lock/unlock semantics, verified without a real cross-process sharing violation for the same reason `mutate_spec.lua` avoids one. |
