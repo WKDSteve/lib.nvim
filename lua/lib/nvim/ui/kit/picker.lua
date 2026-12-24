@@ -112,6 +112,7 @@ function M.open(opts)
   -- own keymaps or an external `:q`/`:close`/`<C-w>c` -- must not leave a
   -- stray timer that calls `on_change` on a picker that no longer exists.
   local pending = false -- a change is scheduled and has not been delivered yet
+  local applied = "" -- the query `on_change` was last called with
   ---@type Lib.Debounce.Handle|nil  # created below, once `handle` exists
   local change
 
@@ -178,15 +179,19 @@ function M.open(opts)
   local handle = { slots = group.slots }
   change = debounce.new(function()
     pending = false
-    on_change(handle.query())
+    applied = handle.query()
+    on_change(applied)
   end, debounce_ms)
 
   ---The typed words are applied with a debounce; an action that reads the list (current, marked, submit, a caller
-  ---key) must see the list of what is in the prompt NOW, not of the previous keystroke.
+  ---key) must see the list of what is in the prompt NOW, not of the previous keystroke. The text is compared, too:
+  ---Neovim fires no `TextChangedI` between keys that arrive in one go ("ab<CR>" typed fast), so nothing is pending.
   local function flush()
-    if pending then
+    local query = handle.query()
+    if pending or (query ~= applied and prompt:is_valid()) then
       stop_timer()
-      on_change(handle.query())
+      applied = query
+      on_change(query)
     end
   end
 
