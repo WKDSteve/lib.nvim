@@ -182,8 +182,9 @@ return function(root: string): string
 
 ### `lib.nvim.fs.glob_escape` (see README)
 A directory path as a glob pattern matching exactly that directory:
-`globbable`, then outside Windows a backslash before `[ ] * ? { } , $`, the
-backtick and the backslash. For `glob`/`globpath` only; the result is not a path.
+`globbable`, then a backslash before `[ ] * ? { } , $`, the backtick and the
+backslash; on Windows `[`, `$` and the backtick as a class (`[$]`), the others
+stay. For `glob`/`globpath` only; the result is not a path.
 
 ```
 return function(root: string): string

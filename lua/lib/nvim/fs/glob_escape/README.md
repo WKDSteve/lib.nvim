@@ -36,7 +36,14 @@ value has to serve as both, use `globbable`.
 ## Windows
 
 The backslash is the path separator there, so the escaped form would name
-another folder: the result is that of `globbable`, unchanged. `*` and `?`
-cannot occur in a name on Windows; a folder with `[`, `{` or `,` in its name
-is still read as a pattern. Use `uv.fs_scandir` /
-`lib.nvim.fs.collect_recursive` where that matters.
+another folder. A class of one character works instead: `[` becomes `[[]`, `$`
+becomes `[$]` and the backtick is written the same way. `*` and `?` cannot occur
+in a name on Windows.
+
+`{`, `}` and `,` have no spelling that both functions read as the character:
+
+- `globpath` splits its first argument at a `,`, in a class too.
+- `{a,b}` is a plain name for `glob`, except in a folder whose name also holds
+  `[`, `$` or a backtick: a part of the path with a class is read as a pattern.
+
+Use `uv.fs_scandir` / `lib.nvim.fs.collect_recursive` where any name must work.

@@ -210,8 +210,8 @@ long form.
 - **Module:** `lib.nvim.fs.globbable`
 
 The other pattern characters of a folder name (`[x]`, `{a,b}`, `*`, `?`, `$`)
-are escaped by `lib.nvim.fs.glob_escape` outside Windows. Its result is a
-pattern for `glob`/`globpath` only, not a path.
+are escaped by `lib.nvim.fs.glob_escape`; on Windows only `[`, `$` and the
+backtick can be, as a class of one character. Its result is a pattern for `glob`/`globpath` only, not a path.
 
 - **Module:** `lib.nvim.fs.glob_escape`
 
