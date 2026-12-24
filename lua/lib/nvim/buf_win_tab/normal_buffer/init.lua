@@ -9,6 +9,8 @@
 
 require("lib.nvim.buf_win_tab.normal_buffer.@types")
 
+local literal = require("lib.nvim.fs.literal")
+
 local api = vim.api
 local fn = vim.fn
 
@@ -70,8 +72,10 @@ function M.find_last_normal_window(exclude_win)
 end
 
 ---`:edit {path}` inside `winid` via `nvim_win_call`, without changing focus.
+---`path` is the name of a file (a tree node, the output of git): `$NAME`, "%" and "#" are part of
+---it, only a leading "~/" is the home folder.
 ---@param winid integer Target window
----@param path string File path to open
+---@param path string File path to open; a relative one is resolved as `:edit` resolves it
 ---@return boolean ok
 ---@return string|nil err Error message when `ok` is false
 function M.edit_in_window(winid, path)
@@ -83,7 +87,14 @@ function M.edit_in_window(winid, path)
   end
 
   local ok, err = pcall(api.nvim_win_call, winid, function()
-    vim.cmd("edit " .. fn.fnameescape(path))
+    -- absolute, so a leading "+" is not read as `++opt` or `+cmd`; made inside the call, so a
+    -- relative name starts from the same directory as it would for `:edit`
+    local target = literal.absolute(path)
+    -- ":p" ends a folder in a separator the caller did not write, which is another buffer name
+    if not path:find("[/\\]$") then
+      target = target:gsub("([^:/\\])[/\\]$", "%1")
+    end
+    api.nvim_cmd({ cmd = "edit", args = { target }, magic = { file = false, bar = false } }, {})
   end)
   if not ok then
     return false, tostring(err)

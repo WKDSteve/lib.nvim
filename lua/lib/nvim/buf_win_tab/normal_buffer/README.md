@@ -39,6 +39,12 @@ Runs `:edit {path}` inside `winid` via `nvim_win_call`, without moving focus
 there. Returns `false, "invalid window id"` / `false, "invalid path"` for bad
 input, or `false, <error>` if the `:edit` itself fails.
 
+`path` is the name of a file: `$NAME`, `%` and `#` in it are part of the name,
+and only a leading `~/` is the home folder. Expand what a user typed first
+(`lib.nvim.cross.fs.expand_path`). Pass an absolute path where the directory
+matters: on Neovim 0.12 `nvim_win_call` does not switch to the `:lcd` of
+`winid`.
+
 ### `prompt_save(bufnr)`
 
 Blocking `vim.fn.confirm` prompt ("Save changes to `<name>`?") shown only if
