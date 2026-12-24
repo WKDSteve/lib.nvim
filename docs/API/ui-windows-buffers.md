@@ -551,7 +551,8 @@ return function(bufnr_arg?: integer|nil): integer|nil
 ```
 
 ### `lib.nvim.buffer.open_background` (no README)
-Add a file to the buffer list without creating or focusing a window.
+Add a file to the buffer list without creating or focusing a window. The path
+is a real file name; only a leading `~/` is expanded.
 
 ```
 return function(path: string, opts?: { load?: boolean }): boolean ok, integer|string bufnr_or_err
