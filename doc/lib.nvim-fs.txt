@@ -496,7 +496,8 @@ Returns `content, err`; never raises. >lua
 write.to_file({path}, {content})                *lib.nvim-fs-write.to_file*
 
 Function. Truncate-write `content` to `path`, creating parent directories.
-Adds a trailing newline when missing. Returns `ok, err`. >lua
+Adds a trailing newline when missing. A write that fails leaves the old
+content. Returns `ok, err`. >lua
 
     local write_to_file = require("lib.nvim.fs.write.to_file")
     local ok, err = write_to_file("/tmp/out.txt", "hello world")

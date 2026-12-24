@@ -162,12 +162,15 @@ never re-derives its own ignore list from scratch.
 Binary-mode read and write (not `vim.fn.readfile`/`writefile`'s
 line-splitting) plus async and batch variants and atomic JSON read/write.
 
-- **Module:** `lib.nvim.fs.read`, `lib.nvim.fs.write.to_file` (truncates),
+- **Module:** `lib.nvim.fs.read`, `lib.nvim.fs.write.to_file` (replaces),
   `lib.nvim.fs.write.append`, `lib.nvim.fs.write.async`,
   `lib.nvim.fs.write.batch`, `lib.nvim.fs.json` (`read`/`write`)
 
-`write.to_file` creates the parent directory, truncates, writes binary, and
-appends a trailing newline if missing. `fs.json.write` is atomic (writes to
+`write.to_file` creates the parent directory, replaces the content, writes
+binary, and appends a trailing newline if missing. It goes through
+`fs.write.atomic` where a rename can stand in for the write (not for a device,
+a hard link, a write-protected file, or a folder that takes no new entry), so a
+full disk leaves the old file. `fs.json.write` is atomic (writes to
 a sibling temp file unique per write, then `fs_rename`), so a crash mid-write never leaves
 a half-written JSON file where a caller expects a complete one.
 
