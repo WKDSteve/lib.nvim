@@ -9,6 +9,8 @@ return function(H)
     images = "images.nvim",
     snacks = "snacks.nvim",
     image = "image.nvim",
+    docmap = "docmap.nvim",
+    ["runtime-analysis"] = "runtime-analysis.nvim",
     ["mason-registry"] = "mason.nvim",
     ["neo-tree"] = "neo-tree.nvim",
     ["nvim-tree"] = "nvim-tree.lua",
