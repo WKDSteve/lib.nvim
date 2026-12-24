@@ -583,3 +583,20 @@ return function(path: string, opts?: {
 ```
 `"drop"` goes to a window that shows the file (this tab page first), else it
 opens the file here, in a split when the current buffer cannot be left.
+
+### `lib.nvim.buffer.hold` (no README)
+Hold a place or a range while an answer is awaited (a prompt, a picker, a
+process), and ask afterwards where it is by now. Positions as in
+`nvim_buf_set_text`: 0-based lines, byte columns, the end exclusive.
+
+```
+return function(buf: integer, from: { line, col }, to?: { line, col }):
+  fun(): { line, col, end_line, end_col }|nil
+```
+A range moves along and is nil once its own text was changed or deleted. A place
+(no `to`) moves along with its line, also with typing in it, and is nil once the
+line was deleted or replaced as a whole. When a line that was empty at first is
+filled and then replaced with `cc`, Neovim 0.12 still answers the place in that
+line, 0.11 nil. Both are nil when the buffer is gone, unloaded or read again
+(`:edit!`), and undo does not bring them back. Call the returned function on
+every way out, the cancelled one too; a second call is nil.

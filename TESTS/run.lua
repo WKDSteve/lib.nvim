@@ -305,6 +305,7 @@ local specs = {
   "window_spec.lua",
   "window_open_named_scratch_spec.lua",
   "buffer_open_literal_spec.lua",
+  "buffer_hold_spec.lua",
   "focus_helpers_spec.lua",
   "selection_spec.lua",
   "context_spec.lua",
