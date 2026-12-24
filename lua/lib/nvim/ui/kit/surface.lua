@@ -203,19 +203,40 @@ end
 --- `BufWriteCmd` (or another event of a write) returns: a question asked there was on the screen while the keys went
 --- into the file, with Insert mode on if the question was a prompt. Only then: on the next loop turn, and only
 --- when the focus is where it was before.
+---
+--- Keys typed before the dialog was there are taken out first: they would go into the file meanwhile (a `dd` typed
+--- after `:w<CR>` deleted a line). A question drops them, since nobody meant them as its answer; a prompt that is
+--- typed into gets them.
 ---@param winid integer
 ---@param opener integer
 ---@param cursor integer[]  # the opener's, which `:startinsert!` meant for the float moves
-local function hold_focus(winid, opener, cursor)
+---@param modal boolean
+---@param takes_text boolean
+local function hold_focus(winid, opener, cursor, modal, takes_text)
   -- outside an autocommand `<abuf>` is an error (E496)
   local in_autocmd, abuf = pcall(vim.fn.expand, "<abuf>")
   if not in_autocmd or abuf == "" then
     return
   end
+  local ahead = {}
+  if modal then
+    pcall(function()
+      while vim.fn.getchar(1) ~= 0 do
+        ahead[#ahead + 1] = vim.fn.getcharstr(0)
+      end
+    end)
+  end
   vim.schedule(function()
-    if api.nvim_win_is_valid(winid) and api.nvim_get_current_win() == opener then
+    if not api.nvim_win_is_valid(winid) then
+      return
+    end
+    if api.nvim_get_current_win() == opener then
       pcall(api.nvim_win_set_cursor, opener, cursor)
       api.nvim_set_current_win(winid)
+    end
+    if takes_text and ahead[1] and api.nvim_get_current_win() == winid then
+      -- "i": ahead of what has been typed since, "m" and "t": as if typed now
+      api.nvim_feedkeys(table.concat(ahead), "mit", false)
     end
   end)
 end
@@ -263,7 +284,7 @@ function M.open(opts)
   theme.apply(winid, resolved)
 
   if (opts.modal or opts.enter == true) and api.nvim_get_current_win() == winid then
-    hold_focus(winid, opener, opener_cursor)
+    hold_focus(winid, opener, opener_cursor, opts.modal == true, opts.modifiable == true)
   end
 
   -- Entering a window keeps the mode: a read-only float opened by an Insert-mode
