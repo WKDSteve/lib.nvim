@@ -58,6 +58,35 @@ return function(H)
   found, err = latest.find({}, {})
   ok(found == nil and err == "no folder given", "no folder given")
 
+  -- a folder is taken as it is named
+  vim.env.LIB_LATEST_FILE = "other"
+  local base = vim.fs.normalize(vim.uv.fs_realpath(a) or a, { expand_env = false })
+  for i, name in ipairs({ "$LIB_LATEST_FILE", "other", "~x", "with space", "Bücher", "a`b" }) do
+    vim.fn.mkdir(base .. "/" .. name, "p")
+    make(base .. "/" .. name, ("p%d.png"):format(i), 20)
+    local want = ("%s/%s/p%d.png"):format(base, name, i)
+    found, err = latest.find({ base .. "/" .. name }, { now = now })
+    eq(found and found.path, want, ("the folder %q: %s"):format(name, tostring(err)))
+    local before = vim.fn.getcwd()
+    vim.fn.chdir(base)
+    found, err = latest.find({ name }, { now = now })
+    vim.fn.chdir(before)
+    eq(
+      found and found.path,
+      ("%s/p%d.png"):format(name, i),
+      ("the relative folder %q: %s"):format(name, tostring(err))
+    )
+  end
+  vim.env.LIB_LATEST_FILE = nil
+  local real_home = vim.uv.os_homedir
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.os_homedir = function()
+    return base
+  end
+  found, err = latest.find({ "~/with space" }, { now = now })
+  vim.uv.os_homedir = real_home
+  eq(found and found.path, base .. "/with space/p4.png", "~/ is the home folder: " .. tostring(err))
+
   vim.fn.delete(a, "rf")
   vim.fn.delete(b, "rf")
 end
