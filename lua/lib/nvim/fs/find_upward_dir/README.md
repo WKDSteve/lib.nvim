@@ -4,10 +4,11 @@ Walk upward from a starting directory and return the nearest ancestor holding
 one of a set of marker names.
 
 Markers may be plain basenames (`.git`, `package.json`) or shell-style globs
-(`*.rockspec`, using `*`/`?`). `vim.fs.find`'s name-list form compares names
-verbatim and can't express a glob, so a marker set containing one is compiled
-into `vim.fs.find`'s predicate form instead (see `matcher.lua`); a plain
-marker set keeps taking the cheaper list-form path unchanged.
+(`*.rockspec`, using `*`/`?`). Plain names cost one `stat` each per directory;
+only a set with a glob in it lists the directories (see `matcher.lua`).
+
+It does not use `vim.fs.find`, which expands `$NAME` in a path: a project below a
+directory of that name got the root of another one.
 
 This is the uncached primitive underneath
 [`lib.nvim.fs.find_root`](../find_root/README.md), which adds LRU caching,

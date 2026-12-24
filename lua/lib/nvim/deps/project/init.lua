@@ -53,7 +53,8 @@ local INFLIGHT = {}
 ---@param root string
 ---@return string
 local function normalize(root)
-  local n = vim.fs.normalize(root)
+  local literal = require("lib.nvim.fs.literal")
+  local n = literal.normalize(literal.home(root))
   if #n > 1 and n:sub(-1) == "/" and not n:match("^%a:/$") then
     n = n:sub(1, -2)
   end

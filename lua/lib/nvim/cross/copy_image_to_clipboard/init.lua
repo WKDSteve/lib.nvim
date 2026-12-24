@@ -26,6 +26,8 @@
 --- end)
 --- ```
 
+local literal = require("lib.nvim.fs.literal")
+
 local M = {}
 
 ---@type string Environment variable that carries the path to PowerShell / AppleScript.
@@ -227,7 +229,7 @@ function M.copy(path, on_done)
   if type(path) ~= "string" or path == "" then
     return finish(false, "no file given")
   end
-  local abs = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  local abs = literal.normalize(literal.absolute(path))
   local bytes, read_err = read_png(abs)
   if not bytes then
     return finish(false, read_err)

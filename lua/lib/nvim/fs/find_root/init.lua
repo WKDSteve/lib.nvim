@@ -35,6 +35,7 @@
 require("lib.nvim.fs.find_root.@types")
 
 local find_upward_dir = require("lib.nvim.fs.find_upward_dir")
+local literal = require("lib.nvim.fs.literal")
 local matcher = require("lib.nvim.fs.find_upward_dir.matcher")
 local lru = require("lib.lua.memo.lru")
 
@@ -92,7 +93,7 @@ return function(opts)
     if not skip then
       return dir
     end
-    local normalized = vim.fs.normalize(dir)
+    local normalized = literal.normalize(literal.home(dir))
     local prefix = normalized:match("^(%a:)") or (normalized:sub(1, 1) == "/" and "/" or "")
     local out = prefix
     for segment in normalized:sub(#prefix + 1):gmatch("[^/]+") do
@@ -134,12 +135,7 @@ return function(opts)
   ---@param dir string
   ---@return boolean
   local function holds_marker(dir)
-    for name in vim.fs.dir(dir) do
-      if matches(name) then
-        return true
-      end
-    end
-    return false
+    return matcher.holds(matches, dir)
   end
 
   ---@internal
@@ -168,10 +164,8 @@ return function(opts)
 
       visited[#visited + 1] = current
 
-      -- `vim.fs.dir` throws on an unreadable directory; that is a "no marker
-      -- here", not a failure of the whole walk.
-      local ok, found = pcall(holds_marker, current)
-      if ok and found then
+      -- an unreadable directory is a "no marker here"
+      if holds_marker(current) then
         root = current
         break
       end
