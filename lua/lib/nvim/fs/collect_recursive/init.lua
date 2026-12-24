@@ -161,8 +161,8 @@ end
 ---@return string[] paths
 ---@return string[]|nil errors
 function M.collect(root, opts)
-  opts = opts or {}
-  opts.kind = opts.kind or "all"
+  -- A copy: the default must not end up in the caller's table, which may be reused.
+  opts = vim.tbl_extend("keep", opts or {}, { kind = "all" })
 
   local out, errors = {}, {}
   walk(root, opts, out, errors, opts.follow and {} or nil)
@@ -398,8 +398,7 @@ end
 ---@param on_done fun(paths: string[], errors: string[]|nil)
 ---@return fun() cancel Stop after the current in-flight libuv call settles; `on_done` will not fire.
 function M.collect_async(root, opts, on_done)
-  opts = opts or {}
-  opts.kind = opts.kind or "all"
+  opts = vim.tbl_extend("keep", opts or {}, { kind = "all" })
   if opts.gitignore then
     assert(
       opts.kind == "files",
