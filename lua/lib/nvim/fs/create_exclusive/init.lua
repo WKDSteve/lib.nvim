@@ -5,8 +5,9 @@
 --- same file. A name that is taken by anything counts as present, a symlink included (a dangling one too): it is
 --- looked up with an `lstat` first, because on Windows `O_EXCL` follows a dangling link and would create the file
 --- (or a folder) at the link TARGET, outside the folder. A missing parent directory is created
---- (`lib.nvim.fs.mkdirp`) when the open answers `ENOENT`, not before every call. Bytes are written as given. A failed or short write removes the file again, so no
---- half-written file is left that the next caller would read as "exists".
+--- (`lib.nvim.fs.mkdirp`) when the open answers `ENOENT`, not before every call. Bytes are written as given. A
+--- failed or short write, or a failed close, removes the file again, so no half-written file is left that the next
+--- caller would read as "exists".
 ---
 --- It never raises: a `path` or `content` that is not a string, a `path` with a NUL byte (libuv would cut it there
 --- and create another file) and a `path` that names a folder (ends in a
@@ -84,10 +85,15 @@ local function create_exclusive(path, content)
     return false, "open failed: " .. tostring(open_err)
   end
   local written, write_err = uv.fs_write(fd, content, 0)
-  uv.fs_close(fd)
+  -- a network drive or a quota may report the lost bytes only here
+  local closed, close_err = uv.fs_close(fd)
   if not written or written ~= #content then
     pcall(uv.fs_unlink, path)
     return false, "write failed: " .. tostring(write_err or path)
+  end
+  if not closed then
+    pcall(uv.fs_unlink, path)
+    return false, "close failed: " .. tostring(close_err or path)
   end
   return true, nil
 end

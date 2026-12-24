@@ -36,8 +36,9 @@ end
   before anything is created (no empty file is left behind as a claim). So is
   a `path` with a **NUL byte**: libuv cuts a path at the first NUL and would
   create another file than the one named.
-- A failed or short write removes the file again, so no half-written file is
-  left that the next caller would read as `exists`.
+- A failed or short write, or a failed close (a network drive or a quota may
+  report lost bytes only there), removes the file again, so no half-written file
+  is left that the next caller would read as `exists`.
 - It never raises.
 
 ## API
@@ -46,6 +47,6 @@ The module is a callable table.
 
 | | |
 |---|---|
-| `create(path, content)` | `true, nil`, or `false, err`. `err` is `"exists"` when the file was present, else `invalid arguments: ...` / `open failed: ...` / `write failed: ...`. |
+| `create(path, content)` | `true, nil`, or `false, err`. `err` is `"exists"` when the file was present, else `invalid arguments: ...` / `open failed: ...` / `write failed: ...` / `close failed: ...`. |
 | `create.EXISTS` | `"exists"`: the error for a file that was already there. |
 | `create.is_exists(err)` | Whether `err` is `EXISTS`. Compare through this, not against the word. |
