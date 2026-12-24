@@ -290,17 +290,16 @@ function M.scan(root, opts)
   ---@type Lib.Patterns.Detect.Stats
   local stats = { files = 0, parsed = 0, skipped = 0 }
   local findings = {}
-  for rel, kind in
-    vim.fs.dir(root, {
-      depth = 32,
-      skip = function(dir)
-        return not skip[vim.fs.basename(dir)]
-      end,
-    })
-  do
-    if kind == "file" and rel:match("%.lua$") then
+  -- not `vim.fs.dir`: it expands `$NAME` in `root` and lists another folder
+  local files = require("lib.nvim.fs.collect_recursive").files(root, {
+    ignore = function(path, is_dir)
+      return is_dir and skip[vim.fs.basename(path)] == true
+    end,
+  })
+  for _, full in ipairs(files) do
+    local rel = full:sub(#root + 2)
+    if rel:match("%.lua$") then
       stats.files = stats.files + 1
-      local full = root .. "/" .. rel
       local st = vim.uv.fs_stat(full)
       if not st or st.size > max_bytes then
         stats.skipped = stats.skipped + 1
