@@ -183,5 +183,56 @@ return function(H)
     vim.fn.delete(base, "rf")
   end
 
+  -- The answer comes on the main loop, where the caller may touch buffers (`vim.notify` as in the README).
+  -- A stand-in for the program: nothing is started, and nothing reaches a real trash.
+  do
+    local run = require("lib.nvim.cross.run")
+    local commands = {}
+    ---@param code integer
+    local function answers(code)
+      return function(cmd, cb)
+        commands[#commands + 1] = cmd
+        local timer = assert(vim.uv.new_timer())
+        timer:start(0, 0, function()
+          timer:close()
+          cb(code == 0, { code = code, signal = 0, stdout = "", stderr = code == 0 and "" or "no" })
+        end)
+      end
+    end
+    ---@param name string
+    ---@param code integer
+    ---@param call fun(cb: fun(ok: boolean, err: string|nil))
+    local function on_main_loop(name, code, call)
+      local got
+      H.with_patched(run, "run", answers(code), function()
+        call(function(o, e)
+          got = { ok = o, err = e, fast = vim.in_fast_event() }
+        end)
+      end)
+      vim.wait(5000, function()
+        return got ~= nil
+      end, 5)
+      ok(got, name .. ": answers")
+      eq(got.fast, false, name .. ": on the main loop")
+      eq(got.ok, code == 0, name .. ": ok")
+      eq(got.err, code ~= 0 and "no" or nil, name .. ": the reason")
+    end
+    if not is_windows and not is_macos then
+      H.with_patched(vim.fn, "executable", function(name)
+        return name == "gio" and 1 or 0
+      end, function()
+        for _, code in ipairs({ 0, 1 }) do
+          on_main_loop("trash", code, function(cb)
+            trash.trash(dir .. "/x", cb)
+          end)
+        end
+      end)
+    elseif is_windows and not is_wsl then
+      on_main_loop("restore", 0, function(cb)
+        trash.restore(dir .. "/x", cb)
+      end)
+    end
+  end
+
   vim.fn.delete(dir, "rf")
 end

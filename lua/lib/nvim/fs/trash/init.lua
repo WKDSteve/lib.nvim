@@ -148,7 +148,7 @@ local function linux_cmd(path)
   return nil
 end
 
----Send `path` to the OS trash/recycle bin, asynchronously.
+---Send `path` to the OS trash/recycle bin, asynchronously. `cb` runs on the main loop.
 ---@param path string
 ---@param cb fun(ok: boolean, err: string|nil, result: Lib.Fs.Trash.Result|nil)  `result`: on Windows, see the header
 function M.trash(path, cb)
@@ -171,9 +171,13 @@ function M.trash(path, cb)
   if is_linux() or is_wsl() then
     local cmd = linux_cmd(path)
     if cmd then
-      run.run(cmd, function(ok, res)
-        cb(ok, ok and nil or (res.stderr ~= "" and res.stderr or "trash failed"))
-      end)
+      -- `run.run` answers in the libuv callback, where the caller may not touch a buffer
+      run.run(
+        cmd,
+        vim.schedule_wrap(function(ok, res)
+          cb(ok, not ok and (res.stderr ~= "" and res.stderr or "trash failed") or nil)
+        end)
+      )
       return
     end
     xdg_fallback_async(path, cb)
@@ -431,10 +435,13 @@ end
 ---@param cb fun(ok: boolean, err: string|nil)
 function M.restore(path, cb)
   if is_windows() and not is_wsl() then
-    run.run(windows_restore_cmd(path), function(ok, res)
-      local err = vim.trim(res.stderr or "")
-      cb(ok, ok and nil or (err ~= "" and err or "restore failed"))
-    end)
+    run.run(
+      windows_restore_cmd(path),
+      vim.schedule_wrap(function(ok, res)
+        local err = vim.trim(res.stderr or "")
+        cb(ok, not ok and (err ~= "" and err or "restore failed") or nil)
+      end)
+    )
     return
   end
   local ok, err = M.restore_blocking(path)
