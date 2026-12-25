@@ -183,8 +183,24 @@ function M.stop_insert(keep)
 end
 
 ---@internal
+--- Note for the prompt `winid`, just opened, whether that was from Normal mode; the first call for a window counts.
+--- `M.start_insert` does it, a component that need not start in Insert mode (a sheet) does it itself.
+---@param winid integer
+function M.note_origin(winid)
+  if vim.w[winid][FROM_NORMAL] ~= nil then
+    return
+  end
+  local mode = api.nvim_get_mode().mode
+  local from_normal = chain_from_normal
+  if from_normal == nil then
+    from_normal = not mode:find("^[iRt]") and not mode:find("^ni")
+  end
+  vim.w[winid][FROM_NORMAL] = from_normal
+end
+
+---@internal
 --- Whether the prompt `winid` was opened from Normal mode, not from Insert mode or a terminal: what
---- `M.start_insert` found, false for a window it did not start.
+--- `M.note_origin` found, false for a window it was not called for.
 ---@param winid integer
 ---@return boolean
 function M.opened_from_normal(winid)
@@ -202,9 +218,10 @@ end
 ---@param had_focus boolean  # the window was the current one
 ---@param close fun()
 ---@param callback? fun()
+---@param waits? fun(): boolean  # whether the window the callback has put the focus on is typed into
 ---@return boolean ok
 ---@return any err  # what `callback` raised
-function M.finish_typing(had_focus, close, callback)
+function M.finish_typing(had_focus, close, callback, waits)
   local before = opened
   local from_normal = had_focus and M.opened_from_normal(api.nvim_get_current_win())
   -- for `close`, too: a picker calls its `on_close` from there
@@ -223,7 +240,7 @@ function M.finish_typing(had_focus, close, callback)
     error(close_err, 0)
   end
   local foreign_prompt = api.nvim_get_current_win() ~= back_to
-    and vim.bo[api.nvim_get_current_buf()].buftype == "prompt"
+    and (vim.bo[api.nvim_get_current_buf()].buftype == "prompt" or (waits and waits()))
   if had_focus and opened == before and not foreign_prompt then
     pcall(M.stop_insert, from_normal)
   end
@@ -236,13 +253,8 @@ end
 --- mode and the first letters typed were commands. It is asked for again then, once that mode has ended.
 ---@param winid integer
 function M.start_insert(winid)
-  local mode = api.nvim_get_mode().mode
-  local from_terminal = mode:sub(1, 1) == "t"
-  local from_normal = chain_from_normal
-  if from_normal == nil then
-    from_normal = not mode:find("^[iRt]") and not mode:find("^ni")
-  end
-  vim.w[winid][FROM_NORMAL] = from_normal
+  local from_terminal = api.nvim_get_mode().mode:sub(1, 1) == "t"
+  M.note_origin(winid)
   vim.cmd("startinsert!")
   if from_terminal then
     vim.schedule(function()
