@@ -104,7 +104,10 @@ first record that arrives from a fast event (a `vim.uv` timer, a `vim.system`
 exit callback) does not throw for it: the hook is registered from the main loop
 right after.
 
-`log.flush()` / `log.snapshot()` / `log.clear()` operate on the ring buffer.
+`log.snapshot()` / `log.clear()` read and empty the ring buffer. `log.flush()`
+appends the whole ring to the file sink. Records are already written there one
+by one, so after a flush (also the one of `guard`, `wrap`, `assert`,
+`VimLeavePre` and `:LibLogger dump`) the file holds the ringed lines twice.
 
 ## Counters and extra sinks
 
