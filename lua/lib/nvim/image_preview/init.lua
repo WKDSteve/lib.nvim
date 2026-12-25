@@ -214,9 +214,10 @@ function M.preview(path)
   return true
 end
 
--- images.nvim holds one overlay for the whole terminal, so both counters are module wide.
+-- images.nvim holds one overlay for the whole terminal, so all three are module wide.
 local requested = 0 -- the latest draw asked of images.nvim: an older one still pending is superseded
-local shown = 0 -- the latest one images.nvim accepted: only its handle may repaint the picture away
+local pending ---@type integer|nil  # the accepted draw whose outcome is not in yet
+local on_screen ---@type integer|nil  # the last one that reported its picture as drawn
 
 ---@param on_done fun(ok: boolean, err: string|nil)|nil
 ---@return fun(ok: boolean, err: string|nil) settle  Calls `on_done` once.
@@ -246,13 +247,47 @@ local function draw_images_nvim(path, win, opts)
   if not ok or type(picker) ~= "table" or type(picker.preview) ~= "function" then
     return nil, "this images.nvim has no images.integrations.picker to draw into a window"
   end
-  if type(picker.available) == "function" and not picker.available() then
-    return nil, "images.nvim says this terminal cannot show images"
+  if type(picker.available) == "function" then
+    local asked, able = pcall(picker.available)
+    if not asked then
+      return nil, "images.nvim failed: " .. tostring(able)
+    end
+    if not able then
+      return nil, "images.nvim says this terminal cannot show images"
+    end
   end
 
   requested = requested + 1
   local ticket = requested
   local settle, drop = once(opts.on_done)
+  local returned, finished, cleared = false, false, false
+
+  ---@param drawn boolean
+  ---@param why string|nil
+  local function finish(drawn, why)
+    finished = true
+    if pending == ticket then
+      pending = nil
+    end
+    -- A draw that failed leaves the picture before it on screen, and that one stays clearable.
+    if drawn and not cleared then
+      on_screen = ticket
+    end
+    settle(drawn, why)
+  end
+
+  -- A PDF page is rasterized first, so `on_ready` can run long after `draw` returned: an error
+  -- thrown then stops the draw inside images.nvim, and the outcome still has to arrive.
+  local on_ready = opts.on_ready
+    and function()
+      local ok_ready, ready_err = pcall(opts.on_ready)
+      if not ok_ready then
+        if returned then
+          finish(false, tostring(ready_err))
+        end
+        error(ready_err, 0)
+      end
+    end
 
   local call_ok, accepted, err = pcall(picker.preview, win, path, {
     position = opts.position,
@@ -260,13 +295,16 @@ local function draw_images_nvim(path, win, opts)
     inset = opts.inset,
     page = opts.page,
     dpi = opts.dpi,
-    on_ready = opts.on_ready,
+    on_ready = on_ready,
     on_done = function(drawn, why)
-      -- images.nvim reports success for a draw it skipped because a newer one came.
+      -- images.nvim reports success for a draw it skipped: because a newer one came, or because
+      -- its window closed before the deferred draw ran.
       if ticket ~= requested then
-        settle(false, "superseded by a later draw")
+        finish(false, "superseded by a later draw")
+      elseif drawn and not vim.api.nvim_win_is_valid(win) then
+        finish(false, "the window was closed before the picture was drawn")
       else
-        settle(drawn == true, why)
+        finish(drawn == true, why)
       end
     end,
   })
@@ -274,19 +312,20 @@ local function draw_images_nvim(path, win, opts)
     drop()
     return nil, tostring((not call_ok and accepted) or err or "images.nvim could not draw " .. path)
   end
-  shown = ticket
+  returned = true
+  if not finished then
+    pending = ticket
+  end
 
-  local cleared = false
   return {
     provider = "images.nvim",
     clear = function()
-      if cleared then
-        return
-      end
       cleared = true
       drop()
-      -- A later picture has replaced this one: clearing would take that one away.
-      if ticket == shown then
+      -- Only while this is the picture in play: a later one, shown or still on its way, would be
+      -- taken away with it.
+      if ticket == (pending or on_screen) then
+        pending, on_screen = nil, nil
         pcall(picker.clear)
       end
     end,
@@ -314,10 +353,10 @@ local function draw_image_nvim(path, win, opts)
     return nil, ("image.nvim could not load %s: %s"):format(path, tostring(img))
   end
 
-  if opts.on_ready then
-    opts.on_ready()
-  end
   local ok_render, render_err = pcall(function()
+    if opts.on_ready then
+      opts.on_ready()
+    end
     img:render()
   end)
   if not ok_render then
@@ -327,7 +366,9 @@ local function draw_image_nvim(path, win, opts)
     return nil, tostring(render_err)
   end
 
+  local autocmd = require("lib.nvim.bindings.autocmd")
   local cleared = false
+  local watcher ---@type integer|nil
   local function clear()
     if cleared then
       return
@@ -336,9 +377,12 @@ local function draw_image_nvim(path, win, opts)
     pcall(function()
       img:clear()
     end)
+    if watcher then
+      autocmd.delete(watcher)
+    end
   end
 
-  require("lib.nvim.bindings.autocmd").create("WinClosed", clear, {
+  watcher = autocmd.create("WinClosed", clear, {
     group = "lib_nvim_image_preview",
     pattern = tostring(win),
     once = true,
@@ -346,7 +390,13 @@ local function draw_image_nvim(path, win, opts)
   })
 
   if opts.on_done then
-    opts.on_done(true, nil)
+    -- A throwing callback must not take the handle with it: the picture is on screen.
+    local ok_done, done_err = pcall(opts.on_done, true, nil)
+    if not ok_done then
+      vim.schedule(function()
+        error(done_err, 0)
+      end)
+    end
   end
   return { provider = "image.nvim", clear = clear }
 end
