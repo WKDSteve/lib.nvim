@@ -1,0 +1,246 @@
+-- TESTS/ui_kit_prompt_keeps_cursor_spec.lua -- a kit prompt gives the window below back with its cursor where it was.
+--
+-- The Insert mode of a prompt that closes ends in the window below, and the end of Insert mode steps the cursor to
+-- the left there. Every window that is typed into goes through `input.finish_typing`.
+
+return function(H)
+  local eq = H.eq
+  local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+  local typed = dofile(dir .. "/typed_child.lua")
+
+  -- `ask(component, callback)` opens one of them; `callback` runs when it is answered or left.
+  local setup = [[
+    file = vim.api.nvim_get_current_win()
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "0123456789", "aäöü€b", "", "\tx\ty", "last" })
+    function ask(component, callback)
+      local cb = function() got[#got + 1] = "closed"; if callback then callback() end end
+      handle = kit[component]({
+        items = { "abc", "abd" },
+        render = function(item, surf) surf:set_lines({ item }) end,
+        on_submit = component ~= "compare" and cb or nil,
+        on_cancel = component ~= "compare" and cb or nil,
+        -- a picker that is left calls only this one, and before its window is gone
+        on_close = component == "compare" and cb or component == "picker" and function()
+          got[#got + 1] = "closed"
+        end or nil,
+      })
+    end
+    function at()
+      local c = vim.api.nvim_win_get_cursor(0)
+      return ("%d,%d+%d %s"):format(c[1], c[2], vim.fn.winsaveview().coladd, vim.api.nvim_get_mode().mode)
+    end
+  ]]
+
+  local components = { "input", "live_input", "picker", "compare" }
+  -- what closes each one; `<CR>` of a compare marks an item instead
+  local keys_of = {
+    input = { "a<CR>", "<CR>", "<Esc>" },
+    live_input = { "a<CR>", "<CR>", "<Esc>" },
+    picker = { "a<CR>", "<CR>", "<Esc>" },
+    compare = { "a<Esc>", "<Esc>" },
+  }
+
+  for _, component in ipairs(components) do
+    typed.with(function(child)
+      child.lua(setup)
+      local function answered(keys, callback)
+        child.lua("got = {}; ask(...)", component)
+        eq(child.mode().mode, "i", component .. ": the prompt is typed into")
+        if callback then
+          child.lua(callback)
+        end
+        child.type(keys)
+        eq(child.wait("got[1]"), "closed", component .. " " .. keys .. ": answered")
+        return child.lua("return at()")
+      end
+
+      -- 1. the cursor stays, wherever it stands
+      local places = {
+        { 1, 5, "in a line" },
+        { 1, 9, "at its end" },
+        { 1, 0, "in column 0" },
+        { 2, 1, "on a character of two bytes" },
+        { 2, 7, "on one of three bytes" },
+        { 2, 10, "after them, at the end" },
+        { 3, 0, "in an empty line" },
+        { 4, 2, "on a tab" },
+      }
+      for _, keys in ipairs(keys_of[component]) do
+        for _, p in ipairs(places) do
+          child.lua("vim.api.nvim_win_set_cursor(0, { ... })", p[1], p[2])
+          eq(
+            answered(keys),
+            ("%d,%d+0 n"):format(p[1], p[2]),
+            component .. " " .. keys .. " " .. p[3]
+          )
+        end
+      end
+
+      -- 'virtualedit': behind the end of the line, and inside of a tab
+      child.lua("vim.o.virtualedit = 'all'")
+      for _, p in ipairs({
+        { 1, 10, 4 },
+        { 4, 0, 3 },
+        { 4, 0, 7 },
+        { 1, 5, 0 },
+        { 1, 9, 0 },
+        { 2, 7, 0 },
+        { 3, 0, 0 },
+        { 3, 0, 2 },
+      }) do
+        child.lua(
+          "local l, c, a = ...; vim.fn.winrestview({ lnum = l, col = c, coladd = a })",
+          p[1],
+          p[2],
+          p[3]
+        )
+        local before = child.lua("return at()")
+        eq(answered("<Esc>"), before, component .. ": virtualedit " .. before)
+      end
+      child.lua("vim.o.virtualedit = ''")
+
+      -- a long line without 'wrap': the window does not scroll either
+      child.lua([[vim.wo.wrap = false
+        vim.api.nvim_buf_set_lines(0, 4, 5, false, { ("0123456789"):rep(30) })
+        vim.api.nvim_win_set_cursor(0, { 5, vim.o.columns - 1 })
+        vim.cmd("redraw")]])
+      local view = child.lua("return vim.fn.winsaveview()")
+      answered("<Esc>")
+      child.lua("vim.cmd('redraw')")
+      local now = child.lua("return vim.fn.winsaveview()")
+      eq(
+        now.col .. "/" .. now.leftcol,
+        view.col .. "/" .. view.leftcol,
+        component .. ": the view at the right edge"
+      )
+      child.lua("vim.wo.wrap = true")
+    end)
+
+    -- closed from Lua while it is typed into
+    typed.with(function(child)
+      child.lua(setup .. " vim.api.nvim_win_set_cursor(0, { 1, 5 }); ask(...)", component)
+      child.lua("vim.api.nvim_win_close(0, true)")
+      eq(child.lua("return at()"), "1,5+0 n", component .. ": its window was closed")
+    end)
+
+    -- 2. what the callback does holds
+    for _, case in ipairs({
+      { "vim.api.nvim_win_set_cursor(0, { 2, 3 })", "2,3+0 n", "it moved the cursor" },
+      { "vim.api.nvim_set_current_line('0123')", "1,3+0 n", "it shortened the line" },
+      {
+        "vim.api.nvim_buf_set_lines(0, 0, 0, false, { 'new' })",
+        "2,5+0 n",
+        "it added a line above",
+      },
+      {
+        "vim.cmd('enew!'); vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'other' }); vim.api.nvim_win_set_cursor(0, { 1, 2 })",
+        "1,2+0 n",
+        "it changed the buffer",
+      },
+      {
+        "vim.cmd('split'); vim.api.nvim_win_set_cursor(0, { 2, 1 })",
+        "2,1+0 n",
+        "it changed the window",
+      },
+    }) do
+      typed.with(function(child)
+        child.lua(setup .. " vim.api.nvim_win_set_cursor(0, { 1, 5 })")
+        child.lua("ask(..., function() " .. case[1] .. " end)", component)
+        child.type(component == "picker" and "<CR>" or "<Esc>")
+        eq(child.lua("return at()"), case[2], component .. ": " .. case[3])
+        if case[3] == "it changed the window" then
+          eq(
+            child.lua("return vim.api.nvim_win_get_cursor(file)[2]"),
+            5,
+            component .. ": the one below"
+          )
+        end
+      end)
+    end
+
+    -- a chain: the prompt that a callback opens knows where the first one came from
+    typed.with(function(child)
+      child.lua(setup .. " vim.api.nvim_win_set_cursor(0, { 1, 5 })")
+      child.lua("local c = ...; ask(c, function() ask(c) end)", component)
+      child.type(component == "picker" and "<CR>" or "<Esc>")
+      eq(child.mode().mode, "i", component .. ": the next prompt is typed into")
+      child.type("a<Esc>")
+      eq(child.lua("return at()"), "1,5+0 n", component .. ": after a chain of two")
+    end)
+
+    -- 3. from Insert mode: ended as <Esc> ends it; closed without the focus: nothing moves, the mode stays
+    typed.with(function(child)
+      child.lua(setup .. " vim.api.nvim_win_set_cursor(0, { 1, 5 })")
+      child.lua("local c = ...; vim.keymap.set('i', '<F5>', function() ask(c) end)", component)
+      child.type("i<F5>")
+      child.type("<Esc>")
+      eq(child.lua("return at()"), "1,4+0 n", component .. ": opened from Insert mode")
+
+      child.lua(
+        "vim.api.nvim_win_set_cursor(0, { 1, 5 }); ask(...); vim.api.nvim_set_current_win(file)",
+        component
+      )
+      child.type("<Esc>")
+      child.lua("vim.api.nvim_win_set_cursor(file, { 1, 5 })")
+      child.type("i")
+      child.lua("handle.close(handle)")
+      eq(
+        child.lua("return at()"),
+        "1,5+0 i",
+        component .. ": closed while the user types elsewhere"
+      )
+    end)
+
+    -- 4. no jump on the screen, no autocommand left behind
+    typed.with(function(child)
+      child.lua(setup .. [[
+        vim.o.lines, vim.o.columns = 30, 100
+        vim.api.nvim_win_set_cursor(0, { 1, 5 })
+        hooks = function() return #vim.api.nvim_get_autocmds({ event = { "InsertLeave", "InsertLeavePre", "ModeChanged" } }) end
+        before = hooks()
+        ask(...)
+        drawn, moved = {}, 0
+        vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("drawn"), {
+          on_win = function(_, win) if win == file then drawn[#drawn + 1] = vim.api.nvim_win_get_cursor(win)[2] end end,
+        })
+        vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, { callback = function()
+          if vim.api.nvim_get_current_win() == file and vim.api.nvim_win_get_cursor(file)[2] ~= 5 then moved = moved + 1 end
+        end })]], component)
+      child.type("a<Esc>")
+      child.lua("vim.cmd('redraw!')")
+      local drawn = child.lua("return drawn")
+      eq(#drawn > 0, true, component .. ": the window below was drawn")
+      for _, col in ipairs(drawn) do
+        eq(col, 5, component .. ": each time with the cursor in its place")
+      end
+      eq(child.lua("return moved"), 0, component .. ": no CursorMoved from another place")
+      eq(child.lua("return hooks() - before"), 0, component .. ": no autocommand is left")
+    end)
+  end
+
+  -- a chain from a picker's `on_close`, which runs while its window still closes
+  typed.with(function(child)
+    child.lua(setup .. [[ vim.api.nvim_win_set_cursor(0, { 1, 5 })
+      kit.picker({ items = { "abc" }, on_close = function() ask("input") end })]])
+    child.type("<Esc>")
+    child.type("a<Esc>")
+    eq(child.lua("return got[1] .. at()"), "closed1,5+0 n", "a prompt opened by on_close")
+  end)
+
+  -- from a terminal: back in it, whatever mode; its cursor is its own
+  typed.with(function(child)
+    child.lua(setup .. [[
+      vim.cmd("enew")
+      vim.fn.jobstart({ vim.v.progpath, "-u", "NONE", "-i", "NONE", "-n", "--headless" }, { term = true })
+      vim.keymap.set("t", "<F5>", function() ask("input") end)
+      vim.cmd("startinsert")]])
+    child.type("<F5>")
+    eq(
+      child.wait("vim.api.nvim_get_mode().mode == 'i'"),
+      true,
+      "the prompt over a terminal is typed into"
+    )
+    child.type("a<CR>")
+    eq(child.lua("return got[1] .. vim.bo.buftype"), "closedterminal", "back in the terminal")
+  end)
+end

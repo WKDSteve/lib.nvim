@@ -111,6 +111,11 @@ the mode alone -- the default is what a component uses for the helper panes it
 passes through on the way to its own prompt (`kit.compare`), where a pending
 `:stopinsert` would beat the prompt's `:startinsert`.
 
+A prompt that closes (`kit.input`, `kit.live_input`, `kit.picker`, `kit.compare`) ends
+its Insert mode in the window below and leaves the cursor there where it was -- or where
+the callback has put it. Opened from Insert mode it ends that one as `<Esc>` does, one
+character to the left.
+
 `kit.surface.mark_secret(bufnr)` / `kit.surface.is_secret(bufnr?)` set and read
 the buffer variable `vim.b.ui_kit_secret` (its name is `kit.surface.SECRET_VAR`): a
 buffer a secret is typed into. `kit.input` with `secret = true` and a `kit.sheet`
