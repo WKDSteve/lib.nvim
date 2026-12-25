@@ -70,6 +70,11 @@ local OPTIONAL = {
     "nvim-web-devicons",
     "file icons (lib.nvim.ui.icons); the built-in table without it",
   },
+  {
+    "data",
+    "data.nvim",
+    "the `json` filter field of lib.nvim.logview; format detection and XML rendering (lib.lua.logview) use built-ins without it",
+  },
 }
 
 ---Optional plugins: one line each. A missing one is information, never a warning, and none is
