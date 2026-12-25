@@ -3,7 +3,7 @@
 ---@description
 --- Neovim 0.12's `vim.glob` refuses a broken glob and knows the whole syntax. The one of Neovim 0.11 takes `a/{x` or
 --- `[ab` as a name, reads `[ab]` and `[!a]` as text and a `*` inside braces too: such a glob would be accepted and match
---- nothing. There the glob is checked and turned into a Vim regex here.
+--- nothing. There the glob is checked and turned into a Vim regex here, and on 0.12 too where its `vim.glob` is off.
 ---
 --- Compile on the main loop (not in a fast callback); the matcher may be called in one.
 ---
@@ -230,11 +230,19 @@ function M.native()
   return strict
 end
 
+--- Where the `vim.glob` of 0.12 is off: it refuses or misreads a `-` behind a class (`v[0-9]-*`, `{[ab],c}-x`),
+--- and with a second run of `*` it misses names (`*b*b` does not match `bbab`).
+---@param glob string
+---@return boolean
+local function native_is_off(glob)
+  return glob:find("%].*%-") ~= nil or select(2, glob:gsub("%*+", "")) > 1
+end
+
 --- A matcher of whole paths, nil when `glob` is not a valid glob.
 ---@param glob string
 ---@return Lib.Fs.PathGlob|nil
 function M.compile(glob)
-  if not M.native() then
+  if not M.native() or native_is_off(glob) then
     return M.compile_own(glob)
   end
   local ok, pattern = pcall(vim.glob.to_lpeg, glob)

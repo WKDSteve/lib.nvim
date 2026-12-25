@@ -31,6 +31,16 @@ return function(H)
     { "a\\*", { "a*" }, { "ab" } },
     { "a.b+c~$", { "a.b+c~$" }, { "axb+c~$", "a.bbc~$" } },
     { "Ab", { "Ab" }, { "ab" } },
+    -- where `vim.glob` of 0.12 is off: a `-` behind a class, more than one run of `*`
+    { "v[0-9]-*.md", { "v1-x.md" }, { "v1x.md" } },
+    { "x[0-9]-[0-9]", { "x1-2" }, { "x12" } },
+    { "[!a]-b", { "x-b" }, { "a-b" } },
+    { "{[ab],c}-x", { "a-x", "c-x" }, { "ax", "d-x" } },
+    { "*b*b", { "bb", ".bbab" }, { "b", "ba" } },
+    { "*a*a", { "aabaaaa" }, { "ab" } },
+    { "**/{*.ts,*.js}", { "a.ts", "x/y/b.js" }, { "a.md" } },
+    { "**/{a,b}/**", { "a/x", "q/b/y/z" }, { "q/c/y" } },
+    { "{src,test}/**/*.lua", { "src/a.lua", "test/x/b.lua" }, { "a.lua", "src/a.md" } },
   }
 
   local BROKEN =
