@@ -95,6 +95,8 @@ local specs = {
   "notify_min_level_spec.lua",
   "notify_min_level_fast_spec.lua",
   "pick_spec.lua",
+  "pick_engine_spec.lua",
+  "pick_engine_real_spec.lua",
   "pick_core_query_spec.lua",
   "pick_core_fzf_spec.lua",
   "pick_core_topk_spec.lua",

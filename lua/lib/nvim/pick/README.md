@@ -63,6 +63,50 @@ pick.available("files")        -- quiet, never an error; pick.available() names 
 `sel` (in `on_select` and actions) is `{ current, marked, items }`: `items` is
 the marked items, else the current one.
 
+### A named engine
+
+`list` and `select` take `engine`: one name, or a list in the order of
+preference. Exactly that engine answers, or the first of the list that is
+there; no other one stands in.
+
+```lua
+local handle, why = pick.list({ engine = "telescope", items = items, on_select = open })
+if not handle then notify("no list: " .. why) end
+
+local opened, reason = pick.select(items, { engine = { "snacks", "kit" }, relative = "editor" }, use)
+
+pick.serves("fzf-lua")             -- true, or false and why; opens nothing (for a :checkhealth)
+pick.serves({ "snacks", "native" }, "select")
+```
+
+| name | what it is |
+| --- | --- |
+| `telescope`, `fzf-lua`, `snacks` | the picker plugin: through pickers.nvim when it is the provider, else through a small adapter of lib.nvim |
+| `native` | pickers.nvim's own list; only with pickers.nvim |
+| `kit` | `kit.picker` / `kit.select`; for `select`, `relative` and `respect_override` are passed on to it |
+| `ui_select` | whatever `vim.ui.select` is; `select` only |
+
+* **Not served** (not installed, unknown, asked for something it does not have):
+  nothing opens, **no callback runs**, `list` returns `nil` and `select` `false`,
+  both with the reason. Of a list the reason names every engine.
+* **An engine that is there and raises while it opens ends the search**: its
+  windows are closed, the error is the reason, the next one is not tried. When
+  that happens later, as the list opens again after `set_items`, the call has
+  been answered already: it ends with a warning and `on_cancel`.
+* Without `engine` everything is as described in the rest of this file.
+* A lib.nvim without `pick.serves` ignores `engine`: check
+  `type(pick.serves) == "function"` before you rely on it.
+
+The adapters of lib.nvim have the title, query, cursor row, marks, actions that
+close the list, and `text` beside `format`. `set_items` opens the list again:
+cursor and typed words stay, marks are gone. They have **no** preview, no items
+from a producer, no `selectable`, no `marked_keys` and no action with
+`close = false`: such a call is not served without pickers.nvim, and the reason
+says so. fzf-lua matches the shown text only (`text` does not count beside a
+`format`), and while its list is open `current()` is `nil` and `marked()` empty;
+after `set_items` its cursor starts at `cursor_key` or the first row and the
+typed words are gone.
+
 ### Without a provider
 
 | call | answered by |
@@ -83,8 +127,13 @@ local off = pick.register("pickers", {
   list = function(opts) return handle end,
   builtin = function(name, opts) return true end,   -- false/nil: the fallback tries
   available = function(what) return true end,       -- optional
+  serves = function(engine, op) return true end,    -- optional: false and why; nil for a name it does not know
 })
 ```
+
+With `serves`, `list` and `select` get calls with `opts.engine`, always one
+name. They open that engine or return `nil`/`false` and why. A provider without
+`serves` never sees such a call: lib.nvim answers it itself.
 
 A provider holds only what it can serve. The last registration answers. A
 provider function that throws is reported once and the fallback answers. A
@@ -95,9 +144,12 @@ same place** (`cursor_key`, `marked_keys` in the options it receives).
 
 `pick.testing.fake()` registers a recording stand-in: `fake.calls`,
 `fake:choose(idx)`, `fake:pick(item)`, `fake:cancel()`, `fake:restore()`. No
-`package.loaded` hacks.
+`package.loaded` hacks. Every engine is there for it, unless
+`fake:engines({ telescope = "not installed" })` says otherwise; the name that
+answered is in `fake.calls[n].opts.engine`.
 
-`pick.health(vim.health, "myplugin")` writes a section for `:checkhealth`.
+`pick.health(vim.health, "myplugin")` writes a section for `:checkhealth`; a
+third argument (`{ "telescope", "snacks" }`) adds a line per engine.
 
 ### Note on `kit.select`
 
