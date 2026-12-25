@@ -18,8 +18,10 @@ and takes a broken glob without a word; there the glob is checked and turned int
 Vim regex here.
 
 - Compile on the main loop, not in a fast callback. The matcher may be called in one.
-- On 0.11, `?` and `[!a]` count characters; on 0.12 they count bytes (only matters
-  outside ASCII).
+- With a `-` behind a class (`v[0-9]-*`) or more than one run of `*` (`*b*b`,
+  `**/*.md`), `vim.glob` of 0.12 is off in places: it refuses a valid glob or misses
+  names. Such a glob is read here on 0.12 too.
+- Where it is read here, `?` and `[!a]` count characters; where `vim.glob` reads it,
+  they count bytes (only matters outside ASCII).
 - Where braces are half broken (`{a,[b}`) the own reader refuses, `vim.glob` takes
-  some of them. With a `-` behind a class (`[ab]-c`) or several `*`, `vim.glob`
-  itself is off in places; the own reader is not.
+  some of them.
