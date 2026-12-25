@@ -6,7 +6,8 @@
 --- `unprompted`). For a file the user picked there is nothing to ask: such callers do not come here.
 ---
 --- A path on another computer (`lib.nvim.fs.foreign_host`) is asked about first, with the name of the computer: on
---- Windows the look at the file already signs in there. Not asked: a computer the user works on.
+--- Windows the look at the file already signs in there. Not asked: a computer the user works on, and `//x/y` where it
+--- is an ordinary path (Linux, macOS, WSL).
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -23,7 +24,34 @@ end
 
 ---@class Lib.Fs.AskProgram.Opts
 ---@field own? string[]  Paths on the computers the user works on; default: the current file and the working directory
+---@field system? "windows"|"wsl"|"other"  Default: the one Neovim runs on
 ---@field host_asked? boolean  The user has said yes to the computer of this very path already
+
+---@return "windows"|"wsl"|"other"
+local function current_system()
+  if require("lib.nvim.cross.platform.is_wsl")() then
+    return "wsl"
+  end
+  return require("lib.nvim.cross.platform.is_windows")() and "windows" or "other"
+end
+
+---Whether a look at `path`, or the opener that gets it, can reach the computer it names.
+---@param path string
+---@param system "windows"|"wsl"|"other"
+---@return boolean
+local function leaves(path, system)
+  if system == "windows" then
+    return true
+  end
+  local uri = path:match("^[Ff][Ii][Ll][Ee]:(.*)$")
+  if system == "wsl" then
+    -- An address goes to Windows as it is. A path is one of Linux, and `cross.open_default` has `wslpath` rewrite it.
+    -- One that is not there cannot be: `xdg-open` gets the text as it is, and may be a way to a program of Windows.
+    return uri ~= nil or not uv.fs_stat(path)
+  end
+  -- `//x/y` is an ordinary path, also behind `file:`; only the place for a computer names one
+  return uri ~= nil and uri:find("^[/\\][/\\][^/\\]") ~= nil
+end
 
 ---The computer `path` is on when it is none the user works on or said yes to.
 ---@param path string
@@ -35,7 +63,7 @@ local function other_computer(path, opts)
   end
   local foreign_host = require("lib.nvim.fs.foreign_host")
   local host = foreign_host(path)
-  if not host then
+  if not host or not leaves(path, opts.system or current_system()) then
     return nil
   end
   -- an unclear one is nobody's own

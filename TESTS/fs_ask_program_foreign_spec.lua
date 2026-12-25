@@ -35,6 +35,12 @@ return function(H)
     end, fn)
   end
 
+  -- as on Windows, where `//server/x` is on another computer
+  local ask_here = ask_program
+  ask_program = function(path, fn, warn, opts)
+    return ask_here(path, fn, warn, vim.tbl_extend("keep", opts or {}, { system = "windows" }))
+  end
+
   ---The question about `path`, which has to come before any look.
   local function asked(path, opts)
     looks, opened = {}, 0
@@ -117,6 +123,51 @@ return function(H)
             press("<CR>")
           end)
 
+          -- the system, as the platform modules say it; under WSL the file is there (`fs_stat` answers)
+          for system, is in pairs({
+            windows = { is_windows = true },
+            wsl = { is_wsl = true },
+            linux = {},
+            macos = { is_macos = true },
+          }) do
+            local saved = {}
+            for _, name in ipairs({ "is_windows", "is_wsl", "is_macos" }) do
+              local module = "lib.nvim.cross.platform." .. name
+              saved[name] = package.loaded[module] or false
+              package.loaded[module] = function()
+                return is[name] == true
+              end
+            end
+            opened = 0
+            local fine, result = pcall(ask_here, file, open)
+            for name, module in pairs(saved) do
+              package.loaded["lib.nvim.cross.platform." .. name] = module or nil
+            end
+            assert(fine, result)
+            eq(result == nil, system == "windows", system .. ": asked about a path")
+            if result == nil then
+              press("<CR>")
+            end
+          end
+
+          -- where `//x/y` is an ordinary path, only the place for a computer in an address names one
+          for _, path in ipairs({
+            file,
+            "\\\\far-server\\x.txt",
+            "//./pipe/x.txt",
+            "file:////far-server/x.txt",
+          }) do
+            opened = 0
+            eq(ask_here(path, open, nil, { system = "other" }), true, "not asked: " .. path)
+            eq(opened, 1)
+          end
+          asked("file://far-server/share/notes.txt", { system = "other" })
+          press("<CR>")
+          for _, path in ipairs({ "file://far-server/notes.txt", "file:////far-server/notes.txt" }) do
+            asked(path, { system = "wsl" })
+            press("<CR>")
+          end
+
           looks, opened, uis = {}, 0, {}
           local why
           eq(
@@ -129,6 +180,13 @@ return function(H)
           eq(#looks + opened, 0, "nothing is looked at or started")
           ok(why and why:find(file, 1, true), "and it is said")
         end)
+      end)
+      -- WSL: a file Linux does not have; its name reaches the opener as it is
+      uis = { {} }
+      recorded("fs_stat", nil, function()
+        eq(ask_here("//far-server/share/notes.txt", open, nil, { system = "wsl" }), nil)
+        ok(shown():find("anothercomputer:far-server", 1, true), "asked under WSL")
+        press("<CR>")
       end)
     end)
   end)
