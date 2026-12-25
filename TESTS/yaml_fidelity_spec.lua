@@ -116,6 +116,100 @@ return function(H)
   refused("a: !t [*x]", "anchors", "alias in a tagged flow list")
   roundtrip("a: [a && b, \"*.lua\", '&x', x*y, 2 * 3]", "& and * inside flow scalars")
 
+  -- a tag in front of an anchor or alias does not hide it
+  refused("z: [!t &x 1]\na: [!t *x]", "anchors", "anchor behind a tag in a flow list")
+  refused("a: {k: !t *x}", "anchors", "alias behind a tag in a flow map")
+  refused("a: [!t !u *x]", "anchors", "alias behind two tags")
+  refused("!t &x k: 1", "anchors", "anchored key behind a tag")
+  refused("- !t *x : 1", "anchors", "alias key behind a tag in a list")
+  refused("? *x : 1", "anchors", "alias as a complex key")
+  refused("z: {? &x k: 1}", "anchors", "anchored complex key in a flow map")
+  refused("z: {[b]:*x}", "anchors", "alias after a collection as key")
+  roundtrip("a: [b ? *c, !t x*y, d:&e]", "& and * inside plain flow scalars")
+
+  -- the next lines of an open flow collection would be sorted as keys
+  refused("z: {x: 1,\na: 2}", "several lines", "open flow map")
+  refused("z: [x,\na: y]", "several lines", "open flow list")
+  refused('z: ["x,\na: y"]', "several lines", "open quote in a flow list")
+  refused("z: !t [x, # c\na: y]", "several lines", "open tagged flow list")
+  refused("- [x,", "several lines", "open flow list in a list")
+  roundtrip("y: 1\nz: {a: b 'c}", "a quote inside a plain flow scalar")
+  roundtrip("a: {{ .Values.x }}\nb: [x] y [", "text behind a closed collection")
+
+  -- a tag comes back where it was, also in front of a quoted key or a flow map
+  local tagged = roundtrip('!t "k: #": 1', "tagged quoted key")
+  eq(tagged['!t "k: #"'], 1, "the tag stays part of the key")
+  eq(getmetatable(tagged).__yaml_comments, nil, "no comment inside the quoted key")
+  eq(roundtrip('!t "c # d": 2\na: 1', "tagged key with a hash")['!t "c # d"'], 2, "its value")
+  local flows = yaml.simple_parse('- !t {a: b}\n- !u "x: y"')
+  eq(flows[1], "!t {a: b}", "a tagged flow map in a list is one value")
+  eq(flows[2], '!u "x: y"', "a tagged quoted scalar in a list is one value")
+  eq(yaml.encode(flows), '- !t {a: b}\n- !u "x: y"', "written back where they were")
+  eq(yaml.encode(yaml.simple_parse("z: !reset []\na: !reset null")), "a: !reset null\nz: !reset []")
+
+  -- a tag does not make a block scalar readable
+  refused("a: !t |\n  # content\nb: 1", "block scalars", "tagged block scalar")
+  refused("- !!str >-", "block scalars", "tagged folded scalar")
+
+  -- a lone carriage return is a line break in YAML
+  refused("# c\ra: 1", "carriage return", "CR behind a comment")
+  refused("z: 1\ra: 2", "carriage return", "CR between keys")
+  eq(yaml.encode(yaml.simple_parse("b: 1\r\na: 2\r\n")), "a: 2\nb: 1", "CRLF is read")
+
+  -- a byte order mark stays in front, whatever the keys do
+  local bom = "\239\187\191"
+  local marked = yaml.simple_parse(bom .. "z: 1\na: 2")
+  eq(marked.z, 1, "the mark is not part of the first key")
+  eq(yaml.encode(marked), bom .. "a: 2\nz: 1", "the mark is written first")
+  roundtrip(bom .. "- a", "mark in front of a list")
+  roundtrip(bom, "nothing but a mark")
+  eq(yaml.encode(yaml.simple_parse(bom .. "# c\na: 1"), { drop_comments = true }), bom .. "a: 1")
+  refused(bom .. "---\na: 1", "multiple documents", "marker behind a mark")
+
+  -- quotes stay where the bare word would be a list, map, tag or bool
+  for _, q in ipairs({
+    "'[1]'",
+    '"{a: 1}"',
+    "'{'",
+    "'True'",
+    '"NULL"',
+    "'!x'",
+    "'@x'",
+    "'`x'",
+    "'%x'",
+    "'.inf'",
+    "'0o17'",
+    "'|x'",
+    "'? x'",
+    '"{{ x }}"',
+    "', x'",
+  }) do
+    roundtrip("a: 1\nz: " .. q, "quoted value " .. q)
+    roundtrip("- " .. q, "quoted item " .. q)
+  end
+
+  -- the blank between a tag and the colon is part of the tag's spelling
+  roundtrip("!t : 1\na: 2", "tag as a key")
+  roundtrip("? : x", "empty complex key")
+  eq(yaml.encode(yaml.simple_parse('- !t : "["')), '-\n  !t : "["', "tag key in a list")
+
+  -- `? ` in front of a quoted # does not make it a comment
+  refused('- ? " #" x', "unexpected text", "text behind a quoted complex key")
+  eq(getmetatable(yaml.simple_parse('- ? "a # b"')).__yaml_comments, nil, "quoted # behind ?")
+  refused("- ? &a x", "anchors", "anchor behind ?")
+
+  -- nothing may become the start of the document that was not there
+  refused("- \239\187\191: x", "byte order mark", "mark in front of a list item key")
+  refused("# c\n  " .. "\239\187\191a: 1", "byte order mark", "mark behind a comment")
+  refused("a: 1\n\239\187\191b: 2", "byte order mark", "mark on a later line")
+  refused("  --- a: 1", "multiple documents", "indented marker on the first line")
+  refused("  a: 1\n  ... b: 2", "multiple documents", "indented marker on the top level")
+  roundtrip("a:\n  --- b: 1", "dashes in a nested key")
+  for _, key in ipairs({ "--- a", "... b", "---\tc" }) do
+    local out = yaml.encode({ [key] = 1 })
+    eq(yaml.simple_parse(out)[key], 1, "built key " .. vim.inspect(key))
+  end
+
   -- a tag does not turn a quoted # into a comment
   eq(roundtrip('a: !!str "x # y"', "tagged quoted scalar").a, '!!str "x # y"', "tag keeps #")
   roundtrip("a: !t [\"x # y\"]\nb: !t 'it''s # z'", "tagged flow and single quoted")

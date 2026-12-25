@@ -3,8 +3,9 @@
 A **deliberately minimal**, dependency-free YAML-ish decoder, pure Lua. Not
 spec-complete: multi-document streams (`---`/`...`), anchors/aliases (also
 inside flow collections and after a tag), block scalars (`|`/`>`) and one-line
-nested lists (`- - a`) are refused with the line; flow collections
-(`[]`/`{}`) and tags stay strings. See the module doc comment in `init.lua`.
+nested lists (`- - a`), flow collections over several lines and a lone carriage
+return are refused with the line; flow collections
+(`[]`/`{}`) and tags stay strings. A leading byte order mark is kept in front. See the module doc comment in `init.lua`.
 
 `key: value` needs a blank after the colon (`http://host` and `12:30` are
 scalars), a repeated key or a tab in the indentation is an error.
