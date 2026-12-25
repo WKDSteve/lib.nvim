@@ -12,16 +12,19 @@ if matches then
 end
 ```
 
-Neovim 0.12's `vim.glob` refuses a broken glob and knows the whole syntax, so it is
-used there. The one of 0.11 reads `[ab]` and `[!a]` as text, a `*` inside braces too,
-and takes a broken glob without a word; there the glob is checked and turned into a
-Vim regex here.
+What is a valid glob is decided here, on every Neovim. A valid one is matched by
+`vim.glob` on 0.12 where that is right, and by a Vim regex made here otherwise: always on
+0.11, whose `vim.glob` reads `[ab]` and `[!a]` as text, a `*` inside braces too, and takes
+a broken glob without a word.
 
 - Compile on the main loop, not in a fast callback. The matcher may be called in one.
-- With a `-` behind a class (`v[0-9]-*`) or more than one run of `*` (`*b*b`,
-  `**/*.md`), `vim.glob` of 0.12 is off in places: it refuses a valid glob or misses
-  names. Such a glob is read here on 0.12 too.
-- Where it is read here, `?` and `[!a]` count characters; where `vim.glob` reads it,
-  they count bytes (only matters outside ASCII).
-- Where braces are half broken (`{a,[b}`) the own reader refuses, `vim.glob` takes
-  some of them.
+- `?` and `[...]` take one character, however many bytes it has: `?.md` and `[!a].md`
+  match `ä.md`, `[a-ü]` is a range of code points. A character is a code point: an `ä`
+  written as `a` and a combining diaeresis (as macOS may name a file) is two.
+- A byte that is no UTF-8 counts as one character and equals only itself; inside
+  `[...]` it makes the glob invalid.
+- A glob with one broken branch of braces (`{a,[b}`, `{a*,b}*`) is not valid.
+- Read here on 0.12 too, because its `vim.glob` is off there: `?`, `[!...]`, a class
+  together with braces or with characters outside ASCII, a `-` behind a class
+  (`v[0-9]-*`), more than one run of `*` (`*b*b`, `**/*.md`), and a glob that is no
+  valid UTF-8.
