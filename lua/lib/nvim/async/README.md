@@ -168,6 +168,24 @@ started from inside `cb` is counted before `cb`'s own piece is uncounted, so
 `idle()` only turns true once a whole chain of answers is done. Use one
 counter per plugin: a spec must not wait for another plugin's work.
 
+### shared — one run, many waiters
+
+```lua
+local function branches(root, cb)
+  async.shared("myplugin.branches:" .. root, function(done)
+    git.run_async({ "branch" }, { dir = root }, done)
+  end, cb)
+end
+```
+
+While the work for a key runs, further calls only queue their `cb`; `done(...)`
+answers all of them with the same values, once. The key is free again before the
+first waiter is called, and also when `start` throws (every waiter then gets
+`(nil, err)`). A throwing waiter is reported and does not stop the others.
+Waiters run synchronously from `done`. Keys are global: prefix them with the
+plugin name. Nothing times out: a `start` that never calls `done` keeps its key
+busy. Returns `true` when this call started the work.
+
 ### LatestWins — the newest request wins
 
 ```lua
@@ -196,6 +214,7 @@ gate, as before.
 | `async.wrap(fn, argc)`             | Callback-style `fn` (callback last, at position `argc`) → awaitable        |
 | `async.map_limit(items, limit, worker, on_done, opts?)` | Run a callback-style `worker(item, index, done)` over every item, at most `limit` in flight; `on_done(results, errors, stopped)`; returns `{ stop }` |
 | `async.all(tasks, on_done, opts?)` | Start every `task(done)` at once; `on_done(results, errors, stopped)` once; `opts.in_flight` counts the run; returns `{ stop }` |
+| `async.shared(key, start, cb?)` | One `start(done)` per key while it runs; every `cb` gets the same answer; returns whether it started |
 | `async.in_flight()`                | Counter: `:track(cb)` → wrapped `cb`, `:count()`, `:idle()`                |
 | `async.latest_wins()`              | Gate: `:begin(key?)`, `:is_current(token, key?)`, `:if_current(token, fn, ...)`, `:ticket(key?)` → `valid()` |
 | `async.Semaphore.new(permits)`     | `:acquire()` (awaitable), `:release()`, `:with(body, ...)` (acquire, run guarded, always release) |

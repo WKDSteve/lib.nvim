@@ -35,6 +35,7 @@
 ---@field idle fun(self: Lib.Async.InFlight): boolean Whether nothing tracked is waiting for its callback.
 
 ---@class Lib.Async
+---@field shared fun(key: any, start: fun(done: fun(...)), cb?: fun(...)): boolean # One run per key for everybody who asks while it runs.
 ---@field all fun(tasks: (fun(done: fun(result: any, err: any)): Lib.Async.Stoppable|nil)[], on_done: fun(results: any[], errors: any[], stopped: boolean), opts?: Lib.Async.AllOpts): Lib.Async.Stoppable # Start every task at once, answer once when the last one is back.
 ---@field InFlight Lib.Async.InFlightClass
 ---@field in_flight fun(): Lib.Async.InFlight Shorthand for `InFlight.new()`.

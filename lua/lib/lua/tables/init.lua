@@ -35,6 +35,7 @@ M.is_array = core_module.is_array
 M.shallow_copy = core_module.shallow_copy
 M.deep_copy = core_module.deep_copy
 M.keys = core_module.keys
+M.sorted_keys = core_module.sorted_keys
 M.values = core_module.values
 M.invert_set = core_module.invert_set
 M.pick = core_module.pick
