@@ -168,6 +168,8 @@ Markdown/browser reports, `:RATelemetry`) moved to
 step 7, in that plugin's sibling.
 This repo keeps a thin caller, `lib.strategies.telemetry_wrap`, for
 instrumenting `require("lib")`'s own metatable-hidden aggregate specifically.
+It gives every key the module that defines the function (`module_id`), so docmap.nvim finds `strings.trim` in
+`lib.lua.strings.core`; keys stored before that keep their name and their counts.
 
 ### Design patterns (`lib.nvim.patterns.*`)
 

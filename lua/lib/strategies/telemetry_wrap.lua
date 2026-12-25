@@ -24,6 +24,14 @@
 --- fields, and so the resolved-key cache cannot hand out the pre-wrap value
 --- for a key this module just wrapped.
 ---
+--- WHICH MODULE A KEY MEANS
+--- `trim` and `strings.trim` are names of this aggregate, not module paths, so
+--- each function is wrapped with the module that defines it as `module_id`
+--- (`lib.lua.strings.core`). That is what lets a reader of the counts, such as
+--- docmap.nvim, find the function in the source. It is worked out once per
+--- function in `setup()`; a call costs what it did before. The keys themselves
+--- are unchanged: counts stored earlier go on under the same key.
+---
 --- Idempotent: a second `setup()` call before `teardown()` returns the
 --- existing instance rather than creating a second live "lib.nvim"
 --- namespace (two instances writing the same cache file, `runtime-analysis.
@@ -42,6 +50,57 @@ local instance = nil
 local lib_keys = {}
 
 ---@internal
+---The lib module whose file defines `fn`, read from its debug info: modules such
+---as `lib.lua.strings` only pass functions of others on, and the aggregate's own
+---key names no module at all.
+---@param fn function
+---@return string|nil # nil for a function from outside lib.nvim (`vim.*`, C)
+local function defining_module(fn)
+  local source = debug.getinfo(fn, "S").source:gsub("\\", "/")
+  local path = source:match("^@.*/lua/(lib/.+)%.lua$") or source:match("^@lua/(lib/.+)%.lua$")
+  local name = path and path:gsub("/init$", ""):gsub("/", ".")
+  return name and package.loaded[name] ~= nil and name or nil
+end
+
+---@internal
+---`inst.wrap()` with a `module_id` for every function: `inst.wrap` takes one id
+---per call, so the functions of `container` are wrapped in one call per module.
+---@param inst RA.Telemetry.Instance
+---@param container table
+---@param prefix string|nil
+---@param home string|nil # module `container` is, for functions defined elsewhere
+---@param wrap_opts? RA.Telemetry.WrapOpts
+local function wrap_with_modules(inst, container, prefix, home, wrap_opts)
+  wrap_opts = wrap_opts or {}
+  if wrap_opts.module_id then
+    inst.wrap(container, prefix, wrap_opts)
+    return
+  end
+
+  local module_of, modules = {}, {}
+  for name, value in pairs(container) do
+    if type(name) == "string" and type(value) == "function" then
+      local id = defining_module(value) or home or ""
+      if not vim.tbl_contains(modules, id) then
+        modules[#modules + 1] = id
+      end
+      module_of[name] = id
+    end
+  end
+  table.sort(modules)
+
+  for _, id in ipairs(modules) do
+    local opts = vim.tbl_extend("force", wrap_opts, {
+      module_id = id ~= "" and id or nil,
+      filter = function(name, fn)
+        return module_of[name] == id and (not wrap_opts.filter or wrap_opts.filter(name, fn))
+      end,
+    })
+    inst.wrap(container, prefix, opts)
+  end
+end
+
+---@internal
 ---Forces every enumerable key onto `lib` via `rawset`, then wraps the
 ---aggregate and each resolved submodule table with telemetry.
 ---@param inst RA.Telemetry.Instance
@@ -58,13 +117,24 @@ local function instrument_keys(inst, lib, control, wrap_opts)
       lib_keys[#lib_keys + 1] = key
     end
   end
-  inst.wrap(lib, nil, wrap_opts)
+  wrap_with_modules(inst, lib, nil, nil, wrap_opts)
+
+  -- a submodule table back to the name it was required by
+  local module_names = {}
+  for name, value in pairs(package.loaded) do
+    if type(value) == "table" and type(name) == "string" and name:find("^lib%.") then
+      local known = module_names[value]
+      if not known or name < known then
+        module_names[value] = name
+      end
+    end
+  end
   for _, key in ipairs(control.keys(lib)) do
     local ok_value, value = pcall(function()
       return lib[key]
     end)
     if ok_value and type(value) == "table" then
-      inst.wrap(value, key, wrap_opts)
+      wrap_with_modules(inst, value, key, module_names[value], wrap_opts)
     end
   end
 end
