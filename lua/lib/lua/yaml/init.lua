@@ -25,6 +25,8 @@
 --- dedent to a width that was never opened) is reported as an error. A list
 --- under a key may sit at the same indent as the key.
 ---
+--- A document nested deeper than 200 levels of blocks is refused, with the line.
+---
 --- `key: value` needs a blank (or the end of the line) after the colon, so
 --- `http://host` and `12:30` are scalars. A repeated key is an error.
 ---
@@ -38,6 +40,8 @@
 --- encoder leaves flow collections and tags bare. A byte order mark in front
 --- of the text is not part of the first key; the encoder writes it back first,
 --- and likewise one `---` line that stands in front of the content.
+--- Spellings of list items belong to their position, so a list also notes what
+--- was read there; see `lib.lua.yaml.encode` for a list that changed since.
 --- Comments themselves are not kept, so the encoder refuses such a document
 --- unless told `drop_comments = true`. A table
 --- built by copying values into new tables loses both.
@@ -48,6 +52,10 @@ local encode = require("lib.lua.yaml.encode")
 
 local NULL = null.NULL
 local BOM = "\239\187\191"
+
+-- Levels of nested blocks. The parser recurses once per level, so without a
+-- limit a hostile document ends in a stack overflow instead of a refusal.
+local MAX_DEPTH = 200
 
 local M = {}
 
@@ -510,6 +518,31 @@ local function store(tbl, key, value, text)
   end
 end
 
+---Note what a list held when it was read: its remembered spellings belong to
+---positions, and only hold while every position still holds the same value.
+---`raws` is kept too: a caller that puts another table of spellings on a list
+---has moved them along with the items itself.
+---@internal
+---@param list any[]
+local function snapshot(list)
+  local meta = getmetatable(list)
+  if not meta then
+    meta = {}
+    setmetatable(list, meta)
+  end
+  local raws = meta.__yaml_raw
+  local items, quoting = {}, {}
+  for i, v in ipairs(list) do
+    items[i] = v
+    if type(v) == "string" then
+      local raw = raws and raws[i]
+      local kind = raw and raw.text:find("^[\"']") and "quoted" or "bare"
+      quoting[v] = (quoting[v] and quoting[v] ~= kind) and "mixed" or kind
+    end
+  end
+  meta.__yaml_read = { items = items, quoting = quoting, raws = raws }
+end
+
 ---@internal
 ---@param tbl table
 ---@param key string
@@ -560,15 +593,16 @@ function M.simple_parse(text)
   ---@internal
   ---@param indent integer
   ---@param under_key boolean
+  ---@param level integer # Level of the block the child belongs to
   ---@return table|nil child
   ---@return string|nil err
-  local function parse_child(indent, under_key)
+  local function parse_child(indent, under_key, level)
     local line = lines[pos]
     if line and line.indent > indent then
-      return parse_block(indent + 1, false)
+      return parse_block(indent + 1, false, level + 1)
     end
     if under_key and line and line.indent == indent and is_list_item(line.content) then
-      return parse_block(indent, true)
+      return parse_block(indent, true, level + 1)
     end
     return NULL
   end
@@ -580,12 +614,20 @@ function M.simple_parse(text)
   ---@internal
   ---@param min_indent integer
   ---@param compact boolean
+  ---@param level integer # 1 for the outermost block
   ---@param item? { complex: integer|nil } # Set for the map that starts behind a `-`
   ---@return table|nil block
   ---@return string|nil err
-  parse_block = function(min_indent, compact, item)
+  parse_block = function(min_indent, compact, level, item)
     if pos > #lines or lines[pos].indent < min_indent then
       return {}, nil
+    end
+    if level > MAX_DEPTH then
+      return nil,
+        ("nesting deeper than %d levels is not supported at line %d"):format(
+          MAX_DEPTH,
+          lines[pos].lineno
+        )
     end
 
     local indent = lines[pos].indent
@@ -631,7 +673,7 @@ function M.simple_parse(text)
         if spaced then
           lines[pos] = { indent = indent + offset, content = rest, lineno = line.lineno }
           local found = {}
-          local entry, err = parse_block(indent + offset, false, found)
+          local entry, err = parse_block(indent + offset, false, level + 1, found)
           if not entry then
             return nil, err
           end
@@ -659,7 +701,7 @@ function M.simple_parse(text)
           store(entry, key, v, source)
           block[index] = entry
         elseif rest == "" then
-          local child, err = parse_child(indent, false)
+          local child, err = parse_child(indent, false, level)
           if err then
             return nil, err
           end
@@ -710,7 +752,7 @@ function M.simple_parse(text)
         end
         note_comment(had_comment, line.lineno)
         if source == "" then
-          local child, child_err = parse_child(indent, true)
+          local child, child_err = parse_child(indent, true, level)
           if child_err then
             return nil, child_err
           end
@@ -725,10 +767,13 @@ function M.simple_parse(text)
       end
     end
 
+    if list_mode then
+      snapshot(block)
+    end
     return block, nil
   end
 
-  local result, err = parse_block(0, false)
+  local result, err = parse_block(0, false, 1)
   if err then
     return nil, err
   end
@@ -748,6 +793,13 @@ function M.simple_parse(text)
     remember(result, "__yaml_comment_line", comment_line)
   end
   return result, nil
+end
+
+-- Whether the text `- s` is read as this very string, i.e. the string may have
+-- been written bare in a list.
+encode._bare_item = function(s)
+  local list = M.simple_parse("- " .. s)
+  return list ~= nil and list[1] == s
 end
 
 -- Callable module: `yaml.encode(value)` and `yaml.encode.pretty(value)`.

@@ -40,6 +40,10 @@
 ---     more-indented block; one that was read as "- a: 1" (plus lines at the
 ---     column of "a") keeps that form
 ---   * a decoded document that began with "---" is written with it
+---   * a list whose length or values changed since it was read is written
+---     without the spellings of its items, which belong to positions; a string
+---     in it that may have been a flow collection, a tag or another word
+---     (`[1]`, `{a: 1}`, `!x`, `True`) is an error (nil + err)
 ---   * cycles, functions, userdata (other than NULL), threads -> nil + error
 ---
 --- Errors are reported as `nil, err` — the encoder never throws.
@@ -261,6 +265,74 @@ local function is_complex_key(head)
   return head == "?" or head:find("^%?%s") ~= nil or head:find("^!%S*%s+%?%s") ~= nil
 end
 
+-- Words YAML 1.1 reads as a bool, and forms it reads as a number or date: the
+-- quoted word is a string to every reader, the bare one is not.
+local YAML11_WORDS = {}
+for word in ("y Y n N yes Yes YES no No NO on On ON off Off OFF"):gmatch("%S+") do
+  YAML11_WORDS[word] = true
+end
+
+---@internal
+---@param s string
+---@return boolean
+local function differs_in_yaml11(s)
+  return YAML11_WORDS[s] == true
+    or s:find("^[-+]?%d[%d_]*:[0-5]?%d") ~= nil
+    or s:find("^[-+]?%d[%d_]*_[%d_]*$") ~= nil
+    or s:find("^%d%d%d%d%-%d%d?%-%d%d?") ~= nil
+end
+
+---@internal
+--- Whether `list` no longer holds, position by position, what was read. A table
+--- only has to be a table still: it carries its own metadata, and the list has
+--- no spelling for it.
+---@param list table
+---@param read any[]
+---@return boolean
+local function has_changed(list, read)
+  local n = 0
+  for _ in pairs(list) do
+    n = n + 1
+  end
+  if n ~= #read then
+    return true
+  end
+  for i = 1, n do
+    local now, was = list[i], read[i]
+    local tables = type(now) == "table"
+      and type(was) == "table"
+      and not null.is_null(now)
+      and not null.is_null(was)
+    if now ~= was and not tables then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
+--- A string in a changed list, written without any remembered spelling.
+---@param s string
+---@param index any
+---@param quoting table<string, "bare"|"quoted"|"mixed"> # How the list's strings were written
+---@return string|nil encoded
+---@return string|nil err
+local function encode_moved(s, index, quoting)
+  local ambiguous = reads_as_other(s) and (not M._bare_item or M._bare_item(s))
+  local how = differs_in_yaml11(s) and quoting[s]
+  if ambiguous or how == "mixed" then
+    return nil,
+      ("cannot write list item %s %q: the list changed since it was read, so it is unknown whether it was quoted"):format(
+        tostring(index),
+        s
+      )
+  end
+  if how == "quoted" then
+    return "'" .. s:gsub("'", "''") .. "'", nil
+  end
+  return encode_scalar(s, true)
+end
+
 local emit_map, emit_array, emit_value
 
 ---@internal
@@ -386,6 +458,11 @@ emit_map = function(tbl, width, level, seen, out)
 
   local meta = getmetatable(tbl) or {}
   local spelled, raws = meta.__yaml_keys or {}, meta.__yaml_raw or {}
+  -- A list that is a map by now: its spellings belong to positions.
+  local was_list = meta.__yaml_read
+  if was_list then
+    raws = {}
+  end
   for _, k in ipairs(keys) do
     local head = spelled[k]
     if not head then
@@ -395,7 +472,15 @@ emit_map = function(tbl, width, level, seen, out)
         return key_err
       end
     end
-    local err = emit_value(tbl[k], head, width, level, seen, out, raws[k])
+    local raw = raws[k]
+    if was_list and type(tbl[k]) == "string" then
+      local text, moved_err = encode_moved(tbl[k], k, was_list.quoting)
+      if not text then
+        return moved_err
+      end
+      raw = { value = tbl[k], text = text }
+    end
+    local err = emit_value(tbl[k], head, width, level, seen, out, raw)
     if err then
       return err
     end
@@ -420,6 +505,14 @@ emit_array = function(arr, width, level, seen, out)
 
   local meta = getmetatable(arr) or {}
   local raws = meta.__yaml_raw or {}
+  local read = meta.__yaml_read
+  -- Another table of spellings than the one read: the caller moved them along
+  -- with the items (data.nvim's filter does).
+  local carried = read ~= nil and meta.__yaml_raw ~= read.raws
+  local changed = read ~= nil and not carried and has_changed(arr, read.items)
+  if changed then
+    raws = {}
+  end
 
   for i = 1, #arr do
     -- A map read as "- key: value" keeps that form; any other table is a
@@ -430,7 +523,17 @@ emit_array = function(arr, width, level, seen, out)
     if item_meta and item_meta.__yaml_compact and next(item) ~= nil and not is_array_like(item) then
       err = emit_compact(item, width, level, seen, out)
     else
-      err = emit_value(item, nil, width, level, seen, out, raws[i])
+      local raw = raws[i]
+      -- a string without a spelling of its own in a list that moved
+      local moved = changed or (carried and not (raw and raw.value == item))
+      if moved and type(item) == "string" then
+        local text, moved_err = encode_moved(item, i, changed and read.quoting or {})
+        if not text then
+          return moved_err
+        end
+        raw = { value = item, text = text }
+      end
+      err = emit_value(item, nil, width, level, seen, out, raw)
     end
     if err then
       return err
@@ -475,7 +578,7 @@ function M.encode(value, opts)
   end
 
   -- In a decoded document a flow collection or tag is a string holding its
-  -- source text, and stays bare even where its list item has moved.
+  -- source text, and stays bare. Not in a list that changed: see `encode_moved`.
   local out = { literal = not (meta and meta.__yaml_decoded) }
   local seen = {}
   local err
