@@ -1326,7 +1326,7 @@ function F.create(given)
       help = function()
         local keys, lines = state[buf].keys, {}
         for _, name in ipairs(ORDER) do
-          if ACTIONS[name] then
+          if ACTIONS[name] and (keys[name] or handlers(buf)[name]) then
             lines[#lines + 1] = ("%-10s %s"):format(
               keys[name] and table.concat(keys[name], " ") or "(no key)",
               ACTIONS[name].desc
@@ -1377,12 +1377,21 @@ function F.create(given)
   local function bind(buf)
     local rhs = handlers(buf)
     local actions = {}
+    -- An action nothing runs (a host's entry without `run`) gets no key, and the order names only what is there.
     for name, a in pairs(ACTIONS) do
-      actions[name] = { default = a.default, desc = "log view: " .. a.desc, rhs = rhs[name] }
+      if rhs[name] then
+        actions[name] = { default = a.default, desc = "log view: " .. a.desc, rhs = rhs[name] }
+      end
+    end
+    local order = {}
+    for _, name in ipairs(ORDER) do
+      if actions[name] then
+        order[#order + 1] = name
+      end
     end
     local bound = require("lib.nvim.bindings.keymap").register(
       host.name,
-      { actions = actions, order = ORDER },
+      { actions = actions, order = order },
       host.config().keys,
       { buffer = buf, surface = "log_view" }
     )
