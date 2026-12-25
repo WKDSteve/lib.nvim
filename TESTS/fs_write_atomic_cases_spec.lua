@@ -355,6 +355,24 @@ return function(H)
       eq(uv.fs_lstat(lock), nil, "two writers: the lock is gone")
     end
 
+    -- a write-protected file; on Windows this is the read-only attribute
+    if posix and uv.getuid() == 0 then
+      H.skipped("fs.write.atomic protection", "root may write everything")
+    else
+      local dir = folder()
+      local path = dir .. "/f"
+      put(path, "old")
+      uv.fs_chmod(path, 292) -- 0444
+      for _, write in ipairs({ atomic, to_file }) do
+        local done, err = write(path, "new")
+        eq(done, false, "write-protected: refused")
+        has(err, "write-protected", "write-protected: the error says it")
+      end
+      eq(read(path), "old", "write-protected: the old content stays")
+      eq(names(dir), "f", "write-protected: nothing is left beside it")
+      uv.fs_chmod(path, 420) -- so the folder can be removed again
+    end
+
     if not posix then
       H.skipped("fs.write.atomic modes and owners", "POSIX only")
       return
@@ -504,21 +522,6 @@ return function(H)
       uv.fs_chmod(dir, 493) -- 0755
       eq(names(dir), "f", "closed folder: nothing is left there")
       eq(names(copies), "", "closed folder: nor in the state folder")
-    end
-
-    -- a write-protected file
-    do
-      local dir = folder()
-      local path = dir .. "/f"
-      put(path, "old")
-      uv.fs_chmod(path, 292) -- 0444
-      for _, write in ipairs({ atomic, to_file }) do
-        local done, err = write(path, "new")
-        eq(done, false, "write-protected: refused")
-        has(err, "write-protected", "write-protected: the error says it")
-      end
-      eq(read(path), "old", "write-protected: the old content stays")
-      eq(names(dir), "f", "write-protected: nothing is left beside it")
     end
   end
 
