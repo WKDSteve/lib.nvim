@@ -21,6 +21,7 @@
 ---@field warn fun(msg: string, opts?: table)
 ---@field error fun(msg: string, opts?: table)
 ---@field debug fun(msg: string, opts?: table)
+---@field once fun(key: any, msg: string, level?: Lib.Notify.LogLevel, opts?: table): boolean At most one message per key for this notifier
 
 ---@class Lib.Notify.CreateOpts
 ---@field popup? boolean Deliver via lib.nvim.notify.popup (toast + history) instead of vim.notify

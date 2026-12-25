@@ -37,6 +37,7 @@ tables.is_array(t)               -- see note below on table-with-holes edge case
 tables.shallow_copy(t)
 tables.deep_copy(t)              -- cycle-safe (tracks seen tables, preserves shared identity)
 tables.keys(t)                   -- string keys only
+tables.sorted_keys(t, cmp)       -- all keys, sorted; default: numbers, strings, others (mixed keys are fine)
 tables.values(t)
 tables.invert_set(list)          -- string[] -> table<string, true>
 tables.pick(t, { "a", "b" })

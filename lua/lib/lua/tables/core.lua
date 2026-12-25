@@ -77,6 +77,23 @@ function M.deep_copy(t)
   return out
 end
 
+local KEY_RANK = { number = 1, string = 2 }
+
+---@param a any
+---@param b any
+---@return boolean
+local function key_before(a, b)
+  local ta, tb = type(a), type(b)
+  local ra, rb = KEY_RANK[ta] or 3, KEY_RANK[tb] or 3
+  if ra ~= rb then
+    return ra < rb
+  end
+  if ta == tb and (ta == "number" or ta == "string") then
+    return a < b
+  end
+  return tostring(a) < tostring(b)
+end
+
 ---@nodiscard
 ---@param t table
 ---@return string[]
@@ -88,6 +105,23 @@ function M.keys(t)
       out[#out + 1] = k
     end
   end
+  return out
+end
+
+--- Every key of `t` (all types), sorted. Without `cmp`: numbers first, by value,
+--- then strings, then the other types, each by their `tostring`; so mixed keys
+--- do not raise, as a plain `<` would.
+---@nodiscard
+---@param t table
+---@param cmp? fun(a: any, b: any): boolean As for `table.sort`; gets two keys.
+---@return any[]
+function M.sorted_keys(t, cmp)
+  ---@type any[]
+  local out = {}
+  for k in pairs(t) do
+    out[#out + 1] = k
+  end
+  table.sort(out, cmp or key_before)
   return out
 end
 

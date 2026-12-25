@@ -172,6 +172,7 @@ local specs = {
   "cross_run_shell_args_spec.lua",
   "spawn_env_spec.lua",
   "async_spec.lua",
+  "shared_helpers_spec.lua",
   "async_walk_spec.lua",
   "collect_skip_spec.lua",
   "collect_opts_spec.lua",

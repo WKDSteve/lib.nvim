@@ -529,6 +529,83 @@ function M.all(tasks, on_done, opts)
 end
 
 -- =========================================================
+-- Shared work
+-- =========================================================
+
+---Rounds in flight, by key.
+---@type table<any, { waiters: function[] }>
+local shared_rounds = {}
+
+---Report an error nobody can receive; scheduled, since `done` may run in a fast event.
+---@param err any
+local function report_shared(err)
+  vim.schedule(function()
+    vim.notify("[lib.nvim.async] shared: " .. tostring(err), vim.log.levels.ERROR)
+  end)
+end
+
+--- One piece of work for everybody who asks for it while it runs: the first
+--- `shared(key, ...)` calls `start(done)`, later calls with the same `key` only
+--- queue their `cb`. `done(...)` answers every waiter, in the order they asked,
+--- with exactly those values; a second call is ignored.
+---
+--- The key is free again before the first waiter is called (so a waiter that
+--- asks again starts new work), and also when `start` throws: then every waiter
+--- gets `(nil, err)`. A waiter that throws does not keep the others from being
+--- answered; its error is reported.
+---
+--- Waiters are called synchronously from `done`, i.e. in the context `done` was
+--- called from. Keys are shared by all plugins: put the plugin name in them.
+--- Nothing times out: a `start` that never calls `done` keeps the key busy.
+---@param key any Not `nil`.
+---@param start fun(done: fun(...))
+---@param cb? fun(...)
+---@return boolean started `true` when this call ran `start`, `false` when it joined a running one.
+function M.shared(key, start, cb)
+  if key == nil then
+    error("lib.nvim.async.shared: `key` must not be nil", 2)
+  end
+  if type(start) ~= "function" or (cb ~= nil and type(cb) ~= "function") then
+    error("lib.nvim.async.shared: `start` and `cb` must be functions", 2)
+  end
+
+  local round = shared_rounds[key]
+  if round then
+    round.waiters[#round.waiters + 1] = cb
+    return false
+  end
+
+  round = { waiters = { cb } }
+  shared_rounds[key] = round
+
+  local settled = false
+  local function done(...)
+    if settled then
+      return
+    end
+    settled = true
+    shared_rounds[key] = nil
+    for _, waiter in ipairs(round.waiters) do
+      local ok, err = pcall(waiter, ...)
+      if not ok then
+        report_shared(err)
+      end
+    end
+  end
+
+  local ok, err = pcall(start, done)
+  if not ok then
+    if settled then
+      report_shared(err)
+    else
+      -- `error(nil)` and `error(false)` must still read as an error.
+      done(nil, err or "start raised an error")
+    end
+  end
+  return true
+end
+
+-- =========================================================
 -- Supersession
 -- =========================================================
 

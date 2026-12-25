@@ -105,6 +105,21 @@ Without the setting nothing is filtered, `debug` included.
 
 ---
 
+## `once`: one message per key
+
+```lua
+local notify = require("lib.nvim.notify").create("[myplugin]")
+notify.once("no-rg", "ripgrep not found, using the Lua search", "warn")
+```
+
+`notify.once(key, msg, level?, opts?)` sends at most one message per `key` for
+this notifier and returns `false` afterwards. `level` is a `vim.log.levels`
+value or a level name (default INFO). The key counts as reported also when
+`min_level` hides the message. It is the counterpart of `once` in
+`lib.nvim.logger` (there the level comes before the message).
+
+---
+
 ## `popup = true`: toast instead of `:messages`
 
 On a plain Neovim UI `vim.notify` is `nvim_echo`, so long or multi-line text

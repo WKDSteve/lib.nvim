@@ -155,6 +155,28 @@ function M.create(prefix, create_opts)
     notifier.notify(msg, vim.log.levels.DEBUG, opts)
   end
 
+  local reported = {}
+
+  --- Send `msg` at most once per `key` for this notifier (the counterpart of
+  --- `lib.nvim.logger`'s `once`). The key counts as reported also when
+  --- `min_level` hides the message.
+  ---@param key any Not `nil`.
+  ---@param msg string
+  ---@param level? Lib.Notify.LogLevel A `vim.log.levels` value or a level name; default INFO.
+  ---@param opts? table
+  ---@return boolean sent `false` when the key was reported before.
+  function notifier.once(key, msg, level, opts)
+    if key == nil then
+      error("lib.nvim.notify: `once` needs a key", 2)
+    end
+    if reported[key] then
+      return false
+    end
+    reported[key] = true
+    notifier.notify(msg, M.resolve_log_level(level, vim.log.levels.INFO), opts)
+    return true
+  end
+
   return notifier
 end
 

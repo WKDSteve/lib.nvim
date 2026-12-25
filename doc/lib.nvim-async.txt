@@ -173,6 +173,25 @@ async.map_limit({items}, {limit}, {worker}, {on_done}, {opts})  *async.map_limit
       end)
 <
 
+async.shared({key}, {start}, {cb})                              *async.shared*
+
+    One piece of work for everybody who asks for it while it runs.
+
+    The first call for {key} runs `start(done)`; further calls with the same
+    {key} only queue their {cb}. `done(...)` answers every waiter with those
+    values, synchronously and in the order they asked; a second call is
+    ignored. The key is free again before the first waiter is called, and also
+    when {start} throws (every waiter then gets `(nil, err)`). A throwing
+    waiter is reported and does not stop the others. Nothing times out.
+
+    Parameters: ~
+        {key}    (any)           Not nil. Global: prefix it with the plugin.
+        {start}  (function)      start(done); starts the work.
+        {cb}     (function|nil)  cb(...) receives what `done` got.
+
+    Return: ~
+        {started}  (boolean)  true when this call ran {start}.
+
 ================================================================================
 CONTROL PRIMITIVES                                               *async-control*
 

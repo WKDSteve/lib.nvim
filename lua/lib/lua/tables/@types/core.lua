@@ -15,6 +15,8 @@
 ---
 ---@field keys fun(t: table): string[] # Extract all string keys from a table. Returns array of string keys only.
 ---
+---@field sorted_keys fun(t: table, cmp?: fun(a: any, b: any): boolean): any[] # All keys, sorted; without cmp numbers, then strings, then the rest.
+---
 ---@field values fun(t: table): any[] # Extract all values from a table. Returns array of all values.
 ---
 ---@field invert_set fun(list: string[]): table<string, true> # Convert string array to set (table<string, true>). Non-string entries are skipped.
