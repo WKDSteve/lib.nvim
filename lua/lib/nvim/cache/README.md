@@ -125,7 +125,8 @@ memory.is_auto_invalidation_enabled()     -- false
 What the sweep does:
 
 * `TextChanged` / `TextChangedI` — prune entries whose bound tick no longer
-  matches the edited buffer, across every namespace.
+  matches the edited buffer, across every namespace. The entry's own buffer is
+  not stored, so this also drops entries bound to other buffers.
 * `BufWritePost` — clear every namespace outright.
 
 `setup_auto_invalidation` is idempotent (safe to call again, e.g. from a
@@ -182,4 +183,4 @@ end)
 
 `selection` is the text of a **live** visual or select-mode selection (charwise, linewise or blockwise; read with
 `getregion`, so the `'<`/`'>` marks of an earlier selection are never returned). A `:` command typed from visual
-mode runs in normal mode: `selection` is `nil` there; `cfile`, `cword` and `buffer_path` are `nil` when empty.
+mode runs in normal mode: `selection` is `nil` there; `cword` is the blank-delimited WORD (`<cWORD>`); `cfile`, `cword` and `buffer_path` are `nil` when empty.
