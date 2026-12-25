@@ -1211,19 +1211,24 @@ return function(H)
       stop()
     end
 
-    local port, stop =
-      start_stalling_server("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npartial")
+    -- (more than curl collects before it writes to the file)
+    local part = ("partial\n"):rep(32768)
+    local port, stop = start_stalling_server(
+      ("HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s"):format(#part + 1, part)
+    )
     local dest = vim.fn.tempname()
     local done, success
     local process = curl.download(("http://127.0.0.1:%d/"):format(port), dest, nil, function(cb_ok)
       success, done = cb_ok, true
     end)
     ok(process ~= nil, "download: returns the process")
-    vim.wait(30000, function()
-      local st = uv.fs_stat(dest)
-      return st ~= nil and st.size > 0
-    end, 20)
-    ok(uv.fs_stat(dest) ~= nil, "download kill: the partial file exists before the kill")
+    ok(
+      vim.wait(30000, function()
+        local st = uv.fs_stat(dest)
+        return st ~= nil and st.size > 0
+      end, 20),
+      "download kill: a part of the file is on the disk before the kill"
+    )
     process:kill()
     vim.wait(30000, function()
       return done == true
