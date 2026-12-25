@@ -111,6 +111,17 @@ return function(H)
   end)
   H.ok(failure, "shared: error(nil) in start still arrives as an error")
 
+  -- nobody waits for a throwing start: the error must not vanish
+  seen = recorded(1, function()
+    async.shared("spec.unwaited-throw", function()
+      error("unwaited boom")
+    end)
+  end)
+  H.ok(
+    seen[1] and seen[1].msg:find("unwaited boom", 1, true),
+    "shared: a throwing start without waiters is reported"
+  )
+
   -- a start that answers and then throws: one answer, the error is reported
   local answers = {}
   seen = recorded(1, function()

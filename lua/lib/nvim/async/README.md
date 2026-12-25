@@ -181,7 +181,8 @@ end
 While the work for a key runs, further calls only queue their `cb`; `done(...)`
 answers all of them with the same values, once. The key is free again before the
 first waiter is called, and also when `start` throws (every waiter then gets
-`(nil, err)`). A throwing waiter is reported and does not stop the others.
+`(nil, err)`; with no `cb` waiting at all, the error is reported instead).
+A throwing waiter is reported and does not stop the others.
 Waiters run synchronously from `done`. Keys are global: prefix them with the
 plugin name. Nothing times out: a `start` that never calls `done` keeps its key
 busy. Returns `true` when this call started the work.
