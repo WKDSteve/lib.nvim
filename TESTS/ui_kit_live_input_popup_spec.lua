@@ -8,7 +8,7 @@ return function(H)
       vim.o.completeopt = "menuone,noinsert"
       kit.live_input({ debounce = 10, on_change = function(q) got[#got + 1] = q end })]])
     child.type("h")
-    child.wait("got[1]")
+    H.eq(child.wait("got[1]"), "h", "on_change got the first letter")
     child.type("<C-n>")
     H.eq(child.wait("vim.fn.pumvisible() == 1"), true, "the popup is open")
     child.type("e")
