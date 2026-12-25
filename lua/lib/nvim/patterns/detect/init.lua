@@ -64,7 +64,15 @@ local M = {}
 ---@class Lib.Patterns.Detect.Plan
 ---@field root string
 ---@field max_bytes integer
----@field walk Lib.Fs.CollectRecursive.Opts
+---@field walk table  # options of `lib.nvim.fs.collect_recursive`
+
+---A parsed tree of Tree-sitter, as far as the scan needs it.
+---@class Lib.Patterns.Detect.Tree
+---@field root fun(self: Lib.Patterns.Detect.Tree): Lib.Patterns.Detect.Node
+
+---A Tree-sitter parser, as far as the scan needs it.
+---@class Lib.Patterns.Detect.Parser
+---@field parse fun(self: Lib.Patterns.Detect.Parser, range?: boolean, on_parse?: fun(err?: string, trees?: Lib.Patterns.Detect.Tree[])): Lib.Patterns.Detect.Tree[]?
 
 --- Pattern -> the lib.nvim modules that provide it (certain level). One list, also the pattern order.
 ---@type { name: string, modules: string[] }[]
@@ -211,7 +219,7 @@ end
 local findings_of
 
 ---@param src string
----@return TSTree?, string?
+---@return Lib.Patterns.Detect.Tree?, string?
 local function tree_of(src)
   local okp, parser = pcall(vim.treesitter.get_string_parser, src, "lua")
   if not okp then
@@ -251,7 +259,7 @@ end
 
 ---What the detectors find in a parsed file: the part of `scan_source` that a scan in steps shares.
 ---@param src string
----@param tree TSTree
+---@param tree Lib.Patterns.Detect.Tree
 ---@param opts Lib.Patterns.Detect.Opts
 ---@return Lib.Patterns.Detect.Finding[]
 function findings_of(src, tree, opts)

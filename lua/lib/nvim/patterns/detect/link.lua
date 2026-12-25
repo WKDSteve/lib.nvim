@@ -607,7 +607,7 @@ function M.run(plan, files, findings, with_tree)
         end
       end
     end
-    if #here > 0 then
+    if src and #here > 0 then
       with_tree(src, function(root)
         find_reads(env_of(src, root, file.rel, index), here)
       end)

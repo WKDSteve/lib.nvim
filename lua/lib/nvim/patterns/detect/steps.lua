@@ -59,7 +59,7 @@ end
 ---A parser over a scratch buffer that holds `src` byte for byte; nil when there is no buffer to be had.
 ---@param src string
 ---@param state Lib.Patterns.Detect.ScanState
----@return vim.treesitter.LanguageTree?
+---@return Lib.Patterns.Detect.Parser?
 local function buffer_parser(src, state)
   local lines = vim.split(src, "\n", { plain = true })
   if lines[#lines] == "" then
@@ -86,7 +86,7 @@ end
 ---@param src string
 ---@param resume fun()
 ---@param state Lib.Patterns.Detect.ScanState
----@return TSTree?
+---@return Lib.Patterns.Detect.Tree?
 local function parse(src, resume, state)
   local parser
   if #src > BUFFER_PARSE_BYTES then
