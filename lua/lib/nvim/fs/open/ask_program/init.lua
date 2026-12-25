@@ -4,6 +4,9 @@
 --- `lib.nvim.fs.open.is_program` knows which files the system runs instead of showing them. The question
 --- names the full path, starts on "No" and ignores keys typed before it was there (`dialog.yesno`,
 --- `unprompted`). For a file the user picked there is nothing to ask: such callers do not come here.
+---
+--- A path on another computer (`lib.nvim.fs.foreign_host`) is asked about first, with the name of the computer: on
+--- Windows the look at the file already signs in there. Not asked: a computer the user works on.
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -18,12 +21,60 @@ local function absolute(path)
   return (uv.cwd() or ".") .. "/" .. path
 end
 
----Call `open`: at once for a file that is only shown, after a yes for one the system would run.
----@param path string  A path as it is on disk; a web address is passed through
+---@class Lib.Fs.AskProgram.Opts
+---@field own? string[]  Paths on the computers the user works on; default: the current file and the working directory
+---@field host_asked? boolean  The user has said yes to the computer of this very path already
+
+---The computer `path` is on when it is none the user works on or said yes to.
+---@param path string
+---@param opts Lib.Fs.AskProgram.Opts
+---@return string|nil host  `""`: another one, but not clear which
+local function other_computer(path, opts)
+  if opts.host_asked then
+    return nil
+  end
+  local foreign_host = require("lib.nvim.fs.foreign_host")
+  local host = foreign_host(path)
+  if not host then
+    return nil
+  end
+  -- an unclear one is nobody's own
+  if host ~= "" then
+    for _, own in ipairs(opts.own or { vim.api.nvim_buf_get_name(0), uv.cwd() or "" }) do
+      if foreign_host(own) == host then
+        return nil
+      end
+    end
+  end
+  return host
+end
+
+---@param question string
+---@param label string
+---@param names string  The path, for the message when nobody can be asked
+---@param title string
+---@param warn? fun(message: string)
+---@param yes fun()
+---@return boolean|nil  nil while the question is open; false when nobody can be asked
+local function ask(question, label, names, title, warn, yes)
+  if #vim.api.nvim_list_uis() == 0 then
+    warn = warn or require("lib.nvim.notify").create("[lib.nvim.fs.open]").warn
+    warn("not started, nobody can be asked: " .. names)
+    return false
+  end
+  require("lib.nvim.ui.dialog").yesno(question, label, function(answer)
+    if answer then
+      yes()
+    end
+  end, { unprompted = true, kind = "warn", title = title })
+  return nil
+end
+
+---@param path string
 ---@param open fun(): boolean
----@param warn? fun(message: string)  Says why nothing was started; default: a notification of lib.nvim
----@return boolean|nil ok  what `open` returned; nil while the question is open; false when nobody can be asked
-return function(path, open, warn)
+---@param warn? fun(message: string)
+---@return boolean|nil
+local function ask_program(path, open, warn)
   local stat = uv.fs_stat(path)
   -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
   if not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
@@ -39,21 +90,42 @@ return function(path, open, warn)
   if real and literal.normalize(real) ~= literal.normalize(full) then
     names = names .. "\nwhich is\n" .. vim.fn.strtrans(real)
   end
-
-  if #vim.api.nvim_list_uis() == 0 then
-    warn = warn or require("lib.nvim.notify").create("[lib.nvim.fs.open]").warn
-    warn("not started, nobody can be asked: " .. names)
-    return false
-  end
-  require("lib.nvim.ui.dialog").yesno(
+  return ask(
     "The system runs this file instead of showing it:\n" .. names .. "\nStart it?",
     "start it",
-    function(yes)
-      if yes then
-        open()
-      end
-    end,
-    { unprompted = true, kind = "warn", title = "Start a program" }
+    names,
+    "Start a program",
+    warn,
+    open
   )
-  return nil
+end
+
+---Call `open`: at once for a file that is only shown, after a yes for one the system would run or one on another
+---computer. Nothing looks at the latter before the answer.
+---@param path string  A path as it is on disk; a web address is passed through
+---@param open fun(): boolean
+---@param warn? fun(message: string)  Says why nothing was started; default: a notification of lib.nvim
+---@param opts? Lib.Fs.AskProgram.Opts
+---@return boolean|nil ok  what `open` returned; nil while the question is open; false when nobody can be asked
+return function(path, open, warn, opts)
+  local host = other_computer(path, opts or {})
+  if not host then
+    return ask_program(path, open, warn)
+  end
+  local names = vim.fn.strtrans(path)
+  local computer = host ~= "" and vim.fn.strtrans(host) or "(its name is not clear)"
+  return ask(
+    ("This is on another computer: %s\n%s\nConnect to it and open the file?"):format(
+      computer,
+      names
+    ),
+    "connect",
+    names,
+    "Another computer",
+    warn,
+    function()
+      -- whether it is a program shows only now
+      ask_program(path, open, warn)
+    end
+  )
 end
