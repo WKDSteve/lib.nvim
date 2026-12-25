@@ -74,6 +74,38 @@ return function(H)
       }) do
         eq(is_program.link(link), REMOTE, os_name .. ": " .. link)
       end
+      -- a device path can lead to a share: every spelling is refused, and none is looked up
+      local looked = {}
+      H.with_patched(vim.uv, "fs_stat", function(path)
+        -- a form that is still escaped is an ordinary name below the working directory
+        local start = path:gsub("\\", "/")
+        if start:find("^//") or start:find("^/%?%?/") then
+          looked[#looked + 1] = path
+        end
+      end, function()
+        for _, prefix in ipairs({ "//?/", "//./", "/??/" }) do
+          for _, rest in ipairs({ "UNC/server/share/a.txt", "C:/dir/a.txt" }) do
+            local path = prefix .. rest
+            local escaped = path:gsub("%?", "%%3F")
+            local all = path:gsub("[/?]", { ["/"] = "%2F", ["?"] = "%3F" })
+            for _, link in ipairs({
+              "file://" .. path,
+              "file://localhost" .. path,
+              "file:" .. path:gsub("/", "\\"),
+              "file://" .. escaped,
+              "file:" .. escaped,
+              "file:" .. all,
+              "file:" .. all:gsub("%%2F", "%%5C"),
+              "file:" .. all:gsub("%%", "%%25"),
+              "url:FILE://" .. escaped,
+            }) do
+              eq(is_program.link(link), REMOTE, os_name .. ": " .. link)
+            end
+          end
+        end
+      end)
+      eq(table.concat(looked, " "), "", os_name .. ": no device path is looked up")
+      eq(is_program.link("file:///C:/%3F%3F/a.txt"), nil, os_name .. ": only at the start")
       eq(is_program.link("file:///C:/dir/a.py"), PROGRAM, os_name .. ": a script Windows runs")
       for ext in ("appinstaller chm diagpkg msix msu pyw settingcontent-ms wsb"):gmatch("%S+") do
         eq(is_program.link("file:///C:/dir/a." .. ext), PROGRAM, os_name .. ": " .. ext)
@@ -84,6 +116,7 @@ return function(H)
   on("linux", function()
     eq(is_program.link("file:////srv/a.txt"), nil, "linux: a doubled slash is no share")
     eq(is_program.link("file:///srv/none.py"), nil, "linux: a source file")
+    eq(is_program.link("file:///%3F%3F/a.txt"), nil, "linux: a folder of that name")
   end)
   H.with_patched(vim.env, "PATHEXT", ".COM;.EXE;.ZZQ", function()
     on("windows", function()
