@@ -198,6 +198,8 @@ return function(H)
         vim.api.nvim_win_set_cursor(0, { 1, 5 })
         hooks = function() return #vim.api.nvim_get_autocmds({ event = { "InsertLeave", "InsertLeavePre", "ModeChanged" } }) end
         before = hooks()
+        kept = function() return pcall(vim.api.nvim_get_autocmds, { group = "lib_kit_input_keep_cursor" })
+          and #vim.api.nvim_get_autocmds({ group = "lib_kit_input_keep_cursor" }) or 0 end
         ask(...)
         drawn, moved = {}, 0
         vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("drawn"), {
@@ -215,6 +217,189 @@ return function(H)
       end
       eq(child.lua("return moved"), 0, component .. ": no CursorMoved from another place")
       eq(child.lua("return hooks() - before"), 0, component .. ": no autocommand is left")
+
+      -- nor when the end of Insert mode tells nobody
+      child.lua("ask(...); vim.o.eventignore = 'InsertLeave,InsertLeavePre'", component)
+      child.type("a<Esc>")
+      child.lua("vim.o.eventignore = ''")
+      eq(child.wait("kept() == 0"), true, component .. ": no hook waits for the next Insert mode")
+    end)
+
+    -- 5. the code that closes it sees the cursor where it is, and what it does after that holds
+    for _, case in ipairs({
+      { "seen = at()", "1,5+0", "reads the cursor", also = "seen == '1,5+0 i'" },
+      { "vim.api.nvim_win_set_cursor(0, { 2, 3 })", "2,3+0", "moves it" },
+      { "vim.api.nvim_win_set_cursor(0, { 1, 6 })", "1,6+0", "moves it one to the right" },
+      { "vim.api.nvim_win_set_cursor(0, { 1, 4 })", "1,4+0", "moves it one to the left" },
+      {
+        "vim.api.nvim_put({ '|' }, 'c', false, true)",
+        "1,6+0",
+        "puts text",
+        also = "line() == '01234|56789'",
+      },
+      { "vim.api.nvim_buf_set_text(0, 0, 0, 0, 0, { 'ab' })", "1,7+0", "puts text before it" },
+      { "vim.api.nvim_buf_set_lines(0, 0, 0, false, { 'new' })", "2,5+0", "adds a line above" },
+      { "vim.cmd('split'); vim.api.nvim_win_set_cursor(0, { 2, 3 })", "2,3+0", "opens a window" },
+      {
+        "vim.cmd('enew!'); vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'other' }); vim.api.nvim_win_set_cursor(0, { 1, 2 })",
+        "1,2+0",
+        "changes the buffer",
+      },
+      {
+        "local w = vim.api.nvim_get_current_win(); vim.cmd('split'); vim.api.nvim_win_set_cursor(0, { 2, 3 }); vim.api.nvim_win_close(w, true)",
+        "2,3+0",
+        "closes the window below",
+      },
+    }) do
+      typed.with(function(child)
+        child.lua(
+          setup
+            .. [[
+          local c, code = ...
+          line = function() return vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] end
+          vim.api.nvim_win_set_cursor(0, { 1, 5 })
+          ask(c)
+          vim.keymap.set("i", "<F6>", function() handle.close(handle); load(code)() end, { buffer = true })]],
+          component,
+          case[1]
+        )
+        child.type("a<F6>")
+        eq(
+          child.lua("return at()"),
+          case[2] .. " n",
+          component .. ", the key that closes it " .. case[3]
+        )
+        if case.also then
+          eq(
+            child.lua("return " .. case.also),
+            true,
+            component .. ", " .. case[3] .. ": " .. case.also
+          )
+        end
+        -- the next Insert mode is the user's: it ends as always
+        child.type("0lli")
+        child.type("<Esc>")
+        eq(
+          child.lua("return vim.api.nvim_win_get_cursor(0)[2]"),
+          1,
+          component .. ", " .. case[3] .. ": then i<Esc>"
+        )
+      end)
+    end
+
+    -- the key that closes it goes on typing: no hook waits for the end of that
+    for what, code in pairs({
+      ["asks the next question"] = "ask(c)",
+      ["starts Insert mode"] = "vim.cmd('startinsert')",
+      ["starts Insert mode later"] = "vim.schedule(function() vim.cmd('startinsert') end)",
+      ["feeds an i"] = "vim.api.nvim_feedkeys('i', 'n', false)",
+    }) do
+      typed.with(function(child)
+        child.lua(setup .. [[
+          c = ...
+          kept = function() return #vim.api.nvim_get_autocmds({ group = "lib_kit_input_keep_cursor" }) end
+          vim.api.nvim_win_set_cursor(0, { 1, 5 })
+          ask(c)
+          vim.keymap.set("i", "<F6>", function() handle.close(handle); load(code)() end, { buffer = true })
+          code = select(2, ...)]], component, code)
+        child.type("a<F6>")
+        eq(
+          child.wait("kept() == 0"),
+          true,
+          component .. ", the key " .. what .. ": no hook is left"
+        )
+        child.type("<Esc><Esc>")
+        child.lua(
+          "while vim.api.nvim_win_get_config(0).relative ~= '' do vim.api.nvim_win_close(0, true) end"
+        )
+        child.type("<Esc>")
+        child.lua("vim.api.nvim_win_set_cursor(0, { 1, 5 })")
+        child.type("i")
+        child.type("<Esc>")
+        eq(
+          child.lua("return at()"),
+          "1,4+0 n",
+          component .. ", " .. what .. ": the user's own <Esc> steps"
+        )
+      end)
+    end
+
+    -- others that put the cursor back themselves (pickers.nvim does), set up before or after
+    for _, order in ipairs({ "before", "after" }) do
+      typed.with(function(child)
+        child.lua(setup .. [[
+          local c, order = ...
+          vim.api.nvim_win_set_cursor(0, { 1, 5 })
+          local function theirs()
+            local mark
+            vim.api.nvim_create_autocmd("InsertLeavePre", { once = true, callback = function() mark = vim.api.nvim_win_get_cursor(0) end })
+            vim.api.nvim_create_autocmd("InsertLeave", { once = true, callback = function() vim.api.nvim_win_set_cursor(0, mark) end })
+          end
+          ask(c)
+          vim.keymap.set("i", "<F6>", function()
+            if order == "before" then theirs() end
+            handle.close(handle)
+            if order == "after" then theirs() end
+          end, { buffer = true })]], component, order)
+        child.type("a<F6>")
+        eq(
+          child.lua("return at()"),
+          "1,5+0 n",
+          component .. ": another one that keeps the cursor, set up " .. order
+        )
+      end)
+    end
+
+    -- another InsertLeavePre goes elsewhere: the step is taken there, and nothing is put back anywhere
+    for what, code in pairs({
+      window = "vim.api.nvim_set_current_win(other)",
+      buffer = "vim.api.nvim_win_set_buf(0, vim.api.nvim_win_get_buf(other)); vim.api.nvim_win_set_cursor(0, { 1, 3 })",
+    }) do
+      typed.with(function(child)
+        child.lua(setup .. [[
+          local c, code = ...
+          vim.cmd("rightbelow vnew") -- the file first: a compare gives the focus back to the first window
+          vim.api.nvim_buf_set_lines(0, 0, -1, false, { "another line" })
+          vim.api.nvim_win_set_cursor(0, { 1, 3 })
+          other = vim.api.nvim_get_current_win()
+          vim.bo.bufhidden = "hide"
+          vim.api.nvim_set_current_win(file)
+          vim.bo.bufhidden = "hide"
+          vim.api.nvim_win_set_cursor(0, { 1, 5 })
+          ask(c)
+          vim.keymap.set("i", "<F6>", function()
+            handle.close(handle)
+            vim.api.nvim_create_autocmd("InsertLeavePre", { once = true, callback = function() load(code)() end })
+          end, { buffer = true })]], component, code)
+        child.type("a<F6>")
+        eq(
+          child.lua("return vim.api.nvim_get_current_line()"),
+          "another line",
+          component .. ": in the other " .. what
+        )
+        eq(
+          child.lua("return at()"),
+          "1,2+0 n",
+          component .. ": the other " .. what .. " is left alone"
+        )
+        if what == "window" then
+          eq(
+            child.lua("return vim.api.nvim_win_get_cursor(file)[2]"),
+            5,
+            component .. ": and so is the one before"
+          )
+        end
+      end)
+    end
+
+    -- two, one right after the other
+    typed.with(function(child)
+      child.lua(setup .. [[
+        c = ...
+        vim.api.nvim_win_set_cursor(0, { 1, 5 })
+        vim.keymap.set("n", "<F5>", function() ask(c) end)]], component)
+      child.type("<F5>a<Esc><F5>b<Esc>")
+      eq(child.lua("return at()"), "1,5+0 n", component .. ": two in one go")
     end)
   end
 

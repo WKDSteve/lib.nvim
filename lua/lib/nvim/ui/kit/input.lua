@@ -129,30 +129,55 @@ local FROM_NORMAL = "lib_kit_input_from_normal"
 ---@type boolean|nil
 local chain_from_normal
 
+--- The group of the hooks `keep_cursor` leaves for the end of Insert mode.
+local KEEP_GROUP = "lib_kit_input_keep_cursor"
+---@type integer  # how often `keep_cursor` ran: a late clean-up leaves the hooks of a later one alone
+local kept = 0
+
 ---@internal
---- Leave Insert mode in the current window; with `keep_cursor` without moving its cursor.
+--- Have the Insert mode that is about to end leave the cursor where it is by then.
 ---
 --- Insert mode belongs to the editor, not to the window: a prompt that closed was left while it was still on, and it
---- ends in the window below. Its end steps the cursor to the character before, there as anywhere. So the cursor goes
---- one character to the right first. Nothing is drawn in between (Neovim leaves Insert mode before its next redraw),
---- and wherever a callback has put the cursor is where it stays.
----@param keep_cursor boolean  # the prompt was opened from Normal mode (`M.opened_from_normal`)
-function M.stop_insert(keep_cursor)
-  if keep_cursor and api.nvim_get_mode().mode:find("^[iR]") and vim.bo.buftype ~= "terminal" then
-    local view = fn.winsaveview()
-    local line = api.nvim_get_current_line()
-    local char = fn.matchstr(line:sub(view.col + 1), ".")
-    local inside = false -- 'virtualedit': the next place is in the same tab, or further behind the end of the line
-    if vim.o.virtualedit:find("all") or view.coladd > 0 then
-      local cells = fn.strdisplaywidth(char, fn.strdisplaywidth(line:sub(1, view.col)))
-      inside = char == "" or view.coladd < cells - 1
+--- ends in the window below. Its end steps the cursor to the character before, there as anywhere -- once the mapping
+--- has returned, which is long after the code that closed the prompt: that may still read the cursor or move it. So
+--- the place is taken right before the step and put back right after it; Neovim draws nothing in between.
+local function keep_cursor()
+  kept = kept + 1
+  local mine = kept
+  local group = autocmd.group(KEEP_GROUP, true)
+  local win, buf, view
+  autocmd.create("InsertLeavePre", function()
+    win, buf, view = api.nvim_get_current_win(), api.nvim_get_current_buf(), fn.winsaveview()
+  end, {
+    group = group,
+    once = true,
+    record = false,
+    desc = "lib.nvim.ui.kit.input: where the cursor is before Insert mode ends",
+  })
+  autocmd.create("InsertLeave", function()
+    if view and api.nvim_get_current_win() == win and api.nvim_get_current_buf() == buf then
+      fn.winrestview({ col = view.col, coladd = view.coladd, curswant = view.curswant })
     end
-    if inside then
-      view.coladd = view.coladd + 1
-    else
-      view.col, view.coladd = view.col + #char, 0
+  end, {
+    group = group,
+    once = true,
+    record = false,
+    desc = "lib.nvim.ui.kit.input: the cursor back there",
+  })
+  -- An end that does not come (or fires nothing: 'eventignore') leaves no hook for a later one of the user.
+  vim.defer_fn(function()
+    if kept == mine then
+      autocmd.group(KEEP_GROUP, true)
     end
-    fn.winrestview({ col = view.col, coladd = view.coladd })
+  end, 0)
+end
+
+---@internal
+--- Leave Insert mode in the current window; with `keep` without moving its cursor (see `keep_cursor`).
+---@param keep boolean  # the prompt was opened from Normal mode (`M.opened_from_normal`)
+function M.stop_insert(keep)
+  if keep and api.nvim_get_mode().mode:find("^[iR]") and vim.bo.buftype ~= "terminal" then
+    keep_cursor()
   end
   vim.cmd("stopinsert")
 end
