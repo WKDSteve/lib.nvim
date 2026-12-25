@@ -16,9 +16,8 @@
 --- existing ancestor and re-appends the unresolved tail.
 ---
 --- Deliberately does **not** route through
---- `lib.nvim.cross.fs.separators.collapse_dots`: that module has a confirmed
---- gap where it does not special-case a UNC prefix (see its README) and
---- would corrupt one. This module keeps its own guarded collapse instead.
+--- `lib.nvim.cross.fs.separators.collapse_dots`: that one keeps a
+--- `//server/share` on Windows only. This module keeps its own collapse instead.
 
 local literal = require("lib.nvim.fs.literal")
 local unify_slashes = require("lib.nvim.cross.fs.separators.unify_slashes")

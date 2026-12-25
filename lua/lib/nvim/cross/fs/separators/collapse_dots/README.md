@@ -26,8 +26,15 @@ collapse_dots("../a/./b")     --> "../a/b"   -- relative climb preserved
 collapse_dots([[.\sub\file]]) --> "sub/file" -- backslashes unified first
 ```
 
-> **Known gap:** UNC prefixes (`//server/share/...`) are not special-cased —
-> `detect_root` only recognizes a single leading `/`, so a UNC path's double
-> leading slash collapses to one, corrupting it. See
-> `lib.nvim.cross.fs.separators` for the fuller note (no current caller in
-> this repo passes UNC paths through `collapse_dots`).
+## Shares
+
+On Windows a path that starts with two slashes (either kind) is on a share. The
+server and the share are its root: they stay, and a `..` right after them is a no-op.
+A device path keeps `//?/C:` or `//?/UNC/server/share` the same way. Everywhere else
+`//x` is an ordinary path and becomes `/x`. `opts.win` decides instead of the system.
+
+```lua
+collapse_dots([[\\nas\share\a\..\b]], { win = true })    --> "//nas/share/b"
+collapse_dots("//nas/share/../../b", { win = true })  --> "//nas/share/b"
+collapse_dots("//nas/share/b", { win = false })       --> "/nas/share/b"
+```
