@@ -145,6 +145,8 @@ LIB.cache = lazy_module("lib.nvim.cache")
 
 -- === TABLES ===
 
+-- The whole namespace (`lib.lua.tables`)
+LIB.tables = lazy_module("lib.lua.tables")
 -- Direct helper
 LIB.with = lazy_module("lib.lua.tables.with")
 -- Table submodules (lazy proxies)

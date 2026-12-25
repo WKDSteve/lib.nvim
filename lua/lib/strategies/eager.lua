@@ -76,6 +76,7 @@ LIB.window_context = require("lib.nvim.window.context")
 LIB.cache = require("lib.nvim.cache")
 
 -- === TABLES ===
+LIB.tables = require("lib.lua.tables")
 LIB.with = require("lib.lua.tables.with")
 LIB.array = require("lib.lua.tables.array")
 LIB.core = require("lib.lua.tables.core")
