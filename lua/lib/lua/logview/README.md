@@ -72,6 +72,7 @@ change; `doc.build(text, path, { formats = list })` uses a given list.
 | `embed`, `stack`, `pagesource` | JSON/XML payloads, stack traces as trees, Appium page sources |
 | `archive`, `encoding` | `.gz`/`.zip` unpacked in pure Lua, UTF-16/Latin-1 to UTF-8 |
 | `tier` | how strongly a line carries a failure, by its words |
+| `own_lines` | the original lines that belong to an entry, also where writers interleave |
 | `json` | the JSON seam: `encode` (sorted keys, numbers as Neovim writes them), `decode` (`M.decoder`, default `vim.json.decode`), `is_null`, `null`, `is_list`, `lines` |
 | `formats.*` | the general formats and `formats.shared` for writing new ones |
 
