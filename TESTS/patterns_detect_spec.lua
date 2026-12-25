@@ -851,6 +851,24 @@ end
       "a check for an unknown key counts like a fallback"
     )
     eq(
+      seen(TABLE .. "return function(k, p) if by_kind[k] then by_kind[k](p) end end\n"),
+      "by_kind:0.85",
+      "asked in a condition before the call"
+    )
+    eq(
+      seen(
+        TABLE
+          .. "return function(k, p) if not (k and by_kind[k]) then return end by_kind[k](p) end\n"
+      ),
+      "by_kind:0.85",
+      "asked in a negated condition"
+    )
+    eq(
+      seen(TABLE .. "return function(k, j, p) if by_kind[j] then by_kind[k](p) end end\n"),
+      "by_kind:0.75",
+      "the condition asks for another key"
+    )
+    eq(
       seen(TABLE .. "return function(k) return by_kind[k] end\n"),
       "by_kind:0.6",
       "handed to the caller"
