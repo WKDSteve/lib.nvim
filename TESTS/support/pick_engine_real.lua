@@ -4,7 +4,8 @@
 -- (pick_engine_real_<engine>_spec.lua) calls it, each with a time of its own.
 --
 -- The plugins are looked for in $LIB_PICK_ENGINES_DIR, .deps/, beside this checkout and in the folder of lazy.nvim.
--- An engine that is not there is a skipped case with a reason (CI has none of them).
+-- An engine that is not there is a skipped case with a reason; under CI, where the commits of TESTS/pick_engines.lua
+-- are checked out, it is a failure.
 
 ---@param H table the harness
 ---@param name "telescope"|"snacks"|"fzf-lua"
@@ -20,22 +21,7 @@ return function(H, name)
   local spec_dir = debug.getinfo(1, "S").source:sub(2):match("(.*[/\\])") or "./"
   local root = vim.fs.normalize(vim.fn.fnamemodify(spec_dir .. "../..", ":p"))
 
-  ---@param plugin string
-  ---@return string|nil
-  local function find(plugin)
-    local dirs = { root .. "/.deps", vim.fs.dirname((root:gsub("/$", ""))) }
-    if (vim.env.LIB_PICK_ENGINES_DIR or "") ~= "" then
-      table.insert(dirs, 1, vim.env.LIB_PICK_ENGINES_DIR)
-    end
-    dirs[#dirs + 1] = vim.fn.stdpath("data") .. "/lazy"
-    dirs[#dirs + 1] = vim.fs.normalize("~/.local/share/nvim/lazy")
-    for _, dir in ipairs(dirs) do
-      if vim.fn.isdirectory(dir .. "/" .. plugin .. "/lua") == 1 then
-        return dir .. "/" .. plugin
-      end
-    end
-    return nil
-  end
+  local engines = dofile(root .. "/TESTS/pick_engines.lua")
 
   local ENGINES = {
     telescope = {
@@ -632,19 +618,25 @@ return function(H, name)
     end
   end
 
+  local ci = engines.is_ci()
   local engine = ENGINES[name]
   local dirs, missing = {}, nil
   for _, plugin in ipairs(engine.plugins) do
-    local dir = find(plugin)
+    local dir = engines.find(root, plugin)
     dirs[#dirs + 1] = dir
-    missing = missing or (not dir and plugin or nil)
+    if not dir then
+      missing = missing or (plugin .. " is not here")
+    elseif ci then
+      missing = missing or engines.other_commit(dir, plugin)
+    end
   end
   if engine.program and vim.fn.executable(engine.program) ~= 1 then
-    missing = missing or ("the program " .. engine.program)
+    missing = missing or ("the program " .. engine.program .. " is not here")
   end
-  if missing then
-    H.skipped("pick engine " .. name, missing .. " is not here")
-  else
+  if missing and not ci then
+    H.skipped("pick engine " .. name, missing)
+  elseif not missing then
     run(engine, dirs)
   end
+  ok(not (ci and missing), ("under CI the engine %s is there: %s"):format(name, missing or "yes"))
 end
