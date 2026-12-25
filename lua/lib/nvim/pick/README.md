@@ -135,6 +135,19 @@ pick.list({
   user may go on: when the window is gone or shows something else, nothing opens.
 * **Nothing to open** (no place, a file that is not there): a message, and the
   list stays. fzf is gone by then: there the call is dismissed.
+* **Brought back** by its engine (`:Telescope resume`, `Snacks.picker.resume()`,
+  `:FzfLua resume`), such a list answers again, so one hit after the other can be
+  opened. Every showing is a round with exactly one end: one `on_select`, one
+  `on_cancel(how)` or one action. A second answer in the same round reaches
+  nobody. A callback that gives something back (a timer, a mark, a saved view)
+  has to stand being called again without it.
+
+  A caller that takes one answer and no more says `handle.close()`, in its
+  callback or later: closed by its caller, a list stays over. So does one that
+  `set_items` has replaced, and one whose window is closed from which it was
+  opened: the user is told, and nothing is done. Relative names still count from
+  the working directory of the first opening, and a file on another computer is
+  asked about each time.
 * **Without `location`** the engine's actions for a split, a tab and the quickfix
   list open and list nothing in telescope: they say so, and the list stays (it
   used to open a file named like the text of the row). In snacks the quickfix and
@@ -198,9 +211,12 @@ mode is closed, `after_terminal(fn)` for a list in a terminal.
 
 A list that is over can be brought back by its engine (`:Telescope resume`,
 `Snacks.picker.resume()`, `:FzfLua resume`). It has had its end: a second choice
-or key reaches no callback, and the user is told to open the list anew. A
-provider that ends its calls itself says it with
-`require("lib.nvim.pick.engines.closing").answered_before()`.
+or key reaches no callback, and the user is told to open the list anew. Only a
+list with [`location`](#places-location) answers again. A provider that ends its
+calls itself says it with
+`require("lib.nvim.pick.engines.closing").answered_before(why)`, and asks
+`opts.resumed()` first where `list` has got one: the callbacks of the new round,
+or nil and why.
 
 ### Without a provider
 
@@ -245,7 +261,8 @@ same place** (`cursor_key`, `marked_keys` in the options it receives).
 
 `pick.testing.fake()` registers a recording stand-in: `fake.calls`,
 `fake:choose(idx)`, `fake:pick(item)`, `fake:cancel()`, `fake:leave("vsplit")` (a
-key that opens the place of a row), `fake:restore()`. No
+key that opens the place of a row), `fake:resume()` (the engine brings the list
+back), `fake:restore()`. No
 `package.loaded` hacks. Every engine is there for it, unless
 `fake:engines({ telescope = "not installed" })` says otherwise; the name that
 answered is in `fake.calls[n].opts.engine`.

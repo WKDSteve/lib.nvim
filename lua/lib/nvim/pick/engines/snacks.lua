@@ -141,7 +141,13 @@ function M.open(call)
   end
 
   local again = closing
-  local function on_show(picker)
+  local picker ---@type table|nil
+  local function on_show(shown)
+    if picker and shown ~= picker then
+      -- `Snacks.picker.resume()` makes a new one of the same options
+      call.reopened()
+    end
+    picker = shown
     if call.cursor then
       picker.list:view(call.cursor)
     end
@@ -155,7 +161,7 @@ function M.open(call)
     end
   end
 
-  local picker = require("snacks.picker").pick({
+  local opened = require("snacks.picker").pick({
     title = call.title,
     items = items,
     pattern = call.query,
@@ -170,12 +176,13 @@ function M.open(call)
     show_empty = true,
     actions = actions,
     win = { input = { keys = keys }, list = { keys = keys } },
-    on_show = (call.cursor or again) and on_show or nil,
+    on_show = on_show,
     on_close = call.closed,
   })
-  if not picker then
+  if not opened then
     error("snacks.picker opened nothing", 0)
   end
+  picker = opened
 
   return {
     current = function()

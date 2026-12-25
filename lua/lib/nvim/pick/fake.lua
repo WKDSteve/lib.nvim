@@ -147,6 +147,29 @@ function M.new(pick)
     end
   end
 
+  ---Bring the latest list back as an engine does (`:Telescope resume`): it waits for an answer again.
+  ---@return boolean again  false: it is over for good (no `location`, closed or replaced by its caller, ...)
+  ---@return string|nil why  what the user would be told, when that is not "answered already"
+  function fake:resume()
+    for i = #fake.calls, 1, -1 do
+      local call = fake.calls[i]
+      if call.op == "list" then
+        assert(call.done, "pick fake: this list still waits for an answer")
+        local callbacks, why
+        if call.opts.resumed then
+          callbacks, why = call.opts.resumed()
+        end
+        if not callbacks then
+          return false, why
+        end
+        call.done = false
+        call.on_select, call.on_cancel = callbacks.on_select, callbacks.on_cancel
+        return true
+      end
+    end
+    error("pick fake: there was no list")
+  end
+
   ---Cancel the latest open call.
   function fake:cancel()
     local call = assert(pending(), "pick fake: nothing waits for an answer")

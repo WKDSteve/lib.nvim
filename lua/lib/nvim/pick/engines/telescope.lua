@@ -190,8 +190,17 @@ function M.open(call)
       sorter = marks_only_matches(require("telescope.config").values.generic_sorter({})),
       previewer = call.places and M.place_previewer(places) or false,
       attach_mappings = function(bufnr, map)
+        local again = prompt ~= nil -- `:Telescope resume` asks for the keys once more
         prompt = bufnr
-        require("lib.nvim.bindings.autocmd").create("BufWipeout", call.closed, {
+        if again then
+          call.reopened()
+        end
+        require("lib.nvim.bindings.autocmd").create("BufWipeout", function()
+          -- not the end of the list that has come in its place
+          if bufnr == prompt then
+            call.closed()
+          end
+        end, {
           buffer = bufnr,
           once = true,
           desc = "lib.nvim.pick: the telescope list is gone",

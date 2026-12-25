@@ -449,6 +449,88 @@ return function(H)
     eq(how, "vsplit")
     pick.list({ items = { 1 } })
     eq(pcall(fake.leave, fake, "vsplit"), false, "without location there is no such key")
+
+    -- ── brought back by the engine ────────────────────────────────────────────
+    do
+      local log = {}
+      ---@param more table|nil
+      local function open(more)
+        log = {}
+        return pick.list(vim.tbl_extend("force", {
+          items = { "a", "b" },
+          location = function() end,
+          on_select = function(item)
+            log[#log + 1] = item
+          end,
+          on_cancel = function(...)
+            log[#log + 1] = select("#", ...) == 0 and "dismissed" or ...
+          end,
+        }, more or {}))
+      end
+      open()
+      local first = fake.calls[#fake.calls].on_select
+      fake:pick("a")
+      eq(fake:resume(), true)
+      eq(pcall(fake.resume, fake), false, "a round that is still open")
+      first("late")
+      eq(log, { "a" }, "the callback of a round before reaches nobody")
+      fake:leave("split")
+      eq(fake:resume(), true)
+      fake:cancel()
+      fake.calls[#fake.calls].on_select("again")
+      fake.calls[#fake.calls].on_cancel("tab")
+      eq(log, { "a", "split", "dismissed" }, "each round has one end")
+      eq(fake:resume(), true, "after a dismissal")
+      fake:pick("b")
+      eq(log, { "a", "split", "dismissed", "b" })
+
+      open({ location = false })
+      fake:pick("a")
+      eq({ fake:resume() }, { false }, "without location")
+
+      open().close()
+      eq({ fake:resume() }, { false }, "closed by its caller")
+      local handle = open()
+      fake:pick("a")
+      handle.close()
+      eq({ fake:resume() }, { false }, "closed by its caller, once it was over")
+
+      vim.cmd("new")
+      open()
+      fake:pick("a")
+      vim.cmd("close")
+      local again, why = fake:resume()
+      eq(again, false)
+      has(why, "the window this list was opened from is closed")
+
+      -- from a float that is gone by the time the list is there
+      local float =
+        api.nvim_open_win(0, true, { relative = "editor", row = 1, col = 1, width = 9, height = 2 })
+      open()
+      api.nvim_win_close(float, true)
+      fake:pick("a")
+      eq(fake:resume(), true, "from a float")
+      fake:cancel()
+
+      -- a provider that closes and opens a list for `set_items`: the one before stays over
+      local lists = {}
+      local gone = pick.register("closes", {
+        location = true,
+        list = function(o)
+          lists[#lists + 1] = o
+          return { close = function() end }
+        end,
+      })
+      handle = open()
+      handle.set_items({ "c" })
+      eq(#lists, 2)
+      lists[2].on_select("c")
+      eq(lists[1].resumed(), nil, "replaced")
+      eq(type(lists[2].resumed()), "table", "the one in its place")
+      open({ location = false })
+      eq(lists[3].resumed, nil)
+      gone()
+    end
     fake:restore()
 
     -- ── the kit: a preview ────────────────────────────────────────────────────

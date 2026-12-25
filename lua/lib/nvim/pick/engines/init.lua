@@ -311,8 +311,16 @@ end
 function M.own_list(name)
   return function(opts)
     local items = opts.items --[[@as any[] ]]
-    local over = false
-    local told = false -- over by an answer or a dismissal, not by the caller
+    -- one showing of the list, with its one end
+    ---@class Lib.Pick.OwnRound
+    ---@field over? boolean
+    ---@field told? boolean  over by an answer or a dismissal, not by the caller
+    ---@field dismissed? boolean  over, and `on_cancel` is still to be told
+    ---@field gone? boolean  the engine has closed it; whether that was a dismissal shows in the next step
+    ---@field why? string  why it was not followed by another one when the engine brought the list back
+    ---@field on_select? function
+    ---@field on_cancel? function
+    local round = { on_select = opts.on_select, on_cancel = opts.on_cancel } ---@type Lib.Pick.OwnRound
     ---@type Lib.Pick.EngineCall
     local call = {
       title = opts.title or "Pick",
@@ -345,25 +353,31 @@ function M.own_list(name)
       return { current = current, marked = picked, items = #picked > 0 and picked or { current } }
     end
 
-    function call.choose(index, marked, run)
-      if index == nil then
-        return
-      end
-      if over then
-        if told then
-          closing.answered_before()
+    ---Whether what the user does now ends the round. If not, the user is told.
+    local function ends()
+      if round.over then
+        if round.told then
+          closing.answered_before(round.why)
         end
+        return false
+      end
+      round.over, round.told = true, true
+      return true
+    end
+
+    function call.choose(index, marked, run)
+      if index == nil or not ends() then
         return
       end
-      over, told = true, true
+      local on_select = round.on_select
       local sel = selection(index, marked)
       -- once the engine has closed its window and left its mode
       vim.schedule(function()
         closing.after_terminal(function()
           if run then
             run(sel)
-          elseif opts.on_select then
-            opts.on_select(sel.current, sel)
+          elseif on_select then
+            on_select(sel.current, sel)
           end
         end)
       end)
@@ -371,17 +385,14 @@ function M.own_list(name)
 
     ---The list ends with something the engine itself has done with a row. `run` comes after `on_cancel`.
     function call.leave(how, run)
-      if over then
-        if told then
-          closing.answered_before()
-        end
+      if not ends() then
         return false
       end
-      over, told = true, true
+      local on_cancel = round.on_cancel
       vim.schedule(function()
         closing.after_terminal(function()
-          if opts.on_cancel then
-            opts.on_cancel(how)
+          if on_cancel then
+            on_cancel(how)
           end
           if run then
             run()
@@ -392,14 +403,32 @@ function M.own_list(name)
     end
 
     function call.closed()
+      local mine = round
+      mine.gone = true
       vim.schedule(function()
-        if not over then
-          over, told = true, true
-          if opts.on_cancel then
-            closing.after_terminal(opts.on_cancel)
+        if not mine.over or mine.dismissed then
+          mine.over, mine.told, mine.dismissed = true, true, nil
+          if mine.on_cancel then
+            closing.after_terminal(mine.on_cancel)
           end
         end
       end)
+    end
+
+    function call.reopened()
+      if round.gone and not round.over then
+        -- closed and brought back in one step: `closed` tells it in the next one
+        round.over, round.told, round.dismissed = true, true, true
+      end
+      if not round.told or not opts.resumed then
+        return
+      end
+      local callbacks, why = opts.resumed()
+      if callbacks then
+        round = { on_select = callbacks.on_select, on_cancel = callbacks.on_cancel }
+      else
+        round.why = why
+      end
     end
 
     if opts.location then
@@ -427,21 +456,21 @@ function M.own_list(name)
     ---@diagnostic disable-next-line: missing-fields
     local handle = { ---@type Lib.Pick.Handle
       current = function()
-        local index = not over and view.current and view.current() or nil
+        local index = not round.over and view.current and view.current() or nil
         return index and items[index] or nil
       end,
       marked = function()
-        return not over and view.marked and selection(nil, view.marked()).marked or {}
+        return not round.over and view.marked and selection(nil, view.marked()).marked or {}
       end,
       query = view.query,
       close = function()
-        if not over then
-          over = true
+        if not round.over then
+          round.over = true
           view.close()
         end
       end,
       is_closed = function()
-        return over
+        return round.over == true
       end,
     }
     -- what an action gets: the list is closed by then, so there is nothing left to change
