@@ -7,7 +7,7 @@
 ---
 --- A path on another computer (`lib.nvim.fs.foreign_host`) is asked about first, with the name of the computer: on
 --- Windows the look at the file already signs in there. Not asked: a computer the user works on, and `//x/y` where it
---- is an ordinary path (Linux, macOS, WSL).
+--- is an ordinary path (Linux, macOS, WSL), and `file://localhost/x`, which is on this one.
 ---
 --- A `file:` address is asked about like the path it stands for; `open` still gets nothing but its own call.
 
@@ -56,6 +56,26 @@ local function leaves(path, address, system)
   return address ~= nil and address:find("^file:[/\\][/\\][^/\\]") ~= nil
 end
 
+---What an address has behind `localhost` where its computer belongs, as an address; nil for any other.
+---@param address string  From `as_file`
+---@return string|nil
+local function behind_localhost(address)
+  local rest = address:lower():match("^file:[/\\][/\\]localhost([/\\].*)$")
+  return rest and "file:" .. rest
+end
+
+---Whether an address names this computer as `localhost`: a handler takes the name off and has a path of this computer
+---left. Not when another one can follow (`file://localhost//server/x`), and not `//localhost/c$`, which is a share.
+---@param address string|nil  From `as_file`
+---@param system "windows"|"wsl"|"other"
+---@return boolean
+local function on_localhost(address, system)
+  local rest = address and behind_localhost(address)
+  return rest ~= nil
+    and not require("lib.nvim.fs.foreign_host")(rest)
+    and require("lib.nvim.fs.open.is_program").link(address, system) ~= "names another computer"
+end
+
 ---The computer `path` is on when it is none the user works on or said yes to.
 ---@param path string
 ---@param opts Lib.Fs.AskProgram.Opts
@@ -66,8 +86,8 @@ local function other_computer(path, opts, system)
     return nil
   end
   local foreign_host = require("lib.nvim.fs.foreign_host")
-  local host = foreign_host(path)
-  if not host or not leaves(path, as_file(path), system) then
+  local host, address = foreign_host(path), as_file(path)
+  if not host or not leaves(path, address, system) or on_localhost(address, system) then
     return nil
   end
   -- an unclear one is nobody's own
@@ -114,8 +134,8 @@ local function program_in(address, system)
   local why = is_program.link(address, system)
   if why == "names another computer" then
     -- a system may get to it by a way `foreign_host` does not take: escaped twice, or behind `localhost`
-    local behind = address:lower():match("^file:[/\\][/\\]localhost([/\\].*)$")
-    if not host or (behind and foreign_host("file:" .. behind)) then
+    local rest = behind_localhost(address)
+    if not host or (rest and foreign_host(rest)) then
       return address, true
     end
     -- the user has agreed to that one: only the rest is judged here

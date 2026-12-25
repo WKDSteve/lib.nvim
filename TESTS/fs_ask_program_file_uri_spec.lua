@@ -95,7 +95,6 @@ return function(H)
           eq(kinds("url:file://far/s/x.png", system, { false }), "computer", system .. ": url:")
           eq(#given, 0)
           eq(kinds("file://far/s/a%00.png", system, {}), "computer unclear", system)
-          eq(kinds("file://localhost/lib-none/a.exe", system, {}), "computer program", system)
         end
         for _, address in ipairs({
           "file:////far/s/a.exe",
@@ -117,6 +116,46 @@ return function(H)
           eq(kinds("file://localhost//far/s/a.png", system, {}), "computer unclear", system)
         end
         eq(kinds("file:///%252Ffar/s/a.png", "other", {}), "", "an ordinary path")
+
+        -- `localhost` where the computer belongs is this one
+        for _, system in ipairs({ "windows", "wsl", "other" }) do
+          for _, address in ipairs({
+            "file://localhost/lib-none/a",
+            "FILE://LOCALHOST/lib-none/a",
+            "url:file://LocalHost/C:/d/a",
+            " file:\\\\localhost\\C:\\d\\a",
+          }) do
+            eq(kinds(address .. ".png", system, {}), "", system .. ": " .. address)
+            eq(#given, 1)
+            eq(kinds(address .. ".exe", system, { false }), "program", system .. ": " .. address)
+            eq(#given, 0)
+          end
+          -- nothing else is, and neither is what can lead on to a share
+          for _, address in ipairs({
+            "file://localhost//srv/s/a.png",
+            "file://localhost/%2F%2Fsrv/s/a.png",
+            "file://localhost/%5C%5Csrv/s/a.png",
+            "file://localhost./c$/a.png",
+            "file://localhost:80/c$/a.png",
+            "file://me@localhost/c$/a.png",
+            "file://127.0.0.1/c$/a.png",
+            "file://l%6Fcalhost/c$/a.png",
+          }) do
+            eq(kinds(address, system, { false }), "computer", system .. ": " .. address)
+            eq(#given, 0)
+          end
+        end
+        for _, address in ipairs({
+          "//localhost/c$/a.png",
+          "file:////localhost/c$/a.png",
+          "file:%2F%2Flocalhost/c$/a.png",
+        }) do
+          eq(kinds(address, "windows", { false }), "computer", address)
+        end
+        for _, system in ipairs({ "windows", "wsl" }) do
+          local twice = "file://localhost/%252F%252Fsrv/s/a.png"
+          eq(kinds(twice, system, { false }), "computer", system .. ": escaped twice")
+        end
 
         -- on this one
         for _, system in ipairs({ "windows", "wsl", "other" }) do
