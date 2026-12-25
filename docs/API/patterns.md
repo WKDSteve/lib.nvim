@@ -93,4 +93,4 @@ Read-only. Details and the measured false-alarm rate: its [README](../../lua/lib
   `nil, reason` when nothing was started.
 - `scan_file(path, opts?)`, `scan_source(text, opts?)` — one file on disk, one source text (`opts.path` is the path
   reported on the findings).
-- `patterns() -> { { name, modules } }` — the six patterns and the `lib.nvim` modules that count as `uses_lib`.
+- `patterns() -> { { name, modules } }` — the seven patterns and the `lib.nvim` modules that count as `uses_lib`.

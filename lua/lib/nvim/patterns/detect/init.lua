@@ -26,7 +26,7 @@
 local M = {}
 
 ---@class Lib.Patterns.Detect.Finding
----@field pattern string       # "registry"|"debounce"|"event_bus"|"retry_backoff"|"state_machine"|"memoize"
+---@field pattern string       # "registry"|"debounce"|"event_bus"|"retry_backoff"|"state_machine"|"memoize"|"strategy"
 ---@field path string          # relative to the scanned root, `/` separators
 ---@field line integer         # 1-based
 ---@field confidence number    # 0..1; 1 only for a `require` of the lib module
@@ -86,6 +86,7 @@ local CATALOG = {
     modules = { "lib.lua.patterns.state_machine", "lib.lua.patterns.state" },
   },
   { name = "memoize", modules = { "lib.lua.memo", "lib.nvim.cache" } },
+  { name = "strategy", modules = { "lib.lua.patterns.strategy" } },
 }
 
 --- Text pre-filters (plain `find` patterns, any one is enough). They only choose which detectors run.
@@ -96,6 +97,7 @@ local PREFILTER = {
   retry_backoff = { "retr", "attempt", "backoff", "reconnect", "tries" },
   state_machine = { "state", "phase", "status", "stage", "mode", "from" },
   memoize = { "cache", "memo", "ttl", "expires" },
+  strategy = { "function" },
 }
 
 local SKIP_DIRS = {
