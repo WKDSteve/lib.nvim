@@ -1005,24 +1005,59 @@ return function(H)
       eqv(parse(fm.serialize(pm)).meta, pm.meta, "big batch: meta equals a re-read")
     end
 
-    -- 100000 items, linear (SEC-32 class).
-    local lines = { "---", "tags:" }
-    for i = 1, 100000 do
-      lines[#lines + 1] = "  - item" .. i
+    -- 100000 items, linear (SEC-32 class): the processor time of two sizes is compared, so neither a busy nor a slow
+    -- machine decides. Linear work grows by 8 here, quadratic work by 64.
+    ---@param n integer
+    ---@return number seconds  processor time (on Windows `os.clock` is the time that went by)
+    local function list_seconds(n)
+      local lines = { "---", "tags:" }
+      for i = 1, n do
+        lines[#lines + 1] = "  - item" .. i
+      end
+      lines[#lines + 1] = "---"
+      local big = table.concat(lines, "\n") .. "\n"
+      collectgarbage()
+      local c0 = os.clock()
+      local pb = parse(big)
+      eqv(#pb.meta.tags, n, "all items read")
+      eqv(fm.serialize(pb), big, "big roundtrip")
+      local items = vim.deepcopy(pb.meta.tags)
+      items[#items + 1] = "extra"
+      items[5] = "changed"
+      ok(fm.set(pb, "tags", items))
+      local out = fm.serialize(pb)
+      ok(out:find("  - extra\n---\n", 1, true), "item appended at the end")
+      ok(out:find("  - changed\n", 1, true), "item changed")
+      return os.clock() - c0
     end
-    lines[#lines + 1] = "---"
-    local big = table.concat(lines, "\n") .. "\n"
-    local t0 = vim.uv.hrtime()
-    local pb = parse(big)
-    eqv(#pb.meta.tags, 100000, "all items read")
-    eqv(fm.serialize(pb), big, "big roundtrip")
-    local items = vim.deepcopy(pb.meta.tags)
-    items[#items + 1] = "extra"
-    items[5] = "changed"
-    ok(fm.set(pb, "tags", items))
-    local out = fm.serialize(pb)
-    ok(out:find("  - extra\n---\n", 1, true), "item appended at the end")
-    ok(out:find("  - changed\n", 1, true), "item changed")
-    ok((vim.uv.hrtime() - t0) / 1e9 < 5, "100000 list items stay linear")
+
+    local small_n, large_n, max_factor, max_seconds = 12500, 100000, 24, 20
+    local small, large = math.huge, math.huge
+    local measured = {}
+    -- the best of up to three: a single disturbed measurement says nothing about the code
+    for _ = 1, 3 do
+      local wall = vim.uv.hrtime()
+      local s, l = list_seconds(small_n), list_seconds(large_n)
+      small, large = math.min(small, s), math.min(large, l)
+      measured[#measured + 1] = ("%.3f s and %.3f s (%.1f s went by, load %.1f)"):format(
+        s,
+        l,
+        (vim.uv.hrtime() - wall) / 1e9,
+        (vim.uv.loadavg())
+      )
+      if large < small * max_factor or large > max_seconds then
+        break
+      end
+    end
+    ok(
+      large < small * max_factor and large < max_seconds,
+      ("%d and %d list items stay linear (at most factor %d and %d s), took %s"):format(
+        small_n,
+        large_n,
+        max_factor,
+        max_seconds,
+        table.concat(measured, ", then ")
+      )
+    )
   end
 end
