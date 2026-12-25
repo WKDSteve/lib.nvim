@@ -250,7 +250,9 @@ name. They open that engine or return `nil`/`false` and why. A provider without
 A provider with adapters of its own finds the places of the rows in
 `lib.nvim.pick.engines.place`, and what an engine does with them in
 `place_actions` and the preview beside it of `lib.nvim.pick.engines.telescope`,
-`.snacks` and `.fzf_lua`.
+`.snacks` and `.fzf_lua`. For actions of its own a place has `at(row)`, the name
+and the line by their text alone (to copy it), and `reach(row, run)`, which asks
+before `run` gets to a file on another computer.
 
 A provider holds only what it can serve. The last registration answers. A
 provider function that throws is reported once and the fallback answers. A
