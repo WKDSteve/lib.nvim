@@ -54,11 +54,11 @@ local M = {}
 
 local DEFAULT_INDENT = 2
 
--- Matches `lib.lua.tables.path_flatten`'s own `max_depth` default -- without
--- this, a pathologically deep (but acyclic) nested table would overflow the
--- Lua call stack in `emit_value`/`emit_map`/`emit_array`'s mutual recursion
--- instead of failing cleanly with `nil, err`.
-local MAX_DEPTH = 64
+-- Levels of nested blocks, for the encoder and the decoder alike: what is read
+-- can be written back. Without a limit a deep table or document would overflow
+-- the Lua call stack in the mutual recursion instead of failing with `nil, err`.
+local MAX_DEPTH = 200
+M._max_depth = MAX_DEPTH
 
 ---@class Lib.Yaml.Out
 ---@field [integer] string The lines written so far
@@ -278,7 +278,8 @@ end
 local function differs_in_yaml11(s)
   return YAML11_WORDS[s] == true
     or s:find("^[-+]?%d[%d_]*:[0-5]?%d") ~= nil
-    or s:find("^[-+]?%d[%d_]*_[%d_]*$") ~= nil
+    -- `1_000`, `1_000.5`, `0x_1F`: digits with `_` are a number there
+    or (s:find("_") ~= nil and s:find("^[-+]?%.?%d") ~= nil and tonumber((s:gsub("_", ""))) ~= nil)
     or s:find("^%d%d%d%d%-%d%d?%-%d%d?") ~= nil
 end
 
@@ -333,6 +334,52 @@ local function encode_moved(s, index, quoting)
   return encode_scalar(s, true)
 end
 
+---@internal
+--- Whether `text`, read back as a list item, is exactly `value`: same type, same
+--- value (and the same sign of zero).
+---@param text string
+---@param value any
+---@return boolean
+local function reads_back_as(text, value)
+  if not M._read_item then
+    return false
+  end
+  local found, read = M._read_item(text)
+  if not found then
+    return false
+  end
+  if null.is_null(value) or null.is_null(read) then
+    return null.is_null(value) and null.is_null(read)
+  end
+  if type(read) ~= type(value) or read ~= value then
+    return false
+  end
+  return value ~= 0 or 1 / read == 1 / value
+end
+
+---@internal
+--- The spelling for a number in a changed list. Unlike a string's, it goes with
+--- the value: `1.0` stays a float and an integer beyond 2^53 keeps its digits.
+---@param n number
+---@param index any
+---@param numbers table<number, string|false> # false: read in forms that differ in type or digits
+---@return { value: number, text: string }|nil raw # nil: write it the default way
+---@return string|nil err
+local function moved_number(n, index, numbers)
+  local text = numbers[n]
+  if text == false then
+    return nil,
+      ("cannot write list item %s: the list changed since it was read, and it had %.17g in forms that differ"):format(
+        tostring(index),
+        n
+      )
+  end
+  if text and reads_back_as(text, n) then
+    return { value = n, text = text }, nil
+  end
+  return nil, nil
+end
+
 local emit_map, emit_array, emit_value
 
 ---@internal
@@ -347,9 +394,6 @@ local emit_map, emit_array, emit_value
 ---@param out Lib.Yaml.Out
 ---@return string|nil err
 local function emit_compact(map, width, level, seen, out)
-  if level >= MAX_DEPTH then
-    return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
-  end
   local start = #out + 1
   local err = emit_map(map, width, level + 1, seen, out)
   if err then
@@ -395,10 +439,6 @@ end
 ---@param raw? { value: any, text: string } # Source spelling of a decoded scalar
 ---@return string|nil err
 emit_value = function(v, head, width, level, seen, out, raw)
-  if level > MAX_DEPTH then
-    return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
-  end
-
   local pad = string.rep(" ", level * width)
   local label = head and (head .. ":") or "-"
 
@@ -443,6 +483,10 @@ end
 ---@param out Lib.Yaml.Out
 ---@return string|nil err
 emit_map = function(tbl, width, level, seen, out)
+  -- `level` counts from 0: this block is number `level + 1`
+  if level >= MAX_DEPTH then
+    return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
+  end
   if seen[tbl] then
     return "cannot encode cyclic table"
   end
@@ -479,6 +523,12 @@ emit_map = function(tbl, width, level, seen, out)
         return moved_err
       end
       raw = { value = tbl[k], text = text }
+    elseif was_list and type(tbl[k]) == "number" then
+      local found, moved_err = moved_number(tbl[k], k, was_list.numbers)
+      if moved_err then
+        return moved_err
+      end
+      raw = found
     end
     local err = emit_value(tbl[k], head, width, level, seen, out, raw)
     if err then
@@ -498,6 +548,9 @@ end
 ---@param out Lib.Yaml.Out
 ---@return string|nil err
 emit_array = function(arr, width, level, seen, out)
+  if level >= MAX_DEPTH then
+    return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
+  end
   if seen[arr] then
     return "cannot encode cyclic table"
   end
@@ -524,14 +577,30 @@ emit_array = function(arr, width, level, seen, out)
       err = emit_compact(item, width, level, seen, out)
     else
       local raw = raws[i]
-      -- a string without a spelling of its own in a list that moved
-      local moved = changed or (carried and not (raw and raw.value == item))
+      -- A spelling the caller moved is only used while it reads back as the
+      -- value now at this place.
+      if carried and raw and not (raw.value == item and reads_back_as(raw.text, item)) then
+        raw = nil
+      end
+      -- an item without a spelling of its own in a list that moved
+      local moved = changed or (carried and not raw)
       if moved and type(item) == "string" then
-        local text, moved_err = encode_moved(item, i, changed and read.quoting or {})
+        local quoting = read.quoting
+        if carried then
+          -- No spelling means bare, unless the list only had it quoted.
+          quoting = { [item] = quoting[item] == "quoted" and "quoted" or nil }
+        end
+        local text, moved_err = encode_moved(item, i, quoting)
         if not text then
           return moved_err
         end
         raw = { value = item, text = text }
+      elseif changed and type(item) == "number" then
+        local found, moved_err = moved_number(item, i, read.numbers)
+        if moved_err then
+          return moved_err
+        end
+        raw = found
       end
       err = emit_value(item, nil, width, level, seen, out, raw)
     end
