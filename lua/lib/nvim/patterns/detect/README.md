@@ -19,7 +19,26 @@ detect.scan_source(text, { path = "x.lua" })             -- source text, e.g. an
 detect.scan(root, { patterns = { "registry" }, min_confidence = 0.8, exclude = { "vendor" } })
 ```
 
-A finding:
+### In steps, inside the editor
+
+`scan` answers in one call, and that call takes seconds on a large tree (lib.nvim, 810 Lua files: about 3 s). A view in the editor uses `scan_steps`: it returns at once, works in slices of about 5 ms, and ends with what `scan` would have returned, in the same order.
+
+```lua
+local handle, reason = detect.scan_steps(root, {
+  on_progress = function(done, total, path) end, -- after each Lua file
+}, function(findings, stats)                     -- once; `nil, reason` when the scan fails
+end)
+handle:cancel()                                  -- `on_done` is then never called
+```
+
+- A second start discards the scan still running: its `on_done` is never called (`handle.cancelled`). Consumers that must not discard each other give their scans a `key`.
+- `nil, reason` at once, and nothing started or discarded, when the root is no directory or no Lua parser exists.
+- The other options of `scan` work the same; `budget_ms` sets the length of a slice (default 5), `defer` how the next one is scheduled (default `vim.schedule`).
+- A file over 32 KB is parsed through an unlisted scratch buffer, which is removed after the file: Neovim slices the parse of a buffer, not that of a string. A parse that takes longer than `'redrawtime'` in all counts the file as skipped.
+
+Measured on `lib.nvim/lua` (810 files, 2026-12-25, Windows workstation, other work on the machine): 844 slices, 99 % of them at most 7.5 ms, one over 10 ms (20 ms); 4.5 s instead of 3 s in all. The scheduled parse steps of a 750 KB file stayed at 3.3 ms.
+
+### A finding
 
 | Field | Meaning |
 | --- | --- |
@@ -76,3 +95,5 @@ Limits that remain: the Tree-sitter walk reads one file, so a registry whose rea
 ## Tests
 
 `TESTS/patterns_detect_spec.lua`: a positive and a negative per detector (the negatives are the false alarms of the research), the nine `register*` cases, the `require` forms, `scan` on a temporary tree (skipped directories, sorting, size limit, an unreadable root). Every rule was sabotaged once to see its test go red.
+
+`TESTS/patterns_detect_steps_spec.lua`: `scan_steps` against `scan` on the same tree, progress, cancel (before the first slice, from `on_progress`, while a large file is parsed), a second start, a failing detector, and the processor time of the longest slice over a 750 KB file.

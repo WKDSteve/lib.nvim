@@ -52,10 +52,31 @@ local function text(ctx, n)
   return vim.treesitter.get_node_text(n, ctx.src)
 end
 
+---Set by a scan in steps while one of its slices runs: it yields the scan's coroutine when the slice has had
+---its time. `nil` for every other caller, so a plain scan is never interrupted.
+---@type fun()|nil
+local pause
+
+---@param fn fun()|nil
+function M.set_pause(fn)
+  pause = fn
+end
+
+---A point at which a scan in steps may hand the editor its turn.
+function M.tick()
+  if pause then
+    pause()
+  end
+end
+
 ---Depth-first, pre-order; `visit` returns `false` to skip the children of that node.
+---Every analysis of a tree runs through here, which is what makes a scan interruptible inside one file.
 ---@param n Lib.Patterns.Detect.Node
 ---@param visit fun(n: Lib.Patterns.Detect.Node): boolean?
 local function walk(n, visit)
+  if pause then
+    pause()
+  end
   if visit(n) == false then
     return
   end
@@ -63,6 +84,8 @@ local function walk(n, visit)
     walk(n:named_child(i), visit)
   end
 end
+
+M.walk = walk
 
 ---`walk`, without the functions nested in `node` that already carry a finding of their own (`claimed`, by
 ---node id): what they hold is their evidence, not that of the function around them.

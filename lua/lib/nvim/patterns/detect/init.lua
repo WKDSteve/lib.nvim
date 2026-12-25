@@ -20,6 +20,8 @@
 ---   print(f.path, f.line, f.pattern, f.confidence, f.uses_lib)
 --- end
 --- ```
+---
+--- Inside the editor `detect.scan_steps(root, opts, on_done)` does the same in slices (`detect.steps`).
 
 local M = {}
 
@@ -43,8 +45,25 @@ local M = {}
 
 ---@class Lib.Patterns.Detect.Stats
 ---@field files integer    # Lua files seen
----@field parsed integer   # files that were parsed (a pre-filter hit)
+---@field parsed integer   # files that were parsed
 ---@field skipped integer  # too large, unreadable or not parseable
+
+---@class Lib.Patterns.Detect.StepOpts : Lib.Patterns.Detect.Opts
+---@field on_progress? fun(done: integer, total: integer, path: string)  # after each Lua file
+---@field key? string        # a new scan discards the running one of the same key (default "default")
+---@field budget_ms? number  # work of one slice before the editor gets its turn (default 5)
+---@field defer? fun(fn: fun())  # how the next slice is scheduled (default `vim.schedule`)
+
+---@class Lib.Patterns.Detect.Handle
+---@field done boolean       # `on_done` has been called
+---@field cancelled boolean  # cancelled or superseded: `on_done` will not be called
+---@field cancel fun(self: Lib.Patterns.Detect.Handle)
+
+---What a scan of one tree starts from.
+---@class Lib.Patterns.Detect.Plan
+---@field root string
+---@field max_bytes integer
+---@field walk Lib.Fs.CollectRecursive.Opts
 
 --- Pattern -> the lib.nvim modules that provide it (certain level). One list, also the pattern order.
 ---@type { name: string, modules: string[] }[]
@@ -115,7 +134,7 @@ end
 ---@return table<string, integer>
 local function requires_of(src, root)
   local out = {}
-  local function visit(n)
+  require("lib.nvim.patterns.detect.detectors").walk(root, function(n)
     if n:type() == "function_call" then
       local nm = n:field("name")[1]
       local args = n:field("arguments")[1]
@@ -138,11 +157,7 @@ local function requires_of(src, root)
         end
       end
     end
-    for i = 0, n:named_child_count() - 1 do
-      visit(n:named_child(i))
-    end
-  end
-  visit(root)
+  end)
   return out
 end
 
@@ -174,6 +189,26 @@ local function wanted(opts)
   return set
 end
 
+---The order of findings: path, line, pattern. The rest only makes it total, so that two scans of the same
+---tree answer in the same order (`table.sort` is not stable).
+---@param a Lib.Patterns.Detect.Finding
+---@param b Lib.Patterns.Detect.Finding
+---@return boolean
+local function before(a, b)
+  if a.path ~= b.path then
+    return a.path < b.path
+  end
+  if a.line ~= b.line then
+    return a.line < b.line
+  end
+  if a.pattern ~= b.pattern then
+    return a.pattern < b.pattern
+  end
+  return a.reason < b.reason
+end
+
+local findings_of
+
 ---Findings for the source text of ONE Lua file.
 ---
 ---Returns `nil, reason` when no Lua parser is available or the text does not parse into a tree; a file
@@ -189,7 +224,6 @@ function M.scan_source(src, opts)
   if not have_parser() then
     return nil, "no lua tree-sitter parser"
   end
-  local want = wanted(opts)
   local okp, parser = pcall(vim.treesitter.get_string_parser, src, "lua")
   if not okp then
     return nil, "cannot create a lua parser"
@@ -201,6 +235,16 @@ function M.scan_source(src, opts)
   if not tree then
     return nil, "parse failed"
   end
+  return findings_of(src, tree, opts)
+end
+
+---What the detectors find in a parsed file: the part of `scan_source` that a scan in steps shares.
+---@param src string
+---@param tree TSTree
+---@param opts Lib.Patterns.Detect.Opts
+---@return Lib.Patterns.Detect.Finding[]
+function findings_of(src, tree, opts)
+  local want = wanted(opts)
   local root = tree:root()
   local path = opts.path or ""
   local min = opts.min_confidence or 0
@@ -240,12 +284,7 @@ function M.scan_source(src, opts)
       end
     end
   end
-  table.sort(out, function(a, b)
-    if a.line ~= b.line then
-      return a.line < b.line
-    end
-    return a.pattern < b.pattern
-  end)
+  table.sort(out, before)
   return out
 end
 
@@ -264,16 +303,11 @@ function M.scan_file(path, opts)
   return M.scan_source(src, o)
 end
 
----Walk `root` for `*.lua` files and report every finding, sorted by path and line.
----
----Skips `.git`, `.deps`, `.claude`, `node_modules`, `TESTS`, `tests` and `target` (and `opts.exclude`):
----a test file builds patterns on purpose and is not a finding. Returns `nil, reason` when `root` is not a
----directory or no Lua parser exists; otherwise the findings and the scan statistics.
+---What a scan of a tree needs, checked once: `scan` and `scan_steps` start from the same plan.
 ---@param root string
----@param opts? Lib.Patterns.Detect.Opts
----@return Lib.Patterns.Detect.Finding[]|nil, Lib.Patterns.Detect.Stats|string
-function M.scan(root, opts)
-  opts = opts or {}
+---@param opts Lib.Patterns.Detect.Opts
+---@return Lib.Patterns.Detect.Plan|nil, string?
+local function plan_of(root, opts)
   if type(root) ~= "string" or vim.fn.isdirectory(root) ~= 1 then
     return nil, "not a directory: " .. tostring(root)
   end
@@ -284,49 +318,111 @@ function M.scan(root, opts)
   for _, d in ipairs(opts.exclude or {}) do
     skip[d] = true
   end
-  local max_bytes = opts.max_bytes or 1048576
   root = root:gsub("[/\\]+$", "")
+  ---@type Lib.Patterns.Detect.Plan
+  return {
+    root = root,
+    max_bytes = opts.max_bytes or 1048576,
+    walk = {
+      ignore = function(path, is_dir)
+        return is_dir and skip[path:match("[^/\\]+$")] == true
+      end,
+    },
+  }
+end
+
+---@param plan Lib.Patterns.Detect.Plan
+---@param full string  # a path the walk of `plan.root` returned
+---@return string?  # the path of a Lua file relative to the root, with `/`; nil for any other file
+local function lua_rel(plan, full)
+  local rel = full:sub(#plan.root + 2)
+  if rel:match("%.lua$") then
+    return (rel:gsub("\\", "/"))
+  end
+end
+
+---@param plan Lib.Patterns.Detect.Plan
+---@param full string
+---@return boolean  # false: too large or unreadable, the file counts as skipped
+local function fits(plan, full)
+  local st = vim.uv.fs_stat(full)
+  return st ~= nil and st.size <= plan.max_bytes
+end
+
+---Add the findings of one file (nil: it could not be read or parsed) to the result of a tree.
+---@param rel string
+---@param found Lib.Patterns.Detect.Finding[]|nil
+---@param findings Lib.Patterns.Detect.Finding[]
+---@param stats Lib.Patterns.Detect.Stats
+local function collect(rel, found, findings, stats)
+  stats.files = stats.files + 1
+  if not found then
+    stats.skipped = stats.skipped + 1
+    return
+  end
+  stats.parsed = stats.parsed + 1
+  for _, f in ipairs(found) do
+    f.path = rel
+    findings[#findings + 1] = f
+  end
+end
+
+---Walk `root` for `*.lua` files and report every finding, sorted by path and line.
+---
+---Skips `.git`, `.deps`, `.claude`, `node_modules`, `TESTS`, `tests` and `target` (and `opts.exclude`):
+---a test file builds patterns on purpose and is not a finding. Returns `nil, reason` when `root` is not a
+---directory or no Lua parser exists; otherwise the findings and the scan statistics.
+---
+---Blocks until it is done, which takes seconds on a large tree: inside an editor use `scan_steps`.
+---@param root string
+---@param opts? Lib.Patterns.Detect.Opts
+---@return Lib.Patterns.Detect.Finding[]|nil, Lib.Patterns.Detect.Stats|string
+function M.scan(root, opts)
+  opts = opts or {}
+  local plan, reason = plan_of(root, opts)
+  if not plan then
+    return nil, reason or "cannot scan"
+  end
 
   ---@type Lib.Patterns.Detect.Stats
   local stats = { files = 0, parsed = 0, skipped = 0 }
   local findings = {}
   -- not `vim.fs.dir`: it expands `$NAME` in `root` and lists another folder
-  local files = require("lib.nvim.fs.collect_recursive").files(root, {
-    ignore = function(path, is_dir)
-      return is_dir and skip[vim.fs.basename(path)] == true
-    end,
-  })
+  local files = require("lib.nvim.fs.collect_recursive").files(plan.root, plan.walk)
   for _, full in ipairs(files) do
-    local rel = full:sub(#root + 2)
-    if rel:match("%.lua$") then
-      stats.files = stats.files + 1
-      local st = vim.uv.fs_stat(full)
-      if not st or st.size > max_bytes then
-        stats.skipped = stats.skipped + 1
-      else
-        local found = M.scan_file(full, opts)
-        if found then
-          stats.parsed = stats.parsed + 1
-          for _, f in ipairs(found) do
-            f.path = rel:gsub("\\", "/")
-            findings[#findings + 1] = f
-          end
-        else
-          stats.skipped = stats.skipped + 1
-        end
-      end
+    local rel = lua_rel(plan, full)
+    if rel then
+      collect(rel, fits(plan, full) and M.scan_file(full, opts) or nil, findings, stats)
     end
   end
-  table.sort(findings, function(a, b)
-    if a.path ~= b.path then
-      return a.path < b.path
-    end
-    if a.line ~= b.line then
-      return a.line < b.line
-    end
-    return a.pattern < b.pattern
-  end)
+  table.sort(findings, before)
   return findings, stats
+end
+
+---`scan` in steps, for a view inside the editor: it returns at once, no slice of it blocks for longer than
+---about 10 ms, and `on_done(findings, stats)` gets what `scan` would have returned, in the same order.
+---
+---A second start discards the scan still running under the same `opts.key` (default: one for all), whose
+---`on_done` is then never called; `handle:cancel()` does the same. A scan that fails ends with
+---`on_done(nil, reason)`.
+---@param root string
+---@param opts Lib.Patterns.Detect.StepOpts?
+---@param on_done fun(findings: Lib.Patterns.Detect.Finding[]|nil, stats: Lib.Patterns.Detect.Stats|string)
+---@return Lib.Patterns.Detect.Handle|nil handle  # nil: nothing was started, see the second value
+---@return string? reason
+function M.scan_steps(root, opts, on_done)
+  opts = opts or {}
+  local plan, reason = plan_of(root, opts)
+  if not plan then
+    return nil, reason
+  end
+  return require("lib.nvim.patterns.detect.steps").start(plan, opts, on_done, {
+    lua_rel = lua_rel,
+    fits = fits,
+    collect = collect,
+    findings_of = findings_of,
+    before = before,
+  })
 end
 
 return M
