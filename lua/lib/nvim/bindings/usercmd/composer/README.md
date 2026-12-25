@@ -207,7 +207,7 @@ Each type carries both validation and completion:
 | `PATH`   | soft (accepts any)            | file completion              |
 | `DIR`    | `fs.is_dir`                   | directory completion         |
 | `FILE`   | `filereadable`                | file completion              |
-| `BUFFER` | valid bufnr or name match     | listed buffer basenames      |
+| `BUFFER` | valid bufnr or name match     | loaded buffers' file names   |
 | `WINDOW` | valid window id               | live window ids              |
 
 Register a custom type once:
@@ -494,7 +494,9 @@ composer.document()               -- every registered verb → default path
 sets the default path and mode. `mode = "section"` updates a delimited
 `<!-- lib.nvim:composer --> … <!-- /lib.nvim:composer -->` block inside a larger
 file so hand-written prose survives regeneration; `"replace"` (default)
-overwrites the whole file.
+overwrites the whole file. Every `composer.setup` call sets the two docs options
+anew, also a call that only passes `help`: what it leaves out is back at the
+default.
 
 ## Checking routes (`check` / `checkhealth`)
 
