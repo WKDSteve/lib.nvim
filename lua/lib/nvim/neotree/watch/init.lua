@@ -38,6 +38,10 @@ local M = {}
 ---@type table<string, Lib.Neotree.Watch.Watcher>
 local registry = {}
 
+---the same keys → the path with links resolved, where that is another one.
+---@type table<string, string>
+local resolved = {}
+
 ---@type boolean
 local _installed = false
 
@@ -75,6 +79,34 @@ local function under(base, path)
     return true
   end
   return path:sub(1, #base + 1) == base .. "/"
+end
+
+---@internal
+---`path` with links resolved, normalized; nil when that is no other name. One on another computer is not looked at.
+---@param path string
+---@return string|nil
+local function real_name(path)
+  if type(path) ~= "string" or path == "" or require("lib.nvim.fs.foreign_host")(path) then
+    return nil
+  end
+  local real = norm(require("lib.nvim.fs.normkey")(path))
+  return real ~= norm(path) and real or nil
+end
+
+---@internal
+---The names a target is found under: as given, and with the links on the way to it resolved. The target itself is not
+---resolved: who removes a link leaves the folder behind it, and its watcher, alone.
+---@param target string
+---@return string[]
+local function names_of(target)
+  local names = { target }
+  local key = norm(target)
+  local parent, tail = key:match("^(.+)/([^/]+)$")
+  local real = parent and real_name(parent)
+  if real then
+    names[2] = real .. "/" .. tail
+  end
+  return names
 end
 
 ---@internal
@@ -144,6 +176,7 @@ function M.install()
     local w = orig_watch(path, callback)
     if type(w) == "table" then
       registry[norm(path)] = w
+      resolved[norm(path)] = real_name(path)
     end
     return w
   end
@@ -156,6 +189,7 @@ function M.install()
       for key, w in pairs(registry) do
         release_watcher(w, false)
         registry[key] = nil
+        resolved[key] = nil
       end
       return orig_stop_all(...)
     end
@@ -193,11 +227,16 @@ function M.release(paths)
     return 0
   end
 
+  local targets = {}
+  for _, target in ipairs(paths) do
+    vim.list_extend(targets, names_of(target))
+  end
+
   local released = 0
   for key, w in pairs(registry) do
     local match = false
-    for _, target in ipairs(paths) do
-      if under(target, key) then
+    for _, target in ipairs(targets) do
+      if under(target, key) or (resolved[key] and under(target, resolved[key])) then
         match = true
         break
       end
@@ -265,6 +304,7 @@ end
 ---Forget all tracked watchers without closing their handles (tests only).
 function M.clear()
   registry = {}
+  resolved = {}
 end
 
 ---@type Lib.Neotree.Watch

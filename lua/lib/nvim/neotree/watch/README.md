@@ -60,6 +60,10 @@ fsops.rename_file(old, new, {
 When nothing is installed/tracked (non-neotree setup, or the guarding feature is
 off), `release` simply releases nothing — so passing the hook is always safe.
 
+A path and a watcher may name one folder in two ways, one of them through a
+symlink: both are compared with the links on the way resolved, too. Releasing
+the link itself leaves the watchers of the folder behind it alone.
+
 **`with_release(paths, fn)`** brackets `fn` with a `release` on either side (the
 second catches a watcher neo-tree re-established mid-operation, so a follow-up
 step is not re-blocked) and returns `fn`'s own return value. If `fn` raises, the

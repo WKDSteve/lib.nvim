@@ -170,4 +170,32 @@ return function(H)
   ok(watch.count() > 0, "watch: at least one watcher tracked before clear()")
   watch.clear()
   eq(watch.count(), 0, "clear(): forgets every tracked watcher (test-only helper, no handle close)")
+
+  -- ---------------------------------------------- a folder behind a link
+
+  local root = vim.fn.tempname()
+  vim.fn.mkdir(root .. "/real/p", "p")
+  vim.fn.mkdir(root .. "/real/q", "p")
+  root = vim.fs.normalize(assert(uv.fs_realpath(root)), { expand_env = false })
+  local linked, why =
+    uv.fs_symlink(root .. "/real", root .. "/link", { dir = true, junction = true })
+  if not linked then
+    print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
+  else
+    -- the tree is open under the one name, the path to be changed comes in the other
+    for _, names in ipairs({ { "/real", "/link" }, { "/link", "/real" } }) do
+      watch.clear()
+      fake_fs_watch.watch_folder(root .. names[1] .. "/p", function() end)
+      fake_fs_watch.watch_folder(root .. names[1] .. "/q", function() end)
+      local what = ("watched as %s, released as %s"):format(names[1], names[2])
+      eq(watch.release(root .. names[2] .. "/p"), 1, "release(): " .. what)
+    end
+
+    -- removing the link itself leaves the folder behind it alone
+    watch.clear()
+    fake_fs_watch.watch_folder(root .. "/real/p", function() end)
+    eq(watch.release(root .. "/link"), 0, "release(): a link is not the folder behind it")
+    watch.clear()
+  end
+  vim.fn.delete(root, "rf")
 end
