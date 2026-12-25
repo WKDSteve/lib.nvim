@@ -108,6 +108,11 @@ pick.list({
   user may go on: when the window is gone or shows something else, nothing opens.
 * **Nothing to open** (no place, a file that is not there): a message, and the
   list stays. fzf is gone by then: there the call is dismissed.
+* **Without `location`** the engine's actions for a split, a tab and the quickfix
+  list open and list nothing in telescope: they say so, and the list stays (it
+  used to open a file named like the text of the row). In snacks the quickfix and
+  location list do the same, and a key for a split or a tab is `<CR>`. fzf-lua has
+  none of these keys then.
 * `preview` of the call, where it can be had, takes the place of this one.
 * A provider that knows it has `location = true`; with another one the option
   counts for nothing. `pick.available("location")` says so beforehand.
