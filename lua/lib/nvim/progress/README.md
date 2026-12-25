@@ -97,7 +97,7 @@ h:on_cancel(function() job:kill() end)   -- still your job to actually stop the 
 | --------------------- | ---------------------------------------------------------------- |
 | `h:update(fields)`    | merge `{ text, current, total }`, re-render if already visible   |
 | `h:finish(text?)`     | final message, stops the indicator (silent if never shown)       |
-| `h:cancel(text?)`     | final "cancelled" message, stops the indicator                   |
+| `h:cancel(text?)`     | stops the indicator with a last message: `text`, else the last one set (`"float"`/`"kit"` show "cancelled" without a text; `"notify"` uses WARN; `"statusline"` just removes its entry) |
 | `h:on_cancel(fn)`     | register a callback for `request_cancel`                         |
 | `h:request_cancel()`  | mark `h.cancelled = true`, run every registered callback, then call `h:cancel()` |
 | `h.cancelled`         | boolean, readable after `request_cancel`                         |
