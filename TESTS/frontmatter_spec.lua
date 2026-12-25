@@ -511,6 +511,49 @@ return function(H)
     eq(sp.meta.n, "7", "number reads back as a string by default")
   end
 
+  -- ------------------------------------------------------ numbers are written exactly
+  do
+    local function written(n)
+      return upd("---\n---\n", { n = n }, { numbers = true }):match("n: ([^\n]*)")
+    end
+
+    eq(written(0.1), "0.1", "0.1 stays 0.1")
+    eq(written(-2.5), "-2.5", "negative fraction")
+    eq(written(7), "7", "integer")
+    eq(written(2 ^ 53), "9007199254740992", "2^53 is written whole")
+    eq(written(1e-7), "0.0000001", "no exponent: it would read back as a string")
+    eq(written(1e20), "100000000000000000000", "past the 64-bit range it is a float")
+
+    for _, n in ipairs({
+      1 / 3,
+      0.1 + 0.2,
+      123456789.123456789,
+      -1.5e-9,
+      5e-324,
+      2 ^ 52 + 0.5,
+      1.7976931348623157e308,
+      2 ^ 64 * 4,
+    }) do
+      local back = parse("---\nn: " .. written(n) .. "\n---\n", { numbers = true })
+      eq(back.meta.n, n, ("%.17g reads back as the same double"):format(n))
+    end
+
+    for _, n in ipairs({ 2 ^ 53 + 2, -(2 ^ 60), 2 ^ 64 }) do
+      for _, value in ipairs({ n, { n } }) do
+        local out, err = fm.update_text("---\n---\n", { n = value })
+        eq(out, nil, "an integer beyond 2^53 is refused")
+        ok(err and err:find("2^53", 1, true), "the reason names 2^53: " .. tostring(err))
+      end
+    end
+
+    -- A big number that was read and is handed back unchanged keeps its line.
+    local big = "---\nid: 10000000000000000001\nn: 1\n---\n"
+    local p = parse(big, { numbers = true })
+    local done, why = fm.patch(p, { id = p.meta.id, n = 2 })
+    ok(done, "unchanged big number: " .. tostring(why))
+    eq(fm.serialize(p), (big:gsub("n: 1", "n: 2")), "its spelling stays")
+  end
+
   -- ------------------------------------------------------ add a block / create
   do
     local body = "# Title\n\ntext\n"
