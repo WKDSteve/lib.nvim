@@ -44,6 +44,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        read ........................................ |lib.nvim-fs-read|
        read_bounded ........................ |lib.nvim-fs-read_bounded|
        quarantine ............................. |lib.nvim-fs-quarantine|
+       may_replace ........................... |lib.nvim-fs-may_replace|
        write.to_file ...................... |lib.nvim-fs-write.to_file|
        write.atomic ......................... |lib.nvim-fs-write.atomic|
        write.append ......................... |lib.nvim-fs-write.append|
@@ -537,6 +538,20 @@ Returns `backup_path, ok, err`; never raises. >lua
 
     local quarantine = require("lib.nvim.fs.quarantine")
     local backup_path, ok = quarantine(path, bytes)
+<
+------------------------------------------------------------------------------
+may_replace({path}, {decodes})                  *lib.nvim-fs-may_replace*
+
+Function. Ask before a whole state file is rewritten. A missing or empty file,
+and one for which {decodes} returns `true`, may be written. Any other content
+is copied with |lib.nvim-fs-quarantine| first. No, when in doubt: the file
+cannot be looked up, opened or read (short read too), is a folder, a device or
+a link that leads nowhere, {decodes} raises, or the copy cannot be made.
+{decodes} gets the bytes as stored, BOM included, and must answer as the
+reader of the file does. Returns `safe, backup, err`; never raises. >lua
+
+    local may_replace = require("lib.nvim.fs.may_replace")
+    local safe, backup, err = may_replace(path, is_my_format)
 <
 ------------------------------------------------------------------------------
 write.to_file({path}, {content})                *lib.nvim-fs-write.to_file*

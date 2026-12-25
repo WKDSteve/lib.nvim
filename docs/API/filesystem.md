@@ -396,6 +396,12 @@ return function(path: string, content: string, opts?: { max_copies?: integer }):
 -- save the bytes of a broken file as <path>.corrupt, .corrupt.2, ...: never overwrites, same bytes once, capped
 ```
 
+### `lib.nvim.fs.may_replace` (see README)
+```
+return function(path: string, decodes: fun(raw: string): boolean): boolean safe, string|nil backup, string|nil err
+-- ask before rewriting a state file: a broken one is quarantined first; unreadable, not a file or a failed copy is a no
+```
+
 ### `lib.nvim.fs.jsonl` (see README)
 ```
 M.read(path, opts?: { max_bytes?, max_lines?, max_line_bytes?, luanil? }): any[] records, { skipped, truncated, bytes, err? } info
