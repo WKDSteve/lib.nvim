@@ -61,6 +61,7 @@ action the flat set would also omit.
 | --- | --- |
 | `:Lib helptags` | Regenerate all helptags now |
 | `:Lib cwd-here` | `lcd` to the current buffer's directory |
+| `:Lib cache stats` | Hit rate, entries and evictions of every in-memory cache namespace (always there) |
 | `:Lib ps-profile` | Open the active PowerShell profile |
 | `:Lib deps show [{plugin}]` | List a plugin's declared external tools, why each matters, and what is missing |
 | `:Lib deps status` | Every declared tool across every plugin, and what's missing here |
@@ -93,9 +94,24 @@ and the exception that proves the rule.
 The generated table is also kept at
 [`BINDINGS/Usercmds.md`](BINDINGS/Usercmds.md).
 
+### `:LibLogger`
+
+Not installed by `setup()`: `lib.nvim.logger` registers it once after the first logger is created
+(or on `require("lib.nvim.logger").install_command()`).
+
+| command | desc |
+| --- | --- |
+| `:LibLogger [show [n]]` | The last `n` records (default 50) of every logger in a scratch window |
+| `:LibLogger on` / `off` | Switch logging on or off |
+| `:LibLogger level <level>` | Set the global level |
+| `:LibLogger dump` / `clear` | Flush the file sinks / clear the ring buffers |
+| `:LibLogger tags` | Show the disabled tags and the `only` filter |
+
+See [FEATURES/LOGGING.md](FEATURES/LOGGING.md).
+
 ## Autocommands
 
-One, in the augroup `LibNvimUsrCmdsHelptags`:
+`setup()` of `lib.nvim_usrcmds` creates one, in the augroup `LibNvimUsrCmdsHelptags`:
 
 | event | pattern | option | desc |
 | --- | --- | --- | --- |
@@ -117,6 +133,10 @@ and both are worth knowing before touching it:
   two reloads ran `helptags ALL` three times. At the ~229 ms that costs with a
   hundred-plus plugins, that is visible. A named group makes re-registration
   idempotent by construction.
+
+`plugin/lib_ui_kit_theme.lua` adds a second one at startup: `ColorScheme` in the augroup
+`lib_ui_kit_theme` defines the `Kit*` highlight groups again after `:colorscheme` cleared them
+(it does nothing while `lib.nvim.ui.kit.theme` is not loaded).
 
 ## Switching things off
 
