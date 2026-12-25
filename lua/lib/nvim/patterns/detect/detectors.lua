@@ -167,8 +167,11 @@ local function declared_names(ctx, node, with_params)
         end
       end
     elseif t == "variable_declaration" then
-      local assign = n:named_child(0)
-      local list = assign and assign:named_child(0)
+      -- with a value: an assignment around the names; without (`local x`): the names themselves
+      local list = n:named_child(0)
+      if list and list:type() == "assignment_statement" then
+        list = list:named_child(0)
+      end
       if list and list:type() == "variable_list" then
         for i = 0, list:named_child_count() - 1 do
           local c = list:named_child(i)
