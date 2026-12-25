@@ -45,7 +45,20 @@ Both `encode` and `pretty` return `encoded_string, nil` on success, or
   encoded by its keys as usual); anything else
   encodes as a JSON object. Object keys must be strings or numbers (any other
   key type is an error) and are stringified; by default they are **sorted**
-  for deterministic output (`opts.sort_keys = false` to skip sorting).
+  for deterministic output (`opts.sort_keys = false` to skip sorting). Two
+  keys that are written as one text (`[1]` and `["1"]`) are an error: a reader
+  would keep only one of the values.
+* **lists with a hole** (`list[2] = nil`) — an error naming the place
+  (`cannot encode the list at a.b: item 2 is missing (a hole)`), not an object
+  with number keys, which reads back with text keys (`ipairs` then finds
+  nothing). Use `table.remove`, or `lib.lua.null.NULL` to keep the place. A
+  table counts as a list here when all its keys are whole numbers from 1 on and
+  it has `[1]` or fills at least half of `1..highest`; anything else is a map
+  (`{ [200] = "ok", [404] = "no" }`, a map with a text key next to the numbers).
+  A sparse map with number keys that counts as a list by this rule
+  (`{ [1] = "a", [3] = "c" }`) is written with text keys
+  (`{ ["1"] = "a", ["3"] = "c" }`) or as a `vim.empty_dict()` that was filled.
+  The rule is the one of `lib.lua.yaml.encode`.
 * **cycles, functions, userdata, threads** — `nil, err` naming the offending
   type or "cyclic table".
 
