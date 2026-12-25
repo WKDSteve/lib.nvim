@@ -230,7 +230,9 @@ function M.start(plan, opts, on_done, scan)
     end
     local deadline = now_ms() + budget
     local function pause()
-      if now_ms() >= deadline then
+      -- only the scan's own coroutine gives way: an autocommand that fires for the scratch buffer may run
+      -- the detector too, and there is nothing to yield to from there
+      if now_ms() >= deadline and coroutine.running() == co then
         coroutine.yield("pause")
       end
     end
@@ -242,6 +244,11 @@ function M.start(plan, opts, on_done, scan)
       detectors.set_pause(pause)
       local ok, what, a, b, c = coroutine.resume(co, files, plan, opts, scan, resume_later, state)
       detectors.set_pause(nil)
+      if handle.cancelled then
+        -- cancelled from inside the slice: nothing is reported, the buffer may have gone under its feet
+        drop_buffer(state)
+        return
+      end
       if not ok then
         return finish(nil, "scan failed: " .. tostring(what))
       end
