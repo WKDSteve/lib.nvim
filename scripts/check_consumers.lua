@@ -6,7 +6,7 @@
 -- (`git archive`), so no checkout is changed and uncommitted work plays no part. From the repo root:
 --
 --   nvim -n -i NONE --headless -u NONE -l scripts/check_consumers.lua [--candidate=HEAD] [--base=origin/ci-verified]
---     [--consumers=emojis.nvim,tasks.nvim,rules.nvim] [--repos=<dir>] [--testing=<testing.lua>] [--skip=K10,K16]
+--     [--consumers=emojis.nvim,tasks.nvim,hover.nvim] [--repos=<dir>] [--testing=<testing.lua>] [--skip=K10,K16]
 --
 -- Exit codes: 0 nothing new, 1 a consumer is red because of the candidate, 2 usage, 3 a run could not happen.
 
@@ -15,7 +15,7 @@ local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 local opts = {
   candidate = "HEAD",
   base = "origin/ci-verified",
-  consumers = "emojis.nvim,tasks.nvim,rules.nvim",
+  consumers = "emojis.nvim,tasks.nvim,hover.nvim",
   repos = vim.env.REPOS_DIR,
   testing = nil,
   -- K10 measures time (red under load), K16 asks about the vault: neither says anything about lib.nvim
@@ -100,6 +100,13 @@ local function reds(consumer, lib)
   local set = {}
   for _, check in ipairs(doc.checks) do
     local named = false
+    -- K11 does not blame a consumer for a global of its dependency, it notes it; here the dependency is what is on trial
+    for _, note in ipairs(check.notes or {}) do
+      local name = tostring(note):match("^`_G%.(.-)` is a global of the dependency lib")
+      if name then
+        set[check.id .. " new global of lib.nvim: _G." .. name] = true
+      end
+    end
     for _, f in ipairs(check.findings or {}) do
       if f.level == "error" then
         -- the path of the exports and numbers differ between two runs of the same fault

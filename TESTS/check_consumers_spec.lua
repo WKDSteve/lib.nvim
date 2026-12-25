@@ -45,7 +45,10 @@ local by_id, checks = {}, {}
 local all = vim.list_extend(lines(lib .. "/findings.txt"), lines(consumer .. "/own.txt"))
 for _, line in ipairs(all) do
   local id, level, message = line:match("^(%S+) (%S+) (.*)$")
-  if id then
+  if id and level == "note" then
+    by_id[id] = by_id[id] or { id = id, status = "pass", findings = {} }
+    by_id[id].notes = { message }
+  elseif id then
     by_id[id] = by_id[id] or { id = id, status = "warn", findings = {} }
     if level == "error" then
       by_id[id].status = "fail"
@@ -116,6 +119,11 @@ io.stdout:write(vim.json.encode({ checks = checks }))
   H.ok(out:find("RED   one.nvim", 1, true), "the consumer is named: " .. out)
   H.ok(out:find("K11 new global: FOO", 1, true), "the finding is named: " .. out)
   H.ok(not out:find("K4 ", 1, true), "what was red before is not listed: " .. out)
+
+  commit("K11 note `_G.__store` is a global of the dependency lib-candidate\n")
+  code, out = check()
+  H.ok(code == 1, "a global of lib stops, though the consumer is not blamed: " .. out)
+  H.ok(out:find("K11 new global of lib.nvim: _G.__store", 1, true), "the global is named: " .. out)
 
   commit("broken\n")
   code, out = check()
