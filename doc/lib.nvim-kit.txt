@@ -156,7 +156,10 @@ progress. >lua
           Default Yes/No -> boolean; custom `choices` -> chosen string
           (cancel -> nil).
   menu    cursor-anchored action list: items = { { label, action }, … };
-          picking an item runs its callback. Rows are padded a column at
+          picking an item runs its callback, never in the same call:
+          the menu closes, Neovim reports the way back into the window
+          under it (|CursorMoved|), then the callback runs, then the keys
+          typed after the pick. Rows are padded a column at
           each edge and dividers are indented, so nothing sits flush
           against the border. Unlike the bare chooser it hides the block
           cursor while open, picks on a single left click, and dismisses
