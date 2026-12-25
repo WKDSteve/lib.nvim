@@ -371,6 +371,7 @@ end
 ---@param tbl table
 ---@param read_as_list boolean
 ---@return integer|nil hole # the first missing index
+---@return integer|nil highest # the highest key, when there is a hole
 local function hole_in(tbl, read_as_list)
   local count, highest = 0, 0
   for k in pairs(tbl) do
@@ -387,7 +388,7 @@ local function hole_in(tbl, read_as_list)
   while tbl[i] ~= nil do
     i = i + 1
   end
-  return i
+  return i, highest
 end
 
 ---@internal
@@ -582,12 +583,13 @@ emit_map = function(tbl, width, level, seen, out)
   seen[tbl] = true
 
   local meta = getmetatable(tbl) or {}
-  local hole = hole_in(tbl, meta.__yaml_read ~= nil)
+  local hole, highest = hole_in(tbl, meta.__yaml_read ~= nil)
   if hole then
-    return ("cannot write the list at %s: item %d is missing (a hole)"):format(
-      place(out.path),
-      hole
-    )
+    -- The decoder only reads text keys, so that is the way to write such a map.
+    return (
+      "cannot write the list at %s: item %d is missing (a hole); "
+      .. 'if this is a map with number keys, give the keys as text (["%d"])'
+    ):format(place(out.path), hole, highest)
   end
 
   local keys = {}
