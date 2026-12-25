@@ -552,6 +552,14 @@ return function(H)
     local done, why = fm.patch(p, { id = p.meta.id, n = 2 })
     ok(done, "unchanged big number: " .. tostring(why))
     eq(fm.serialize(p), (big:gsub("n: 1", "n: 2")), "its spelling stays")
+
+    -- Named twice in one patch, the line is rewritten before the big number gets back to it: its digits would be lost.
+    local same = 10000000000000000001
+    for _, first in ipairs({ 5, fm.REMOVE }) do
+      local out, err = fm.update_text(big, { { "id", first }, { "id", same } }, { numbers = true })
+      eq(out, nil, "a big number after another op on its key is refused")
+      ok(err and err:find("2^53", 1, true), "the reason names 2^53: " .. tostring(err))
+    end
   end
 
   -- ------------------------------------------------------ add a block / create
