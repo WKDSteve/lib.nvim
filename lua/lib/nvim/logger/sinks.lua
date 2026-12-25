@@ -6,8 +6,6 @@
 ---   - notify : surface the message through lib.nvim.notify (fast-event safe)
 ---   - file   : append JSONL lines via lib.nvim.fs.write.append
 
-local serialize = require("lib.nvim.logger.serialize")
-
 local M = {}
 
 -- ---------------------------------------------------------------------------
@@ -53,29 +51,101 @@ function M.default_path(name)
   return table.concat({ dir, "lib-logger", name .. ".jsonl" }, sep)
 end
 
----Append one record to `path` as a JSONL line. Synchronous and defensive.
+---Append one already encoded record to `path` as a JSONL line. Synchronous and
+---defensive.
 ---@param path string
----@param record Lib.Logger.Record
+---@param line string  # `serialize.encode(record)`
 ---@return boolean ok
 ---@return string|nil err
-function M.write_record(path, record)
-  return append(path, serialize.encode(record))
+function M.write_line(path, line)
+  return append(path, line)
 end
 
----Append many records to `path` in one open/close (used by flush / crash dump).
+-- How much of the file is read at a time, from its end towards its start.
+local CHUNK = 65536
+
+---@internal
+---Take out of `wanted` (line -> how often it is still looked for) what the
+---file holds. Reads from the end, where the records of a running session are,
+---and stops when nothing is left to find. A file that cannot be read leaves
+---`wanted` as it is.
+---@param f file*
+---@param size integer
+---@param wanted table<string, integer>
+---@param missing integer  # the sum of the counts in `wanted`
+local function find_lines(f, size, wanted, missing)
+  local pos, rest = size, ""
+  while pos > 0 and missing > 0 do
+    local n = math.min(CHUNK, pos)
+    pos = pos - n
+    local chunk = f:seek("set", pos) and f:read(n)
+    if not chunk then
+      return
+    end
+    local data = chunk .. rest
+    -- Above `pos` the first piece is only the end of a line: keep it for the
+    -- next round.
+    local cut = pos > 0 and data:find("\n", 1, true) or nil
+    if pos > 0 and not cut then
+      rest = data
+    else
+      rest = cut and data:sub(1, cut - 1) or ""
+      for line in data:sub((cut or 0) + 1):gmatch("[^\n]+") do
+        line = line:gsub("\r$", "")
+        local count = wanted[line]
+        if count and count > 0 then
+          wanted[line] = count - 1
+          missing = missing - 1
+        end
+      end
+    end
+  end
+end
+
+---Append those of `lines` that `path` does not hold yet, in one open/close and
+---in the order given (used by flush / crash dump). The file itself is asked,
+---not a memory of what was written: it may have been rotated, deleted or never
+---written to. A line given twice is in the file twice afterwards.
 ---@param path string
----@param records Lib.Logger.Record[]
+---@param lines string[]  # encoded records, without newlines
 ---@return boolean ok
 ---@return string|nil err
-function M.write_records(path, records)
-  if #records == 0 then
+function M.write_missing(path, lines)
+  if #lines == 0 then
     return true, nil
   end
-  local lines = {}
-  for i = 1, #records do
-    lines[i] = serialize.encode(records[i])
+  local wanted = {}
+  for i = 1, #lines do
+    wanted[lines[i]] = (wanted[lines[i]] or 0) + 1
   end
-  return append(path, table.concat(lines, "\n"))
+
+  -- Only a regular file is read: opening a pipe for reading would wait.
+  local torn = false
+  local stat = (vim.uv or vim.loop).fs_stat(path)
+  if stat and stat.type == "file" and stat.size > 0 then
+    local f = io.open(path, "rb")
+    if f then
+      torn = f:seek("set", stat.size - 1) ~= nil and f:read(1) ~= "\n"
+      find_lines(f, stat.size, wanted, #lines)
+      f:close()
+    end
+  end
+
+  -- What is left in `wanted` is missing; the newest of equal lines are taken.
+  local out = {}
+  for i = #lines, 1, -1 do
+    local count = wanted[lines[i]]
+    if count > 0 then
+      wanted[lines[i]] = count - 1
+      table.insert(out, 1, lines[i])
+    end
+  end
+  if #out == 0 then
+    return true, nil
+  end
+  -- A write that broke off left half a line: the first of ours must not be
+  -- glued to it.
+  return append(path, (torn and "\n" or "") .. table.concat(out, "\n"))
 end
 
 return M

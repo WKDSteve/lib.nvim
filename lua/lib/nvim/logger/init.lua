@@ -21,6 +21,7 @@ local config = require("lib.nvim.logger.config")
 local Ring = require("lib.nvim.logger.ring")
 local Record = require("lib.nvim.logger.record")
 local sinks = require("lib.nvim.logger.sinks")
+local serialize = require("lib.nvim.logger.serialize")
 local autocmd = require("lib.nvim.bindings.autocmd")
 
 local unpack = require("lib.lua.functions.varargs").unpack
@@ -154,6 +155,10 @@ function M.new(opts)
     extra_sinks = {},
   }
 
+  -- The line each record was written as, so that `flush` looks for that very
+  -- line even if a sink changed the record afterwards. Goes with the record.
+  local encoded = setmetatable({}, { __mode = "k" })
+
   -- Crash capture is armed by the first record (set further down).
   local want_capture = false
   local capture_scheduled = false
@@ -223,7 +228,9 @@ function M.new(opts)
     -- file sink (synchronous append == durable immediately, incl. on error)
     local target = (call_opts and call_opts.to) or inst.file
     if target then
-      pcall(sinks.write_record, target, record)
+      local line = serialize.encode(record)
+      encoded[record] = line
+      pcall(sinks.write_line, target, line)
     end
 
     -- caller-registered sinks, last so a slow or broken one cannot delay the
@@ -262,13 +269,20 @@ function M.new(opts)
     inst.level = resolve_log_level(level, inst.level)
   end
 
-  ---Write the whole in-memory ring to the file sink now. Used by crash capture,
-  ---VimLeavePre and `:LibLogger dump`.
+  ---Make sure the file sink holds every record of the ring, each once: what is
+  ---not in the file yet is appended (a write that failed, a `to` override, a
+  ---file since rotated, deleted or changed). Used by crash capture, VimLeavePre
+  ---and `:LibLogger dump`.
   inst.flush = function()
     if not inst.file then
       return false
     end
-    local ok = sinks.write_records(inst.file, inst.ring:snapshot())
+    local records = inst.ring:snapshot()
+    local lines = {}
+    for i = 1, #records do
+      lines[i] = encoded[records[i]] or serialize.encode(records[i])
+    end
+    local ok = sinks.write_missing(inst.file, lines)
     return ok == true
   end
 

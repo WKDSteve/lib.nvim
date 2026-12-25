@@ -59,7 +59,7 @@
 ---@field set_level fun(level: Lib.Logger.LevelInput)
 ---@field guard fun(fn: function, name?: string): function  # xpcall wrapper: log+flush on error, re-raises
 ---@field wrap fun(fn: function, name?: string): function   # xpcall wrapper: log+flush on error, swallows
----@field flush fun(): boolean            # write the in-memory ring to the file sink now
+---@field flush fun(): boolean            # append what of the ring the file sink does not hold yet
 ---@field snapshot fun(): Lib.Logger.Record[]  # copy of the current ring buffer
 ---@field clear fun()                     # empty the ring buffer
 ---@field once fun(key: string, level: Lib.Logger.LevelInput, msg: string, ctx?: table): boolean # log key at most once
