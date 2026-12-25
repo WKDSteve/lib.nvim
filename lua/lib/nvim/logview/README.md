@@ -110,6 +110,9 @@ job.on_exit = function() follower.finish() end
 - **Control sequences never reach the buffer.** Colours, cursor moves, window titles, clipboard writes and links
   are taken out (`lib.lua.logview.ansi`), also where a block ends in the middle of one. Nothing in a stream is
   carried out.
+- **A carriage return ends a line.** A progress display that writes over itself (`10%`, `20%`, …) is one line a
+  step; a carriage return with its line feed is one end. A line that never ends is cut at the byte limit, between
+  two characters.
 - **The process is the caller's.** The view starts and stops nothing. `on_close(buf)` says that the buffer is
   going (or that a second `follow` of the same name took it over); closing the window does not end the stream.
 

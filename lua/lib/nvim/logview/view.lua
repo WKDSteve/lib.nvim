@@ -2056,13 +2056,15 @@ function F.create(given)
     local max_bytes = math.max(1, opts.max_bytes or 2 * 1024 * 1024)
     local batch_ms = math.max(0, opts.batch_ms or 100)
     local build = opts.build or require("lib.lua.logview.doc").build
-    local ansi = require("lib.lua.logview.ansi").stream()
+    -- A carriage return ends a line here: a progress display is one line a step, not one glued line.
+    local ansi = require("lib.lua.logview.ansi").stream({ cr_ends_line = true })
     local uv = vim.uv or vim.loop
 
     -- The kept lines are `lines[first..last]`; `first` moves on as the oldest fall out.
     local lines, first, last, bytes = {}, 1, 0, 0
     local cut_lines, cut_bytes = 0, 0
-    local partial = ""
+    -- The line that has no end yet, in the pieces it came in (joined once, when it ends).
+    local parts, parts_n, parts_bytes = {}, 0, 0
     local dirty, stopped, closed = false, false, false
     local timer ---@type uv.uv_timer_t|nil
     local waiting = false
@@ -2236,26 +2238,73 @@ function F.create(given)
     timer = uv.new_timer()
 
     local handle = { buf = buf, win = win }
+    local NEWLINE = string.char(10)
+
+    --- The pieces of the open line as one text; none are left.
+    ---@return string
+    local function take_parts()
+      if parts_n == 0 then
+        return ""
+      end
+      local line = parts_n == 1 and parts[1] or table.concat(parts, "", 1, parts_n)
+      parts, parts_n, parts_bytes = {}, 0, 0
+      return line
+    end
+
+    --- How many bytes at the end of `s` are the start of a UTF-8 character whose rest is not there yet.
+    ---@param s string
+    ---@return integer
+    local function open_char(s)
+      local len = #s
+      for back = 1, math.min(3, len) do
+        local b = s:byte(len - back + 1)
+        if b >= 192 then
+          local want = b >= 240 and 4 or b >= 224 and 3 or 2
+          return back < want and back or 0
+        elseif b < 128 then
+          return 0
+        end
+      end
+      return 0
+    end
 
     function handle.append(text)
       if stopped or closed or type(text) ~= "string" or text == "" then
         return
       end
-      local data = partial .. ansi:feed(text)
+      local data = ansi:feed(text)
       local from = 1
-      while true do
-        local nl = data:find("\n", from, true)
-        if not nl then
-          break
-        end
-        push(data:sub(from, nl - 1))
+      local nl = data:find(NEWLINE, 1, true)
+      if nl then
+        push(take_parts() .. data:sub(1, nl - 1))
         from = nl + 1
+        while true do
+          nl = data:find(NEWLINE, from, true)
+          if not nl then
+            break
+          end
+          push(data:sub(from, nl - 1))
+          from = nl + 1
+        end
       end
-      partial = data:sub(from)
-      -- A line without an end is not kept without a limit either.
-      if #partial > max_bytes then
-        push(partial)
-        partial = ""
+      if from <= #data then
+        parts_n = parts_n + 1
+        parts[parts_n] = from == 1 and data or data:sub(from)
+        parts_bytes = parts_bytes + #data - from + 1
+      end
+      -- A line without an end is not kept without a limit either. It is cut between two characters: the
+      -- start of one the block ended in waits for its rest.
+      if parts_bytes > max_bytes then
+        local line = take_parts()
+        local keep = #line - open_char(line)
+        if keep > 0 then
+          push(line:sub(1, keep))
+          line = line:sub(keep + 1)
+        end
+        if line ~= "" then
+          parts_n, parts_bytes = 1, #line
+          parts[1] = line
+        end
       end
       if dirty then
         schedule()
@@ -2275,9 +2324,8 @@ function F.create(given)
         return
       end
       ansi:reset()
-      if partial ~= "" then
-        push(partial)
-        partial = ""
+      if parts_n > 0 then
+        push(take_parts())
       end
       handle.flush()
       handle.stop()
