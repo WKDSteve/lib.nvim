@@ -88,6 +88,33 @@ pick.list({
   argument. `on_select` is not called: lib.nvim opens the file itself, after
   `on_cancel`; the quickfix list is filled before it. An `on_cancel` that opens
   another list has to look at `how` first.
+
+  A caller that goes back to another list on a dismissal, and not after a split
+  or the quickfix key:
+
+  ```lua
+  local function open_symbols(file)
+    pick.list({
+      title = file.name,
+      items = file.symbols,
+      format = function(s) return s.name end,
+      location = function(s) return { file = file.path, lnum = s.line } end,
+      on_select = function(s) jump(s) end,
+      on_cancel = function(how)
+        release(file) -- in every case: the list is over
+        if how then
+          return -- "vsplit", "quickfix", ...: the user is where they wanted to go
+        end
+        open_files() -- dismissed: one list back
+      end,
+    })
+  end
+  ```
+
+  What belongs to the end of the list (a timer, a mark, a saved view) stays in
+  front of the question for `how`. What takes the focus or puts the cursor back
+  comes behind it: the file opens in the window that is current after
+  `on_cancel`.
 * **The keys are the engine's**, also where the user has put them elsewhere:
   the actions are taken over, not the keys. A key in `actions` of the call wins.
 
