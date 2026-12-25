@@ -460,10 +460,24 @@ return function(H)
       wait("typed into the text", "return vim.api.nvim_get_current_line() == 'aübX cd'")
       lua("_G.START = false")
 
-      -- the handle closes it, outside of any key
+      -- opened again more than once: nothing of the lists before stays, and the last one can be closed
       behind("n", 4)
+      local floats = lua("return _G.floats()")
+      for i = 1, 3 do
+        lua("H.set_items({ 'apple row', 'cedar row', 'new row ' .. ... })", i)
+        visible("new row " .. i)
+        vim.wait(300)
+        eq(lua("return _G.floats()"), floats, name .. ": one list after set_items " .. i)
+      end
+      if name == "fzf-lua" then
+        eq(
+          lua("return require('fzf-lua.utils').fzf_winobj() ~= nil"),
+          true,
+          "fzf-lua still knows the open list (its own keys, as the one for help, ask for it)"
+        )
+      end
       lua("H.close()")
-      ended({}, "close() of a list in Insert mode")
+      ended({}, "close() after set_items")
       wait("the place after close()", "return place() == '4 n'")
       lua("_G.BEHIND = false")
 
