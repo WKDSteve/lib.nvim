@@ -626,6 +626,20 @@ return function(H)
   eq(yaml.encode(mixed), both_ways .. "\ne: 'on'", "a YAML 1.1 word is quoted then")
   mixed.e = mixed.a
   holed_at(mixed, 'cannot write "[1]" at e: the document had it both bare and quoted', "mixed")
+  -- also in a list that changed and never held the word itself
+  local into = parsed("a: 'on'\nd: on\nl:\n- x")
+  into.l[2] = into.a
+  eq(yaml.encode(into), "a: 'on'\nd: on\nl:\n  - x\n  - 'on'", "mixed, appended to a list")
+  local turned = parsed("a: 'on'\nd: on\nl:\n- x\n- y")
+  turned.l[2], turned.l.z = turned.a, "q"
+  eq(
+    yaml.encode(turned),
+    "a: 'on'\nd: on\nl:\n  1: x\n  2: 'on'\n  z: q",
+    "mixed, into a list that became a map"
+  )
+  local kept = parsed("a: 'on'\nl:\n- on\n- x")
+  kept.l[3] = "new"
+  eq(yaml.encode(kept), "a: 'on'\nl:\n  - on\n  - x\n  - new", "the list's own spelling wins")
 
   -- the depth of the blocks is limited, and what is read can be written back
   local function levels_deep(levels)

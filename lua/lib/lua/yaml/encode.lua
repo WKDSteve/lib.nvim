@@ -400,8 +400,11 @@ end
 ---@return string|nil err
 local function encode_moved(s, index, quoting, strings)
   local ambiguous = reads_as_list_or_other(s)
+  -- The list's own spelling wins; a word it never had is quoted if the
+  -- document had it quoted anywhere.
+  local elsewhere = strings and strings[s]
   local how = differs_in_yaml11(s)
-    and (quoting[s] or (strings and strings[s] == "quoted" and "quoted"))
+    and (quoting[s] or ((elsewhere == "quoted" or elsewhere == "mixed") and "quoted"))
   if ambiguous or how == "mixed" then
     return nil,
       ("cannot write list item %s %q: the list changed since it was read, so it is unknown whether it was quoted"):format(
@@ -682,12 +685,14 @@ emit_array = function(arr, width, level, seen, out)
       -- an item without a spelling of its own in a list that moved
       local moved = changed or (carried and not raw)
       if moved and type(item) == "string" then
-        local quoting = read.quoting
+        local quoting, strings = read.quoting, out.strings
         if carried then
-          -- No spelling means bare, unless the list only had it quoted.
+          -- No spelling means bare, unless the list only had it quoted. What
+          -- the rest of the document says counts for a word new to the list.
+          strings = quoting[item] == nil and strings or nil
           quoting = { [item] = quoting[item] == "quoted" and "quoted" or nil }
         end
-        local text, moved_err = encode_moved(item, i, quoting, out.strings)
+        local text, moved_err = encode_moved(item, i, quoting, strings)
         if not text then
           return moved_err
         end
