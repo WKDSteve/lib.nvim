@@ -53,14 +53,35 @@ local M = {}
 -- Core
 -- =========================================================
 
+---Whether the running coroutine can be suspended here; a Lua that cannot tell (PUC 5.1) counts as yes.
+---@return boolean
+local function may_yield()
+  local isyieldable = coroutine.isyieldable
+  return isyieldable == nil or isyieldable()
+end
+
 --- Suspend the running coroutine until `starter` settles. `starter(resume)`
 --- must arrange for `resume(...)` to be called — typically by passing it
 --- straight through as a libuv callback. Whatever `resume` receives becomes
 --- this call's return values. Only valid inside a coroutine driven by
 --- `M.run`.
+---
+--- Where nothing can be suspended this raises, and `starter` is not called: outside a coroutine, and
+--- in a callback that a C function calls inside one (`string.gsub`, `table.sort`; since Neovim 0.13
+--- also an autocommand, which runs in the coroutine that triggered it). It does not block instead:
+--- that would hold up the editor in the middle of an autocommand. Such a callback starts its own `run`.
 ---@param starter fun(resume: fun(...))
 ---@return ... # whatever `resume` was called with
 function M.await(starter)
+  if not may_yield() then
+    local co, is_main = coroutine.running()
+    local why = (co == nil or is_main) and "there is no coroutine to suspend"
+      or "a C call (an autocommand, a gsub or sort callback) lies between here and the coroutine"
+    error(
+      "lib.nvim.async: cannot await here, " .. why .. "; start async.run(function() ... end) here",
+      2
+    )
+  end
   return coroutine.yield(starter)
 end
 

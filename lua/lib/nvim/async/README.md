@@ -210,6 +210,13 @@ gate, as before.
 
 ## Semantics worth knowing
 
+- **`await` raises where nothing can be suspended**, and does not call its
+  `starter`: outside a coroutine, and in a callback that a C function calls
+  inside one (`string.gsub`, `table.sort`; since Neovim 0.13 also an
+  autocommand that the body triggers). It never blocks instead. The same holds
+  for `wrap`ped functions, `Semaphore:acquire` without a free permit and
+  `Condvar:wait`; none of them leaves a waiter behind. Such a callback starts
+  its own `run`.
 - **Errors don't propagate to the caller.** By the time `body` raises, the
   original call stack is gone (the coroutine is being resumed from a libuv
   callback). The error goes to `opts.on_error`, defaulting to a

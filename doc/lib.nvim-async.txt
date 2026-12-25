@@ -86,7 +86,11 @@ async.await({starter})                                             *async.await*
     Suspend the running coroutine until {starter} calls its `resume`.
     Returns whatever `resume` was handed.
 
-    Only valid inside an `async.run` body.
+    Only valid inside an `async.run` body. Raises, without calling {starter},
+    where nothing can be suspended: outside a coroutine, and in a callback
+    that a C function calls inside one (`string.gsub`, `table.sort`; since
+    Neovim 0.13 also an autocommand that the body triggers). Such a callback
+    starts an `async.run` of its own.
 
     Parameters: ~
         {starter}  (fun(resume: fun(...)))  Arranges for `resume` to fire.

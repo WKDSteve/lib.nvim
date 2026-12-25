@@ -199,6 +199,104 @@ return function(H)
     eq(results[2], nil, "wrap: the omitted argument stays nil, callback still in slot argc")
   end
 
+  -- ------------------------------------------ where nothing can be suspended
+
+  -- Neovim 0.13 runs an autocommand in the coroutine that triggers it. Before, it had none; `gsub`
+  -- calls its callback in the running one on every version.
+  do
+    ---@param fn fun()
+    ---@return boolean, string
+    local function below_c(fn)
+      local called, err = pcall(string.gsub, "x", "x", function()
+        fn()
+      end)
+      return called, tostring(err)
+    end
+
+    local started = 0
+    local function starter(resume)
+      started = started + 1
+      resume()
+    end
+    local called, err = pcall(async.await, starter)
+    ok(not called, "await: raises outside a coroutine")
+    ok(
+      tostring(err):find("async.run", 1, true),
+      "await: ... and names async.run: " .. tostring(err)
+    )
+
+    local results = run_sync(function()
+      local sem, cv = async.Semaphore.new(1), async.Condvar.new()
+      local out = {}
+      out.await = { below_c(function()
+        async.await(starter)
+      end) }
+      out.wrap = { below_c(function()
+        async.wrap(starter, 1)()
+      end) }
+      out.wait = { below_c(function()
+        cv:wait()
+      end) }
+      sem:acquire()
+      out.acquire = { below_c(function()
+        sem:acquire()
+      end) }
+      out.with = { below_c(function()
+        sem:with(function() end)
+      end) }
+      out.waiters = #sem.waiters + #cv.waiters
+      sem:release()
+      out.permits = sem.permits
+      -- the permit is free, the body awaits: the error is the body's, the permit comes back
+      below_c(function()
+        out.body_ok = sem:with(function()
+          async.await(starter)
+        end)
+      end)
+      out.permits_after_body = sem.permits
+      sleep(1)
+      out.alive = true
+      return out
+    end)
+    local out = results[1] or {}
+    for _, name in ipairs({ "await", "wrap", "wait", "acquire", "with" }) do
+      local got = out[name] or {}
+      ok(got[1] == false, name .. ": raises below a C call")
+      ok(
+        tostring(got[2]):find("cannot await here", 1, true),
+        name .. ": says why: " .. tostring(got[2])
+      )
+    end
+    eq(started, 0, "await: a refused starter was never called")
+    eq(out.waiters, 0, "a refused acquire or wait leaves no waiter behind")
+    eq(out.permits, 1, "Semaphore: a refused acquire costs no permit")
+    eq(out.body_ok, false, "Semaphore:with: a body that may not await fails")
+    eq(out.permits_after_body, 1, "Semaphore:with: ... and gives its permit back")
+    ok(out.alive, "the coroutine can still be suspended afterwards")
+
+    -- a run of its own works from there
+    local own
+    run_sync(function()
+      below_c(function()
+        async.run(function()
+          sleep(1)
+          own = true
+        end)
+      end)
+      sleep(30)
+    end)
+    ok(own, "run: a callback below a C call can start its own")
+
+    local isyieldable = coroutine.isyieldable
+    rawset(coroutine, "isyieldable", nil)
+    local without = run_sync(function()
+      sleep(1)
+      return "through"
+    end)
+    rawset(coroutine, "isyieldable", isyieldable)
+    eq(without[1], "through", "await: works in a Lua without coroutine.isyieldable")
+  end
+
   -- ------------------------------------------------------------- Semaphore
 
   -- With one permit, two coroutines must not overlap: the second's critical
