@@ -46,8 +46,8 @@ this to a user.
 
 ## Picking the right namespace
 
-`lib.lua.*` is editor-independent (no `vim` API at all — safe to unit-test
-outside Neovim, safe to eventually move to a standalone Lua library).
+`lib.lua.*` is editor-independent (with a few exceptions that call `vim`, listed
+in [architecture.md](architecture.md)).
 `lib.nvim.*` is the Neovim adapter layer — this is what you want for
 essentially everything in a real plugin.
 
@@ -91,7 +91,9 @@ eventually do.
 ## `lib.nvim.logger` vs. `lib.nvim.notify`: which one, when
 
 `notify` is the right tool for a simple, immediate, user-facing message —
-"saved 3 files," "no results found." One line, no history, no persistence.
+"saved 3 files," "no results found." One line, no persistence; a history
+(`:Lib notify history`) is kept only for popup delivery (`popup = true`) and for
+messages hidden by a minimum level.
 
 `logger` is `notify`'s richer sibling: reach for it the moment you want
 **any** of structured context per entry, an in-memory history you can
@@ -175,9 +177,9 @@ scan doesn't freeze the editor while it runs.
 > **For a new plugin, reach for [`ui.nvim`](https://github.com/WKDSteve/ui.nvim)'s
 > `ui.kit` (`require("ui.kit")`), not this repo's copy.** The kit migrated
 > there on 2026-09-14 and every consumer in this ecosystem now targets it;
-> `lib.nvim.ui.kit` (below) still works but is frozen, no new features land
-> here. Everything in this section applies verbatim, only the require path
-> differs (`lib.nvim.ui.kit` → `ui.kit`).
+> the copy `lib.nvim.ui.kit` (below) is maintained here too. The calls in this
+> section work with either, only the require path differs (`lib.nvim.ui.kit` →
+> `ui.kit`).
 
 Don't call `nvim_open_win` directly for a popup, hover panel, or prompt in a
 plugin that already depends on `lib.nvim` — `lib.nvim.ui.kit` gives you a
