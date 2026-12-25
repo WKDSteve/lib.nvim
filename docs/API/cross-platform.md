@@ -41,6 +41,14 @@ lib.nvim.cross.platform.is : return function(platform?: string): boolean|string
   -- detection order: wsl -> windows -> macos -> linux (unknown falls back to "linux")
 ```
 
+The machine's role, from `NVIM_MACHINE_ROLE` (not part of the `cross` facade, read on every call,
+safe in a fast event):
+
+```
+lib.nvim.cross.machine_role.get : function(): string        -- trimmed, lowercased; "" when not set
+lib.nvim.cross.machine_role.is_workstation : function(): boolean
+```
+
 ---
 
 ## Executable / Mason binary lookup

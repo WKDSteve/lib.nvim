@@ -33,7 +33,8 @@ Platform dispatch:
 ### `NVIM_MACHINE_ROLE`
 
 On Windows and WSL this environment variable decides which program opens a file
-or a folder. It is read on every call, in any case.
+or a folder. It is read on every call, in any case, blanks around it ignored
+([`cross.machine_role`](../machine_role/README.md)).
 
 | `NVIM_MACHINE_ROLE` | file, folder | URL (also `file:`) |
 | --- | --- | --- |

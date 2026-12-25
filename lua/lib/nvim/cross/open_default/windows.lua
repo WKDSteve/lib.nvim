@@ -3,7 +3,9 @@
 ---
 --- `opener` is the one place that decides it: a URL goes to
 --- `rundll32.exe url.dll,FileProtocolHandler` on every machine, a file or folder too, except on the
---- machine whose `NVIM_MACHINE_ROLE` is "workstation": there it goes to `explorer.exe`.
+--- machine whose role (`lib.nvim.cross.machine_role`) is "workstation": there it goes to `explorer.exe`.
+
+local machine_role = require("lib.nvim.cross.machine_role")
 
 local uv = vim.uv or vim.loop
 
@@ -20,7 +22,7 @@ local function opener(is_path)
   -- it and opens the Documents folder instead -- in a hidden window, since children
   -- start hidden -- while exiting 1 exactly as on success. Measured 2026-10-14 against
   -- Chrome: `https://x/plain` opened, `https://x/?q=1` and `https://x/a&b=1` did not.
-  if is_path and (vim.env.NVIM_MACHINE_ROLE or ""):lower() == "workstation" then
+  if is_path and machine_role.is_workstation() then
     return "explorer"
   end
   return "rundll32"

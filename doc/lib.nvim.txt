@@ -351,9 +351,9 @@ are always the most efficient way to consume the library.
                                                            *$NVIM_MACHINE_ROLE*
 NVIM_MACHINE_ROLE ~
 Environment variable, read by `lib.nvim.cross.open_default` on every call. On
-Windows and WSL "workstation" (in any case) opens files and folders with
-explorer.exe; with any other value, or none, rundll32.exe does. URLs always go
-to rundll32.exe.
+Windows and WSL "workstation" (in any case, blanks around it ignored) opens
+files and folders with explorer.exe; with any other value, or none,
+rundll32.exe does. URLs always go to rundll32.exe.
 
 `lib.nvim.fs.helper` reads it too: on "workstation" no helper program is started,
 neither by the mode "auto" nor by a path (vim.g.lib_fs_helper and the others).

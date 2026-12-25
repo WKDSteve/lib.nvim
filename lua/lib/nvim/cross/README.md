@@ -53,6 +53,7 @@ cross.reveal_in_fm(path, opts) -- show a path in the system file manager
 
 -- not part of the facade, require it directly:
 require("lib.nvim.cross.batch_argv").check(argv) -- may this argv start a Windows .cmd/.bat?
+require("lib.nvim.cross.machine_role").is_workstation() -- NVIM_MACHINE_ROLE, the one place that reads it
 ```
 
 Note that `cross.fs.cwd` (`lib.nvim.cross.fs._cwd`) and `cross.uv.fs`

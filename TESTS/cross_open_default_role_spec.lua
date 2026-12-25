@@ -95,7 +95,7 @@ return function(H)
 
   local done, err = pcall(function()
     -- every role but the workstation
-    for _, role in ipairs({ false, "", "server", "workstations", " " }) do
+    for _, role in ipairs({ false, "", "server", "workstations", " ", "work station" }) do
       local env = { NVIM_MACHINE_ROLE = role, SystemRoot = ROOT }
       local name = "role " .. vim.inspect(role) .. ": "
       eq(started("windows", env, file), { RUNDLL, HANDLER, win(file) }, name .. "a file")
@@ -109,8 +109,16 @@ return function(H)
       end
     end
 
-    -- the workstation, however it is written; the role changes between two calls
-    for _, role in ipairs({ "workstation", "Workstation", "WORKSTATION" }) do
+    -- the workstation, however it is written (machine.lua ignores case and surrounding blanks); the role
+    -- changes between two calls
+    for _, role in ipairs({
+      "workstation",
+      "Workstation",
+      "WORKSTATION",
+      "workstation ",
+      " WorkStation",
+      "\tWORKSTATION\r\n",
+    }) do
       local env = { NVIM_MACHINE_ROLE = role, SystemRoot = "D:\\Win" }
       eq(
         started("windows", env, file),
@@ -140,6 +148,22 @@ return function(H)
       { RUNDLL, HANDLER, win(file) },
       "a folder of Windows with a blank: nothing would quote the name of the program"
     )
+
+    -- the role may be asked in a fast event, where `vim.env` raises E5560
+    local machine_role = require("lib.nvim.cross.machine_role")
+    H.with_patched(vim.env, "NVIM_MACHINE_ROLE", " Workstation ", function()
+      eq(machine_role.get(), "workstation", "the role, trimmed and lowercased")
+      local asked, got
+      local timer = assert(vim.uv.new_timer())
+      timer:start(0, 0, function()
+        timer:close()
+        asked, got = pcall(machine_role.is_workstation)
+      end)
+      vim.wait(1000, function()
+        return asked ~= nil
+      end)
+      eq({ asked, got }, { true, true }, "in a fast event")
+    end)
 
     -- the exact argument of explorer.exe, and what WSL starts for the same path
     H.with_patched(vim.env, "NVIM_MACHINE_ROLE", "workstation", function()
