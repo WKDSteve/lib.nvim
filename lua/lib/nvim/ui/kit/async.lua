@@ -41,6 +41,13 @@ local owned = setmetatable({}, { __mode = "k" })
 local co_yield = coroutine.yield
 local co_resume = coroutine.resume
 
+---Whether the running coroutine can be suspended here; a Lua that cannot tell (PUC 5.1) counts as yes.
+---@return boolean
+local function may_yield()
+  local isyieldable = coroutine.isyieldable
+  return isyieldable == nil or isyieldable()
+end
+
 --- Report an error raised inside a coroutine started by `run`, with the coroutine's traceback.
 ---@param co thread
 ---@param err any
@@ -76,12 +83,23 @@ end
 ---
 --- `start(deliver)` opens a component and arranges for `deliver(...)` to be called when it answers
 --- (once; later calls are ignored). `await` returns whatever `deliver` was given.
+---
+--- Raises without calling `start` outside `run`, and in a callback that a C function calls inside it
+--- (since Neovim 0.13 an autocommand the coroutine triggers is one): the coroutine cannot be suspended
+--- there, and a dialog would be left open that nobody waits for.
 ---@param start fun(deliver: fun(...))
 ---@return ...
 function M.await(start)
   local co, is_main = co_running()
   if is_main or not owned[co] then
     error("lib.nvim.ui.kit.async: call this inside kit.async.run(function() ... end)", 3)
+  end
+  if not may_yield() then
+    error(
+      "lib.nvim.ui.kit.async: cannot wait here, a C call (an autocommand, a gsub or sort callback) lies between "
+        .. "here and the coroutine; start kit.async.run(function() ... end) here",
+      3
+    )
   end
 
   local settled, suspended = false, false
