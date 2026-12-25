@@ -32,8 +32,8 @@ question above follows. The computers the user works on are not asked about.
 | Option | Meaning |
 | --- | --- |
 | `own` | paths on the computers the user works on; default: the current file and the working directory. One that is not clearly named never counts |
-| `system` | `"windows"`, `"wsl"` or `"other"`; default: the one Neovim runs on |
-| `host_asked` | `true`: the user has already said yes to the computer of this very path. For a caller that looks at the path itself, and so has to ask first: nobody is asked twice |
+| `system` | `"windows"`, `"wsl"` or `"other"`; default: the one Neovim runs on. Also decides which types are programs |
+| `host_asked` | `true`: the user has already said yes to the computer of this very path; a program is still asked about. For a caller that looks at the path itself, and so has to ask first: nobody is asked twice |
 
 | Return | Meaning |
 | --- | --- |
@@ -41,5 +41,12 @@ question above follows. The computers the user works on are not asked about.
 | `nil` | the question is on screen; `open` is called after a yes |
 | `false` | no user interface: not opened, `warn` got the message |
 
-A web address is passed through; a `file:` address of another computer is asked
-about.
+A `file:` address, however it is spelled, is asked about like the path it stands
+for: first the computer, then the program, each at most once. That goes for a
+name behind a `#` or `?` and for one that is escaped twice
+([`is_program.link`](../is_program/README.md)), too. When it cannot be said what
+the address names, the question says so. `open` is called as it is: the address
+is not replaced by a path. A question that `open` itself asks here about the
+program just agreed to is answered already.
+
+Any other address (`https:`, `mailto:`) is passed through.

@@ -47,9 +47,13 @@ local SHOWN = set([[
 --- Folders macOS runs; any other folder is only shown, whatever its name ends with.
 local BUNDLES = set("app workflow")
 
+---@param system? "windows"|"wsl"|"other"  Default: the one Neovim runs on
 ---@return boolean native
 ---@return boolean wsl
-local function windows()
+local function windows(system)
+  if system then
+    return system == "windows", system == "wsl"
+  end
   local wsl = require("lib.nvim.cross.platform.is_wsl")()
   return not wsl and require("lib.nvim.cross.platform.is_windows")(), wsl
 end
@@ -91,9 +95,10 @@ end
 
 ---Would the system's handler run `path`? A link is judged by its own name and by what it leads to.
 ---@param path string  A path as it is on disk (nothing is expanded)
+---@param system? "windows"|"wsl"|"other"  Default: the one Neovim runs on
 ---@return boolean
-function M.path(path)
-  local native, wsl = windows()
+function M.path(path, system)
+  local native, wsl = windows(system)
   local on_windows = native or wsl
   local stat = uv.fs_stat(path)
   local folder = stat ~= nil and stat.type == "directory"
@@ -132,8 +137,9 @@ end
 ---Why the address (behind `file:`) may not be opened, or nil.
 ---@param rest string
 ---@param on_windows boolean
+---@param system? "windows"|"wsl"|"other"
 ---@return string|nil
-local function refuse(rest, on_windows)
+local function refuse(rest, on_windows, system)
   if rest:find("%c") then
     return "contains a control character"
   end
@@ -156,14 +162,15 @@ local function refuse(rest, on_windows)
       return "names another computer"
     end
   end
-  return M.path(resolved(path)) and "names a program" or nil
+  return M.path(resolved(path), system) and "names a program" or nil
 end
 
 ---Why the `file:` link `target`, taken from the text of a document, may not be handed to the
 ---system's handler. nil for every other link, and for a file it would show.
 ---@param target string
+---@param system? "windows"|"wsl"|"other"  Default: the one Neovim runs on
 ---@return string|nil why  # "names a program", "names another computer", "contains a control character"
-function M.link(target)
+function M.link(target, system)
   local rest = target:gsub("^[%s%c]+", "")
   while rest:match("^[Uu][Rr][Ll]:") do
     rest = rest:sub(5)
@@ -172,7 +179,7 @@ function M.link(target)
   if not rest then
     return nil
   end
-  local native, wsl = windows()
+  local native, wsl = windows(system)
   -- As it stands and decoded, with and without what follows a `#` or `?`: handlers differ in what
   -- they take for the name.
   local seen = {}
@@ -180,7 +187,7 @@ function M.link(target)
     for _, form in ipairs({ rest, (rest:gsub("[?#].*$", "")) }) do
       if not seen[form] then
         seen[form] = true
-        local why = refuse(form, native or wsl)
+        local why = refuse(form, native or wsl, system)
         if why then
           return why
         end

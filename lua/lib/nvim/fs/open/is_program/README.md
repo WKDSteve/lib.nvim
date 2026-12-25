@@ -14,8 +14,8 @@ end
 
 | Function | Answer |
 | --- | --- |
-| `link(target)` | why a `file:` link may not be opened: `"names a program"`, `"names another computer"`, `"contains a control character"`; `nil` for any other link and for a file that is only shown |
-| `path(path)` | `true` when the system's handler would run the file of that name |
+| `link(target, system?)` | why a `file:` link may not be opened: `"names a program"`, `"names another computer"`, `"contains a control character"`; `nil` for any other link and for a file that is only shown |
+| `path(path, system?)` | `true` when the system's handler would run the file of that name |
 
 What counts as a program:
 

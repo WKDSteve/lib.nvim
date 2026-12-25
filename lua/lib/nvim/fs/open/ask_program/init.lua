@@ -8,6 +8,8 @@
 --- A path on another computer (`lib.nvim.fs.foreign_host`) is asked about first, with the name of the computer: on
 --- Windows the look at the file already signs in there. Not asked: a computer the user works on, and `//x/y` where it
 --- is an ordinary path (Linux, macOS, WSL).
+---
+--- A `file:` address is asked about like the path it stands for; `open` still gets nothing but its own call.
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -56,14 +58,15 @@ end
 ---The computer `path` is on when it is none the user works on or said yes to.
 ---@param path string
 ---@param opts Lib.Fs.AskProgram.Opts
+---@param system "windows"|"wsl"|"other"
 ---@return string|nil host  `""`: another one, but not clear which
-local function other_computer(path, opts)
+local function other_computer(path, opts, system)
   if opts.host_asked then
     return nil
   end
   local foreign_host = require("lib.nvim.fs.foreign_host")
   local host = foreign_host(path)
-  if not host or not leaves(path, opts.system or current_system()) then
+  if not host or not leaves(path, system) then
     return nil
   end
   -- an unclear one is nobody's own
@@ -98,47 +101,115 @@ local function ask(question, label, names, title, warn, yes)
   return nil
 end
 
+---The program a `file:` address names, as a path; the address itself when no path says it.
+---@param address string
+---@param system "windows"|"wsl"|"other"
+---@return string|nil program
+---@return boolean|nil unclear  It cannot be said what the address names
+local function program_in(address, system)
+  local is_program = require("lib.nvim.fs.open.is_program")
+  local foreign_host = require("lib.nvim.fs.foreign_host")
+  local host = foreign_host(address)
+  local why = is_program.link(address, system)
+  if why == "names another computer" then
+    -- the user has agreed to that one: only the rest is judged here
+    why = is_program.link((address:gsub("^(%a+:)[/\\]*[^/\\]*", "%1//", 1)), system)
+  end
+  if why == "contains a control character" then
+    return address, true
+  end
+  -- what follows a `#` or `?` may be part of the name
+  local whole = address:gsub("#", "%%23"):gsub("?", "%%3F")
+  for _, form in ipairs({ address, whole }) do
+    local converted, name = pcall(require("lib.nvim.uri").to_fname, form)
+    if not converted then
+      return address, true
+    end
+    -- `file:////server/x`: the conversion leaves one separator
+    if host and not foreign_host(name) and foreign_host("/" .. name) == host then
+      name = "/" .. name
+    end
+    local on = foreign_host(name)
+    if on and on ~= host then
+      return address, true -- not the computer the user was asked about
+    end
+    if is_program.path(name, system) then
+      return name
+    end
+  end
+  return why == "names a program" and address or nil
+end
+
+---The programs the user has just said yes to, while `open` runs: a caller that asks from there as well is not a reason
+---to ask twice.
+---@type table<string, true>
+local agreed = {}
+
 ---@param path string
 ---@param open fun(): boolean
 ---@param warn? fun(message: string)
+---@param system "windows"|"wsl"|"other"
 ---@return boolean|nil
-local function ask_program(path, open, warn)
+local function ask_program(path, open, warn, system)
   local stat = uv.fs_stat(path)
-  -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
-  if not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
+  local program, unclear = path, nil
+  if not stat and path:match("^[Ff][Ii][Ll][Ee]:") then
+    program, unclear = program_in(path, system)
+    if not program then
+      return open()
+    end
+    stat = program ~= path and uv.fs_stat(program) or nil
+  elseif not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
+    -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
+    return open()
+  elseif not require("lib.nvim.fs.open.is_program").path(path, system) then
     return open()
   end
-  if not require("lib.nvim.fs.open.is_program").path(path) then
+  local key = program:gsub("^[/\\]+", "/")
+  if agreed[key] then
     return open()
   end
 
-  local full = absolute(path)
+  local is_address = program == path and not stat and path:match("^[Ff][Ii][Ll][Ee]:") ~= nil
+  local full = is_address and path or absolute(program)
   local names = vim.fn.strtrans(full)
-  local real = stat and uv.fs_realpath(path)
+  local real = stat and uv.fs_realpath(program)
   if real and literal.normalize(real) ~= literal.normalize(full) then
     names = names .. "\nwhich is\n" .. vim.fn.strtrans(real)
   end
+  local question = unclear
+      and "It is not clear what this address names, it may be a program:\n%s\nOpen it?"
+    or "The system runs this file instead of showing it:\n%s\nStart it?"
   return ask(
-    "The system runs this file instead of showing it:\n" .. names .. "\nStart it?",
-    "start it",
+    question:format(names),
+    unclear and "open it" or "start it",
     names,
     "Start a program",
     warn,
-    open
+    function()
+      agreed[key] = true
+      local ok, err = pcall(open)
+      agreed[key] = nil
+      if not ok then
+        error(err, 0)
+      end
+    end
   )
 end
 
 ---Call `open`: at once for a file that is only shown, after a yes for one the system would run or one on another
 ---computer. Nothing looks at the latter before the answer.
----@param path string  A path as it is on disk; a web address is passed through
+---@param path string  A path as it is on disk, or a `file:` address; any other address is passed through
 ---@param open fun(): boolean
 ---@param warn? fun(message: string)  Says why nothing was started; default: a notification of lib.nvim
 ---@param opts? Lib.Fs.AskProgram.Opts
 ---@return boolean|nil ok  what `open` returned; nil while the question is open; false when nobody can be asked
 return function(path, open, warn, opts)
-  local host = other_computer(path, opts or {})
+  opts = opts or {}
+  local system = opts.system or current_system()
+  local host = other_computer(path, opts, system)
   if not host then
-    return ask_program(path, open, warn)
+    return ask_program(path, open, warn, system)
   end
   local names = vim.fn.strtrans(path)
   local computer = host ~= "" and vim.fn.strtrans(host) or "(its name is not clear)"
@@ -153,7 +224,7 @@ return function(path, open, warn, opts)
     warn,
     function()
       -- whether it is a program shows only now
-      ask_program(path, open, warn)
+      ask_program(path, open, warn, system)
     end
   )
 end
