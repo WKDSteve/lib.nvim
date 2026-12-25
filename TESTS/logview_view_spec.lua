@@ -298,7 +298,10 @@ return function(H)
             end,
           },
           original = { default = "go" },
+          -- nothing runs it: no key, not in the help
+          idle = { default = "gI", desc = "an action without a body" },
         },
+        order = { "shout", "idle", "nobody", "original", "help" },
       })
       local before = vim.api.nvim_get_current_win()
       local buf, win = open(view), vim.api.nvim_get_current_win()
@@ -323,6 +326,13 @@ return function(H)
       press("g?")
       local help = notices[#notices]
       assert.truthy(help:find("say which buffer this is", 1, true))
+      assert.falsy(help:find("an action without a body", 1, true))
+      assert.is_nil(view.key("idle"))
+      assert.equals("", vim.fn.maparg("gI", "n"))
+      -- the help follows the host's order
+      assert.truthy(
+        help:find("say which buffer this is", 1, true) < help:find("jump to the original", 1, true)
+      )
       assert.truthy(help:find("[demo]", 1, true) or help:find("reading copy keys", 1, true))
       -- another view knows nothing of this one's buffers
       assert.is_nil(logview.create().state(buf))
