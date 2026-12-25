@@ -18,6 +18,7 @@ return function(H)
     noice = "noice.nvim",
     ["nvim-treesitter"] = "nvim-treesitter",
     ["nvim-web-devicons"] = "nvim-web-devicons",
+    data = "data.nvim",
   }
 
   local lines = {}

@@ -14,7 +14,7 @@ another `NVIM_APPNAME`).
 
 The **dialogs** section (`lib.nvim.ui.dialog`) names the backend that answers every plugin's yes/no, choice and text prompt: ui.nvim's `ui.kit` (OK), the kit copy in lib.nvim (info; install ui.nvim for your own preset) or the native `vim.ui` fallback (warning).
 
-The **optional plugins** section has one line per plugin a lib.nvim module uses when it is there (fidget.nvim, images.nvim, snacks.nvim, image.nvim, docmap.nvim, runtime-analysis.nvim, mason.nvim, neo-tree.nvim, nvim-tree.lua, oil.nvim, noice.nvim, nvim-treesitter, nvim-web-devicons) and what for. A missing one is info, never a warning. Under lazy.nvim, a plugin that is not loaded yet stays unloaded.
+The **optional plugins** section has one line per plugin a lib.nvim module uses when it is there (fidget.nvim, images.nvim, snacks.nvim, image.nvim, docmap.nvim, runtime-analysis.nvim, mason.nvim, neo-tree.nvim, nvim-tree.lua, oil.nvim, noice.nvim, nvim-treesitter, nvim-web-devicons, data.nvim) and what for. A missing one is info, never a warning. Under lazy.nvim, a plugin that is not loaded yet stays unloaded.
 
 The **deprecated API calls** section (`lib.nvim.dev.deprecations`) scans every `*.lua` under `stdpath('config')` (not in dot-directories or `---@meta` files) and
 warns per deprecated Neovim call still in it (`vim.loop`, `nvim_buf_set_option`, `vim.highlight`, ...) with file, line,
