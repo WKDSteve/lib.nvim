@@ -21,7 +21,7 @@
 ---@field off Lib.ModelRule.Family[]
 ---@field only? Lib.ModelRule.Family[] absent when nothing is the only one
 ---@field prefer Lib.ModelRule.Family[] in the order of the text
----@field ask Lib.ModelRule.Family[] named in an unread part that wants something off or alone
+---@field ask Lib.ModelRule.Family[] named in an unread part that wants something off or alone; the whole cloud for "only"
 ---@field unread Lib.ModelRule.Unread[]
 ---@field conflicts Lib.ModelRule.Family[] wanted and off at once (`off` wins), or preferred beside another "only"
 ---@field versions Lib.ModelRule.Family[] written with a version, which the rule does not look at

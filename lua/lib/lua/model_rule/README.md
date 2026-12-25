@@ -61,7 +61,15 @@ because Claude Code then takes the model of its own settings.
 - `off` wins over `only`, `only` over the rest. A contradiction is in
   `rule.conflicts`.
 - `only` speaks about models in the cloud. A local one is off only when it is named.
-- An unknown model is off under `only` and ok under `off`.
+- An unknown model is taken for one of the cloud: off under `only`, ok under `off`,
+  unless the whole cloud is off.
+- "Cloud" is every model that is not local: "keine Cloud" turns all of them off,
+  "nur Cloud" turns the local ones off. In an unread part it asks about all of them.
+- An unread "only ..." asks about every model of the cloud: the word that is not known
+  may name any of them.
+- Ollama passes models with the tag `cloud` or `...-cloud` on to its own cloud:
+  `family(id, true)` does not call them local. One that was given another name looks
+  like any other; ask Ollama (`remote_host` in `/api/tags`) before you say `true`.
 - It knows nothing about privacy or an allow-list of providers. A rule never lifts
   such a barrier: check those first.
 
