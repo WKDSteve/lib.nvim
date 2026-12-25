@@ -429,6 +429,43 @@ return function(H)
     off()
   end
 
+  -- ── the end of a list in a terminal ─────────────────────────────────────────
+  do
+    local closing = require("lib.nvim.pick.engines.closing")
+    local get_mode, told = vim.api.nvim_get_mode, 0
+    local function tell()
+      told = told + 1
+    end
+    closing.after_terminal(tell)
+    eq(told, 1, "no terminal mode: at once")
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.api.nvim_get_mode = function()
+      return { mode = "t", blocking = false }
+    end
+    closing.after_terminal(tell)
+    eq(told, 1, "the mode of a closed list: not yet")
+    vim.api.nvim_exec_autocmds("ModeChanged", { pattern = "t:n" })
+    vim.wait(200, function()
+      return told == 2
+    end)
+    eq(told, 2, "once it is over")
+    closing.after_terminal(tell)
+    vim.wait(2000, function()
+      return told == 3
+    end)
+    vim.wait(600)
+    eq(told, 3, "a mode that stays: told all the same, and each only once")
+    -- a list that was opened from a terminal of the user: that mode is the user's
+    local own, buf = vim.api.nvim_get_current_buf(), vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_open_term(buf, {})
+    vim.api.nvim_win_set_buf(0, buf)
+    closing.after_terminal(tell)
+    vim.api.nvim_get_mode = get_mode
+    vim.api.nvim_win_set_buf(0, own)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    eq(told, 4, "in a terminal of the user: at once")
+  end
+
   -- ── the fake, and health ────────────────────────────────────────────────────
   do
     local fake = pick.testing.fake()

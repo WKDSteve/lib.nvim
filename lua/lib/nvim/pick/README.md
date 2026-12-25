@@ -107,6 +107,13 @@ says so. fzf-lua matches the shown text only (`text` does not count beside a
 after `set_items` its cursor starts at `cursor_key` or the first row and the
 typed words are gone.
 
+`on_select`, `on_cancel` and an action run when the list is gone and its mode is
+over: in Normal mode, the cursor of the window behind where it was (telescope
+opened from Insert mode: one to the left, as after `<Esc>`). `:startinsert`
+there goes on. A provider with adapters of its own finds both parts in
+`lib.nvim.pick.engines.closing`: `keep_cursor()` right before a prompt in Insert
+mode is closed, `after_terminal(fn)` for a list in a terminal.
+
 ### Without a provider
 
 | call | answered by |

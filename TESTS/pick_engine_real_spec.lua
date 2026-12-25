@@ -382,6 +382,91 @@ return function(H)
       keys("<C-c>")
       ended({ "choice nil nil" }, "a dismissed select")
 
+      -- the window behind: the place and the mode an end is told in, from Insert, Normal and Visual mode, before a
+      -- character of two bytes and at the end of the line
+      lua([[
+        _G.WIN = vim.api.nvim_get_current_win()
+        function _G.place()
+          return vim.api.nvim_win_get_cursor(_G.WIN)[2] .. " " .. vim.fn.mode()
+        end
+        local function told(what)
+          return function()
+            log(what .. " " .. place())
+            if _G.START then vim.cmd("startinsert") end
+          end
+        end
+        vim.keymap.set({ "n", "i", "x" }, "<F5>", function()
+          _G.LOG = {}
+          _G.open_list("{}")
+        end)
+        local list = _G.open_list
+        _G.open_list = function(more)
+          if more ~= "{}" or not _G.BEHIND then return list(more) end
+          _G.H = pick.list({
+            engine = _G.ENGINE, title = "Things", items = { "apple row", "cedar row" },
+            actions = { go = { key = "<M-d>", fn = told("key") } },
+            on_select = told("choice"), on_cancel = told("cancel"),
+          })
+          return _G.H ~= nil
+        end
+        _G.BEHIND = true
+      ]])
+      ---@param mode "i"|"n"|"v"
+      ---@param col integer
+      local function behind(mode, col)
+        keys("<C-\\><C-n>")
+        lua(
+          "vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'aüb cd' }) vim.api.nvim_win_set_cursor(0, { 1, ... })",
+          col
+        )
+        if mode == "i" then
+          keys(col == 6 and "A" or "i")
+        elseif mode == "v" then
+          keys("v")
+        end
+        local at = (mode == "i" and col == 6) and 7 or col
+        wait("the start", "return place() == ...", at .. " " .. mode)
+        keys("<F5>")
+        visible("cedar row")
+        vim.wait(150)
+      end
+      for _, mode in ipairs({ "i", "n", "v" }) do
+        for _, col in ipairs({ 1, 4, 6 }) do
+          local ways = { choice = "<CR>" }
+          if col == 4 and mode ~= "v" then
+            ways = { choice = "<CR>", key = "<M-d>", cancel = "<C-c>" }
+          end
+          for what, key in pairs(ways) do
+            behind(mode, col)
+            keys(key)
+            -- from Insert mode telescope ends one to the left, as leaving that mode does; the two others keep the
+            -- column (fzf-lua even the one behind the last character)
+            local at = (name == "telescope" and mode == "i" and col < 6) and col - 1 or col
+            if name == "fzf-lua" and mode == "i" and col == 6 then
+              at = 7
+            end
+            ended({ ("%s %d n"):format(what, at) }, ("%s from %s at %d"):format(what, mode, col))
+            eq(lua("return place()"), at .. " n", name .. ": and it stays there")
+          end
+        end
+      end
+
+      -- an Insert mode that is started in the answer goes on
+      lua("_G.START = true")
+      behind("n", 4)
+      keys("<CR>")
+      ended({ "choice 4 n" }, "an answer that starts Insert mode")
+      keys("X")
+      wait("typed into the text", "return vim.api.nvim_get_current_line() == 'aübX cd'")
+      lua("_G.START = false")
+
+      -- the handle closes it, outside of any key
+      behind("n", 4)
+      lua("H.close()")
+      ended({}, "close() of a list in Insert mode")
+      wait("the place after close()", "return place() == '4 n'")
+      lua("_G.BEHIND = false")
+
       -- what the small adapters do not have
       open("{ preview = function() return { lines = { 'x' } } end }")
       eq(lua("return _G.OPENED"), false, name .. ": no preview")
