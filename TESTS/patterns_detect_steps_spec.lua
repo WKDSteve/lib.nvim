@@ -218,6 +218,41 @@ return size_of
     vim.fn.delete(root, "rf")
   end
 
+  -- An autocommand that fires for the scratch buffer runs inside a slice, outside of the scan's coroutine:
+  -- what it does with the detector is a plain call, and a cancel from there ends the scan quietly.
+  local function from_an_autocmd()
+    local root = vim.fn.tempname():gsub("\\", "/")
+    write(root .. "/lua/big.lua", MEMO .. ("-- filler\n"):rep(5000))
+
+    local seen
+    local au = vim.api.nvim_create_autocmd("BufNew", {
+      callback = function()
+        seen = { pcall(detect.scan_source, REGISTRY) }
+      end,
+    })
+    -- a budget of nothing: every point at which a slice may end is one
+    local run = wait(start(root, { budget_ms = 0 }))
+    vim.api.nvim_del_autocmd(au)
+    ok(seen ~= nil, "the autocommand ran")
+    ok(seen[1] and seen[2] ~= nil and #seen[2] == 1, "a plain scan inside: " .. vim.inspect(seen))
+    ok(vim.deep_equal(run.findings, detect.scan(root)), "and the scan in steps goes on")
+
+    local cancelled
+    au = vim.api.nvim_create_autocmd("BufNew", {
+      callback = function()
+        cancelled.handle:cancel()
+      end,
+    })
+    cancelled = start(root)
+    vim.wait(1000, function()
+      return cancelled.calls > 0
+    end, 5)
+    vim.api.nvim_del_autocmd(au)
+    ok(cancelled.handle.cancelled)
+    eq(cancelled.calls, 0, "cancelled from inside a slice: on_done is not called")
+    vim.fn.delete(root, "rf")
+  end
+
   -- cancelled while the large file is being parsed: the scratch buffer goes with the scan
   local function cancel_in_parse()
     local root = huge_tree()
@@ -256,7 +291,8 @@ return size_of
     vim.fn.delete(root, "rf")
   end
 
-  local blocks = { same_as_scan, cancel, newest_wins, failure, slices, cancel_in_parse }
+  local blocks =
+    { same_as_scan, cancel, newest_wins, failure, slices, cancel_in_parse, from_an_autocmd }
   local failed = {}
   for i, block in ipairs(blocks) do
     local okb, err = pcall(block)
