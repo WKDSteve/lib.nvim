@@ -53,6 +53,9 @@ each spelling at the new position of its item, keeps them (`data.nvim`'s
 `filter --tree` does that). A spelling is used only if, read back, it is exactly
 the value at its position.
 
+Two keys that are written as one text (`[1]` next to `["1"]`) are an error:
+the document could not be read back.
+
 ## Lists with holes
 
 A list with a gap (`list[2] = nil`) is an error that names the place
@@ -129,7 +132,9 @@ yaml.encode(value, { indent = 4 })  -- 4 spaces per level instead of 2
   or a word. YAML 1.1 words (`yes`, `no`, `on`, `off`) are written bare.
 - A decoded document notes how it wrote such strings. One it only had quoted
   (`'[1]'`, `'True'`, `'yes'`) stays quoted where it is moved to: another key, a
-  nested map, a list built in Lua. One it had both bare and quoted is an error
+  nested map, a list built in Lua. Flow or tag text it only had bare
+  (`{x: 1}`, `!t ["a # b"]`) stays bare there, if `- <text>` reads back as
+  exactly it. One it had both bare and quoted is an error
   at a new place (`[1]`, `True`), or quoted there (YAML 1.1 words). Unchanged
   places are written as read. Two equal strings that swap places cannot be told
   apart.
