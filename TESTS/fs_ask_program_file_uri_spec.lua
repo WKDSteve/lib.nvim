@@ -157,6 +157,22 @@ return function(H)
           eq(kinds(twice, system, { false }), "computer", system .. ": escaped twice")
         end
 
+        -- only the computer: what gets the file runs nothing
+        for _, system in ipairs({ "windows", "wsl", "other" }) do
+          local only = { computer_only = true }
+          eq(kinds("file://far/s/a.exe", system, {}, only), "computer", system .. ": computer_only")
+          eq(#given, 1)
+          eq(kinds("file://far/s/a.exe", system, { false }, only), "computer")
+          eq(#given, 0)
+          eq(kinds("file:///lib-none/a.exe", system, {}, only), "", system .. ": computer_only")
+          eq(#given, 1)
+          eq(kinds("/lib-none/a.exe", system, {}, only), "", "a path")
+        end
+        eq(
+          kinds("file:///%252Ffar/s/a.png", "windows", { false }, { computer_only = true }),
+          "unclear"
+        )
+
         -- on this one
         for _, system in ipairs({ "windows", "wsl", "other" }) do
           for _, address in ipairs({

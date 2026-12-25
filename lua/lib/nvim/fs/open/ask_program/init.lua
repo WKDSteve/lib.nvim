@@ -28,6 +28,7 @@ end
 ---@class Lib.Fs.AskProgram.Opts
 ---@field own? string[]  Paths on the computers the user works on; default: the current file and the working directory
 ---@field system? "windows"|"wsl"|"other"  Default: the one Neovim runs on
+---@field computer_only? boolean  Only ask about the computer: what gets the file shows it and runs nothing (a browser)
 ---@field host_asked? boolean  The user has said yes to the computer of this very path already
 
 ---@return "windows"|"wsl"|"other"
@@ -175,21 +176,22 @@ local agreed = {}
 ---@param open fun(): boolean
 ---@param warn? fun(message: string)
 ---@param system "windows"|"wsl"|"other"
+---@param computer_only boolean|nil  Only ask when an address may name another computer that was not seen before
 ---@return boolean|nil
-local function ask_program(path, open, warn, system)
+local function ask_program(path, open, warn, system, computer_only)
   local stat = uv.fs_stat(path)
   local address = not stat and as_file(path) or nil
   local program, unclear = path, nil
   if address then
     program, unclear = program_in(address, system)
-    if not program then
+    if not program or (computer_only and not unclear) then
       return open()
     end
     stat = program ~= address and uv.fs_stat(program) or nil
   elseif not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
     -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
     return open()
-  elseif not require("lib.nvim.fs.open.is_program").path(path, system) then
+  elseif computer_only or not require("lib.nvim.fs.open.is_program").path(path, system) then
     return open()
   end
   local key = program:gsub("^[/\\]+", "/")
@@ -235,7 +237,7 @@ return function(path, open, warn, opts)
   local system = opts.system or current_system()
   local host = other_computer(path, opts, system)
   if not host then
-    return ask_program(path, open, warn, system)
+    return ask_program(path, open, warn, system, opts.computer_only)
   end
   local names = vim.fn.strtrans(path)
   local computer = host ~= "" and vim.fn.strtrans(host) or "(its name is not clear)"
@@ -250,7 +252,7 @@ return function(path, open, warn, opts)
     warn,
     function()
       -- whether it is a program shows only now
-      ask_program(path, open, warn, system)
+      ask_program(path, open, warn, system, opts.computer_only)
     end
   )
 end

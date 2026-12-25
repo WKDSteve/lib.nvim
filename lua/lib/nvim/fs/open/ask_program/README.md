@@ -38,6 +38,7 @@ exactly that is: `//localhost/c$`, `file:////localhost/c$`, `localhost:80`, and
 | --- | --- |
 | `own` | paths on the computers the user works on; default: the current file and the working directory. One that is not clearly named never counts |
 | `system` | `"windows"`, `"wsl"` or `"other"`; default: the one Neovim runs on. Also decides which types are programs |
+| `computer_only` | `true`: only the question about the computer. For a caller that hands the file to a program that shows it, such as a browser |
 | `host_asked` | `true`: the user has already said yes to the computer of this very path; a program is still asked about. For a caller that looks at the path itself, and so has to ask first: nobody is asked twice |
 
 | Return | Meaning |
