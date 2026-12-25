@@ -35,6 +35,8 @@
 
 require("lib.nvim.fs.helper.@types")
 
+local machine_role = require("lib.nvim.cross.machine_role")
+
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -118,12 +120,11 @@ function M.default_path()
   return M.install_dir() .. "/" .. M.binary_name()
 end
 
----Is this the workstation, where nothing native may run until the EDR check clears it? Any case, and
----blanks around the value are ignored, as the nvim config's `machine.lua` reads it: cmd's
----`set NVIM_MACHINE_ROLE=workstation ` keeps the blank.
+---Is this the workstation, where nothing native may run until the EDR check clears it? Read as
+---`lib.nvim.cross.machine_role` reads it.
 ---@return boolean
 function M.workstation()
-  return vim.trim(vim.env.NVIM_MACHINE_ROLE or ""):lower() == "workstation"
+  return machine_role.is_workstation()
 end
 
 ---Why no program may run on this machine, whatever names it; nil when one may. The one place of the
@@ -177,7 +178,7 @@ end
 ---@return string|nil why  Why none, when none.
 function M.find()
   local mode = M.mode()
-  local key = tostring(mode) .. "|" .. tostring(vim.env.NVIM_MACHINE_ROLE)
+  local key = tostring(mode) .. "|" .. machine_role.get()
   if state.found and state.found.key == key then
     return state.found.exe, state.found.why
   end

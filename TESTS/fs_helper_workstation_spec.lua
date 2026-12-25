@@ -112,7 +112,7 @@ return function(H)
       eq((helper.find()), standin, name .. ": off the workstation the path is used")
     end
 
-    -- the value as machine.lua reads it: any case, blanks around it ignored
+    -- the value as machine.lua reads it: any case, blanks around it ignored (lib.nvim.cross.machine_role)
     helper.set_mode_provider(nil)
     vim.g.lib_fs_helper = nil
     for _, role in ipairs({ "workstation ", " WorkStation", "\tWORKSTATION\r\n" }) do
