@@ -1,8 +1,9 @@
 ---@module 'lib.nvim.image_preview'
 ---@brief In-Neovim image preview via images.nvim, snacks.nvim or image.nvim (soft deps).
 ---@description
---- All three are optional. `detect()` reports which one is installed, and
---- `preview()` renders a file into a floating window using it. Neither is
+--- All three are optional. `detect()` reports which one is installed,
+--- `preview()` renders a file into a floating window using it, and `draw()`
+--- into a window the caller already has. None is
 --- required: with no provider installed the image handler keeps its previous
 --- behaviour of shelling out to the system viewer, with no prompt.
 ---
@@ -211,6 +212,178 @@ function M.preview(path)
     img:clear()
   end)
   return true
+end
+
+-- images.nvim holds one overlay for the whole terminal, so both counters are module wide.
+local requested = 0 -- the latest draw asked of images.nvim: an older one still pending is superseded
+local shown = 0 -- the latest one images.nvim accepted: only its handle may repaint the picture away
+
+---@param on_done fun(ok: boolean, err: string|nil)|nil
+---@return fun(ok: boolean, err: string|nil) settle  Calls `on_done` once.
+---@return fun() drop  Silences `settle` for good.
+local function once(on_done)
+  local settled = false
+  return function(ok, err)
+    if settled then
+      return
+    end
+    settled = true
+    if on_done then
+      on_done(ok, err)
+    end
+  end, function()
+    settled = true
+  end
+end
+
+---@param path string
+---@param win integer
+---@param opts Lib.ImagePreview.DrawOpts
+---@return Lib.ImagePreview.Drawn|nil
+---@return string|nil err
+local function draw_images_nvim(path, win, opts)
+  local ok, picker = pcall(require, "images.integrations.picker")
+  if not ok or type(picker) ~= "table" or type(picker.preview) ~= "function" then
+    return nil, "this images.nvim has no images.integrations.picker to draw into a window"
+  end
+  if type(picker.available) == "function" and not picker.available() then
+    return nil, "images.nvim says this terminal cannot show images"
+  end
+
+  requested = requested + 1
+  local ticket = requested
+  local settle, drop = once(opts.on_done)
+
+  local call_ok, accepted, err = pcall(picker.preview, win, path, {
+    position = opts.position,
+    scale = opts.scale,
+    inset = opts.inset,
+    page = opts.page,
+    dpi = opts.dpi,
+    on_ready = opts.on_ready,
+    on_done = function(drawn, why)
+      -- images.nvim reports success for a draw it skipped because a newer one came.
+      if ticket ~= requested then
+        settle(false, "superseded by a later draw")
+      else
+        settle(drawn == true, why)
+      end
+    end,
+  })
+  if not call_ok or not accepted then
+    drop()
+    return nil, tostring((not call_ok and accepted) or err or "images.nvim could not draw " .. path)
+  end
+  shown = ticket
+
+  local cleared = false
+  return {
+    provider = "images.nvim",
+    clear = function()
+      if cleared then
+        return
+      end
+      cleared = true
+      drop()
+      -- A later picture has replaced this one: clearing would take that one away.
+      if ticket == shown then
+        pcall(picker.clear)
+      end
+    end,
+  }
+end
+
+---@param path string
+---@param win integer
+---@param opts Lib.ImagePreview.DrawOpts
+---@return Lib.ImagePreview.Drawn|nil
+---@return string|nil err
+local function draw_image_nvim(path, win, opts)
+  if path:lower():match("%.pdf$") then
+    return nil, "image.nvim cannot draw a PDF page"
+  end
+
+  local ok, img = pcall(function()
+    return require("image").from_file(path, {
+      window = win,
+      buffer = vim.api.nvim_win_get_buf(win),
+      with_virtual_padding = true,
+    })
+  end)
+  if not ok or not img then
+    return nil, ("image.nvim could not load %s: %s"):format(path, tostring(img))
+  end
+
+  if opts.on_ready then
+    opts.on_ready()
+  end
+  local ok_render, render_err = pcall(function()
+    img:render()
+  end)
+  if not ok_render then
+    pcall(function()
+      img:clear()
+    end)
+    return nil, tostring(render_err)
+  end
+
+  local cleared = false
+  local function clear()
+    if cleared then
+      return
+    end
+    cleared = true
+    pcall(function()
+      img:clear()
+    end)
+  end
+
+  require("lib.nvim.bindings.autocmd").create("WinClosed", clear, {
+    group = "lib_nvim_image_preview",
+    pattern = tostring(win),
+    once = true,
+    desc = "lib.nvim.image_preview: clear the placement when its window closes",
+  })
+
+  if opts.on_done then
+    opts.on_done(true, nil)
+  end
+  return { provider = "image.nvim", clear = clear }
+end
+
+---Draw an image, or the first page of a PDF, into a window the caller owns. The window and its
+---buffer stay the caller's: nothing is opened, closed or mapped.
+---
+---A `nil` handle means nothing was drawn and nothing will be: `err` says why, `on_done` is not
+---called. With a handle, `on_done` runs once with the outcome (images.nvim draws a tick later, a PDF
+---page even later), unless `handle.clear()` came first.
+---@param path string  Absolute path to an image or PDF file
+---@param winid integer  0 = the current window
+---@param opts Lib.ImagePreview.DrawOpts|nil
+---@return Lib.ImagePreview.Drawn|nil handle
+---@return string|nil err
+function M.draw(path, winid, opts)
+  opts = opts or {}
+  if type(path) ~= "string" or path == "" then
+    return nil, "no path to draw"
+  end
+  if type(winid) ~= "number" or not vim.api.nvim_win_is_valid(winid) then
+    return nil, "not a valid window: " .. tostring(winid)
+  end
+  local win = winid == 0 and vim.api.nvim_get_current_win() or winid
+
+  local provider = M.detect()
+  if provider == "images.nvim" then
+    return draw_images_nvim(path, win, opts)
+  end
+  if provider == "image.nvim" then
+    return draw_image_nvim(path, win, opts)
+  end
+  if provider == "snacks" then
+    return nil,
+      "snacks.nvim draws by opening the file in its own buffer and cannot draw into a given window"
+  end
+  return nil, "no image preview provider installed (images.nvim, snacks.nvim or image.nvim)"
 end
 
 ---@type Lib.ImagePreview
