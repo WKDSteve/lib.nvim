@@ -231,6 +231,9 @@ The route tree drives docs too: >lua
 the default path and mode. "section" updates a delimited
 `<!-- lib.nvim:composer --> … <!-- /lib.nvim:composer -->` block so
 hand-written prose survives regeneration; "replace" overwrites the file.
+A `setup` call without `docs` leaves these options alone. A `docs` table
+replaces them: a key it leaves out is back at its default, and `docs = {}`
+brings both back.
 
 ==============================================================================
 9. FUNCTIONS                                  *lib.nvim-composer-functions*
@@ -243,7 +246,9 @@ composer.document({path?})                       *lib.nvim-composer-document*
     Write Markdown docs for every registered verb. Returns `ok, err`.
 
 composer.setup({opts?})                             *lib.nvim-composer-setup*
-    Configure docs defaults: `{ docs = { path, mode } }`.
+    Configure docs defaults and the help float:
+    `{ docs = { path, mode }, help = { enable, keymap } }`. A section left
+    out stays as it is.
 
 composer.register_type({name}, {def})       *lib.nvim-composer-register_type*
     Register a custom argument type `{ validate, complete? }`.

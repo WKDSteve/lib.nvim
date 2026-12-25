@@ -498,6 +498,10 @@ overwrites the whole file. Every `composer.setup` call sets the two docs options
 anew, also a call that only passes `help`: what it leaves out is back at the
 default.
 
+A `setup` call without `docs` (one that only sets `help`, say) leaves these
+options alone. A `docs` table replaces them: a key it leaves out is back at its
+default, and `docs = {}` brings both back.
+
 ## Checking routes (`check` / `checkhealth`)
 
 A route's `run` may be a module path string, required lazily on first dispatch —
