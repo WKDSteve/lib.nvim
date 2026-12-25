@@ -185,6 +185,22 @@
 {"text": "bevorzugt Fable, kein Fable", "source": "left", "model": "opus"},
 {"text": "keine Cloud", "source": "nothing_left", "default": "claude-opus-5-6"},
 {"text": "keine Cloud", "source": "nothing_left", "default": "glm-4.6:cloud", "default_local": true, "default_named": true},
-{"text": "nur Qwen", "source": "nothing_left", "default": "claude-opus-5-6"}
+{"text": "nur Qwen", "source": "nothing_left", "default": "claude-opus-5-6"},
+{"text": "", "source": "nothing_left", "default": "claude-opus-5-6", "can": ["local"]},
+{"text": "", "source": "nothing_left", "default": "claude-code", "can": ["local"]},
+{"text": "", "source": "nothing_left", "default": "claude-code", "default_named": true, "can": ["local"]},
+{"text": "", "source": "nothing_left", "default": "glm-4.6:cloud", "default_local": true, "can": ["local"]},
+{"text": "", "source": "nothing_left", "default": "claude-opus-5-6", "can": []},
+{"text": "", "source": "none", "can": ["local"]},
+{"text": "", "source": "default", "model": "llama3.1:8b", "default": "llama3.1:8b", "default_local": true, "can": ["local"]},
+{"text": "", "source": "default", "model": "claude-code", "default": "claude-code", "can": ["opus", "sonnet"]},
+{"text": "", "source": "nothing_left", "default": "claude-opus-5-6", "can": ["gemini"]},
+{"text": "bevorzugt Opus", "source": "nothing_left", "default": "claude-sonnet-5-6", "can": ["local"]},
+{"text": "bevorzugt lokal", "source": "prefer", "model": "local", "default": "claude-opus-5-6", "can": ["local"]},
+{"text": "kein Fable", "source": "nothing_left", "default": "claude-opus-5-6", "can": ["local"]},
+{"text": "kein Fable", "source": "nothing_left", "default": "claude-mythos-1", "default_named": true, "can": ["local"]},
+{"text": "kein Fable", "source": "default", "model": "claude-mythos-1", "default": "claude-mythos-1", "default_named": true, "can": ["opus"]},
+{"text": "kein Fable", "source": "left", "model": "gemini", "default": "claude-opus-5-6", "can": ["gemini"]},
+{"text": "nur lokal", "source": "left", "model": "local", "default": "claude-opus-5-6", "can": ["local"]}
 ]
 }

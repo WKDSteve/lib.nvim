@@ -88,7 +88,9 @@ local model by itself. nil with `nothing_left` means: start nothing and say why.
 
 **With private data, always pass `can`.** Without it `choose` moves a local default to
 the cloud: "prefer Opus" with `default_local` gives `opus`, and so does "no local
-model". With `can = { "local" }` the default stays, or nothing is left:
+model". With `can = { "local" }` a local default stays, or nothing is left. `can` holds
+for the default too, also without a rule: one of the cloud is never the answer then, and a
+model whose family nobody knows counts as one of the cloud.
 
 ```lua
 local opts = { default = "llama3.1:8b", default_local = true }

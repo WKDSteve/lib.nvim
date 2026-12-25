@@ -664,6 +664,9 @@ end
 ---
 ---Gives back the default as it was handed in (a model id) or a family (`source` says which); nil when nothing is left.
 ---
+---`can` holds for every answer, the default included and with no rule as well. A default of a family nobody knows is a
+---model of the cloud: it stays only when `can` has a family of the cloud.
+---
 ---A preference moves a local default to the cloud ("prefer Opus" with a local default is `opus`), and so does a
 ---default that is off. A caller whose text may not leave this machine says so in `can`: only `{ "local" }`, or no
 ---family of the cloud. The rule itself knows nothing about privacy.
@@ -683,16 +686,33 @@ function M.choose(rule, opts)
   if usable(opts.recommended) then
     return opts.recommended, "recommended"
   end
-  if not rule or not M.is_active(rule) then
-    return opts.default, opts.default and "default" or "none"
-  end
-  for _, family in ipairs(rule.prefer) do
-    if usable(family) then
-      return family, "prefer"
+  local family = M.family(opts.default, opts.default_local)
+  local default_can = opts.can == nil or contains(opts.can, family)
+  if opts.default and not default_can and family == nil then
+    for _, name in ipairs(CLOUD) do
+      default_can = default_can or contains(opts.can, name)
     end
   end
-  local family = M.family(opts.default, opts.default_local)
-  if opts.default and (family ~= nil or opts.default_named) and M.decide(rule, family) == "ok" then
+  if not rule or not M.is_active(rule) then
+    if not opts.default then
+      return nil, "none"
+    end
+    if default_can then
+      return opts.default, "default"
+    end
+    return nil, "nothing_left"
+  end
+  for _, preferred in ipairs(rule.prefer) do
+    if usable(preferred) then
+      return preferred, "prefer"
+    end
+  end
+  if
+    opts.default
+    and default_can
+    and (family ~= nil or opts.default_named)
+    and M.decide(rule, family) == "ok"
+  then
     return opts.default, "default"
   end
   for _, list in ipairs({ rule.only or {}, FALLBACK, M.FAMILIES }) do
