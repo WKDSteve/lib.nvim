@@ -56,6 +56,9 @@
 ---@field close fun() Closes without `on_cancel`. Also of a list that is over: no engine brings it back to answer again.
 ---@field is_closed fun(): boolean
 
+---@class Lib.Pick.AutoOpts
+---@field listed? boolean For a plugin with adapters of its own: only an engine that `order` names goes to the front.
+
 ---@class Lib.Pick.SelectOpts
 ---@field prompt? string
 ---@field format_item? fun(item: any): string
@@ -94,6 +97,7 @@
 ---@field list? fun(opts: Lib.Pick.ProviderListOpts): Lib.Pick.Handle|nil
 ---@field builtin? fun(name: string, opts: Lib.Pick.BuiltinOpts): boolean|nil
 ---@field location? boolean `true`: its `list` knows `location`.
+---@field engine? fun(): Lib.Pick.Engine|nil The engine the user has chosen for this provider, when it is there; nil for no choice (an "auto" of its own). `pick.auto` asks it. It must not call `pick.auto`.
 ---@field available? fun(what: string): boolean A provider without it is taken to serve what it has a function for.
 ---@field serves? fun(engine: Lib.Pick.Engine, op: "list"|"select"): boolean|nil, string|nil Whether `list`/`select` can be answered by this very engine: `true`; `false` and why; `nil` for an engine it does not know (lib.nvim tries itself). A provider without it never gets a call that names an engine. With `opts.engine` (one name) `list` answers `nil` and `select` `false`, both with a reason, when nothing opened.
 

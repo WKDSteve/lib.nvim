@@ -100,6 +100,7 @@ local specs = {
   "notify_min_level_spec.lua",
   "notify_min_level_fast_spec.lua",
   "pick_spec.lua",
+  "pick_auto_spec.lua",
   "pick_engine_spec.lua",
   "pick_engine_real_telescope_spec.lua",
   "pick_engine_real_snacks_spec.lua",
