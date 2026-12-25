@@ -53,6 +53,19 @@ each spelling at the new position of its item, keeps them (`data.nvim`'s
 `filter --tree` does that). A spelling is used only if, read back, it is exactly
 the value at its position.
 
+That is also the way out of the refusals for a changed list, which name the list
+and the item (`cannot write list item 1 "{x: 1}" of the list at a.l: ...`):
+
+```lua
+getmetatable(doc.a.l).__yaml_raw = { [1] = { value = "{x: 1}", text = "{x: 1}" } }
+-- text = "'{x: 1}'" writes it quoted
+```
+
+Give every other item whose spelling is to stay an entry too (`1.0`). For a list
+that has become a map, also set `__yaml_read = nil`. A string the document had
+both bare and quoted takes the same kind of entry, under its key or index, on the
+table that holds it. The other refusals name the place and what to change.
+
 Two keys that are written as one text (`[1]` next to `["1"]`) are an error:
 the document could not be read back.
 

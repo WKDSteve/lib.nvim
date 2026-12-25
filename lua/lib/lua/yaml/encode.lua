@@ -131,10 +131,10 @@ end
 ---@return string|nil err
 local function encode_number(n)
   if n ~= n then
-    return nil, "cannot encode NaN"
+    return nil, "cannot encode NaN; give lib.lua.null.NULL or a string"
   end
   if n == math.huge or n == -math.huge then
-    return nil, "cannot encode Infinity"
+    return nil, "cannot encode Infinity; give lib.lua.null.NULL or a string"
   end
   ---@diagnostic disable-next-line: deprecated
   if math.type and math.type(n) == "integer" then
@@ -147,7 +147,8 @@ local function encode_number(n)
   -- A double does not hold every integer up here: an ID read from text has
   -- most likely lost digits already. Past the 64-bit range it is a float.
   if size > 2 ^ 53 and size <= 2 ^ 64 then
-    return nil, ("cannot encode %.17g: integers beyond 2^53 are not exact"):format(n)
+    return nil,
+      ("cannot encode %.17g: integers beyond 2^53 are not exact; give it as a string"):format(n)
   end
   -- The shortest spelling that reads back as the same double.
   local text
@@ -213,10 +214,12 @@ local function encode_scalar(v, literal)
       -- would break onto its own physical line with no key/indent prefix,
       -- producing text `simple_parse` cannot read back -- reject instead of
       -- silently emitting YAML the module's own decoder would choke on.
-      return nil, "cannot encode a string containing a newline in this YAML subset"
+      return nil,
+        "cannot encode a string containing a newline in this YAML subset; remove the line break"
     end
     if v:find("[%z\1-\8\11-\31]") then
-      return nil, "cannot encode a string containing a control character in this YAML subset"
+      return nil,
+        "cannot encode a string containing a control character in this YAML subset; remove it"
     end
     -- Bare flow and tag text is for what was read; a string set since then may
     -- look like one and not read back (`[a`, `!t |`, `!x &y`).
@@ -226,7 +229,10 @@ local function encode_scalar(v, literal)
     end
     return v, nil
   end
-  return nil, "cannot encode scalar of type '" .. t .. "'"
+  return nil,
+    "cannot encode scalar of type '"
+      .. t
+      .. "'; give a string, number, boolean, table or lib.lua.null.NULL"
 end
 
 ---@internal
@@ -243,7 +249,7 @@ local function encode_key(k)
   end
   local s = tostring(k)
   if s:find("[%z\1-\8\10-\31]") then
-    return nil, "cannot encode a key containing a newline or control character"
+    return nil, "cannot encode a key containing a newline or control character; rename the key"
   end
   if
     s == ""
@@ -342,6 +348,42 @@ local function place(path)
 end
 
 ---@internal
+--- Add the place to a "cannot encode" error, in front of its way out. Other
+--- errors name their place themselves.
+---@param err string
+---@param path (string|integer)[]
+---@return string
+local function located(err, path)
+  if err:find("^cannot encode ") == nil then
+    return err
+  end
+  local what, way = err:match("^([^;]*)(.*)$")
+  return what .. " at " .. place(path) .. way
+end
+
+---@internal
+--- The refusal for item `index` of a list whose spellings no longer fit, with
+--- the way out: the caller states the spellings. A list that is a map by now
+--- only takes them once it has forgotten what was read.
+---@param what string
+---@param index any
+---@param path (string|integer)[] # Where the list is
+---@param is_map boolean
+---@return string
+local function moved_refusal(what, index, path, is_map)
+  -- the added key of a list that is a map by now is a string
+  local key = type(index) == "string" and ("%q"):format(index) or tostring(index)
+  return ("cannot write list item %s%s of the list at %s: the list changed since it was read, %s; to write it, "):format(
+    tostring(index),
+    what.item,
+    place(path),
+    what.why
+  ) .. (is_map and "set __yaml_read = nil and" or "set") .. (" a new __yaml_raw table on the list's metatable with [%s] = { value = the item, text = its YAML spelling }, and likewise for every other item whose spelling is to stay"):format(
+    key
+  )
+end
+
+---@internal
 --- A string of a decoded document that has no spelling at this place: it is
 --- new, or it was moved here. One that was only read quoted stays quoted.
 ---@param s string
@@ -361,7 +403,11 @@ local function encode_unspelled(s, out)
   end
   if how == "mixed" and reads_as_list_or_other(s) then
     return nil,
-      ("cannot write %q at %s: the document had it both bare and quoted"):format(s, place(out.path))
+      (
+        "cannot write %q at %s: the document had it both bare and quoted; to write it, give "
+        .. "__yaml_raw[its key or index] = { value = the string, text = its YAML spelling } "
+        .. "on the metatable of the table that holds it (add either if it is missing)"
+      ):format(s, place(out.path))
   end
   local text, err = encode_scalar(s, true)
   if not text then
@@ -403,9 +449,11 @@ end
 ---@param index any
 ---@param quoting table<string, "bare"|"quoted"|"mixed"> # How the list's strings were written
 ---@param strings table<string, "bare"|"quoted"|"mixed">|nil # The same for the document
+---@param path (string|integer)[] # Where the list is
+---@param is_map boolean # The list is a map by now
 ---@return string|nil encoded
 ---@return string|nil err
-local function encode_moved(s, index, quoting, strings)
+local function encode_moved(s, index, quoting, strings, path, is_map)
   local ambiguous = reads_as_list_or_other(s)
   -- The list's own spelling wins; a word it never had is quoted if the
   -- document had it quoted anywhere.
@@ -413,11 +461,8 @@ local function encode_moved(s, index, quoting, strings)
   local how = differs_in_yaml11(s)
     and (quoting[s] or ((elsewhere == "quoted" or elsewhere == "mixed") and "quoted"))
   if ambiguous or how == "mixed" then
-    return nil,
-      ("cannot write list item %s %q: the list changed since it was read, so it is unknown whether it was quoted"):format(
-        tostring(index),
-        s
-      )
+    local what = { item = (" %q"):format(s), why = "so it is unknown whether it was quoted" }
+    return nil, moved_refusal(what, index, path, is_map)
   end
   if how == "quoted" then
     return "'" .. s:gsub("'", "''") .. "'", nil
@@ -454,16 +499,15 @@ end
 ---@param n number
 ---@param index any
 ---@param numbers table<number, string|false> # false: read in forms that differ in type or digits
+---@param path (string|integer)[] # Where the list is
+---@param is_map boolean # The list is a map by now
 ---@return { value: number, text: string }|nil raw # nil: write it the default way
 ---@return string|nil err
-local function moved_number(n, index, numbers)
+local function moved_number(n, index, numbers, path, is_map)
   local text = numbers[n]
   if text == false then
-    return nil,
-      ("cannot write list item %s: the list changed since it was read, and it had %.17g in forms that differ"):format(
-        tostring(index),
-        n
-      )
+    local what = { item = "", why = ("and it had %.17g in forms that differ"):format(n) }
+    return nil, moved_refusal(what, index, path, is_map)
   end
   if text and reads_back_as(text, n) then
     return { value = n, text = text }, nil
@@ -565,7 +609,7 @@ emit_value = function(v, head, width, level, seen, out, raw)
     s, err = encode_scalar(v, out.literal)
   end
   if not s then
-    return err
+    return located(err, out.path)
   end
   out[#out + 1] = pad .. label .. " " .. s
   return nil
@@ -584,7 +628,7 @@ emit_map = function(tbl, width, level, seen, out)
     return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
   end
   if seen[tbl] then
-    return "cannot encode cyclic table"
+    return located("cannot encode cyclic table; remove the reference back", out.path)
   end
   seen[tbl] = true
 
@@ -617,7 +661,7 @@ emit_map = function(tbl, width, level, seen, out)
     -- `[1]` and `["1"]` are one key in the text: it could not be read back
     local name = type(k) == "number" and encode_number(k) or tostring(k)
     if names[name] then
-      return ('cannot write the map at %s: two keys are written as "%s"'):format(
+      return ('cannot write the map at %s: two keys are written as "%s"; rename or remove one of them'):format(
         place(out.path),
         name
       )
@@ -628,18 +672,20 @@ emit_map = function(tbl, width, level, seen, out)
       local key_err
       head, key_err = encode_key(k)
       if not head then
-        return key_err
+        return located(key_err, out.path)
       end
     end
     local raw = raws[k]
     if was_list and type(tbl[k]) == "string" then
-      local text, moved_err = encode_moved(tbl[k], k, was_list.quoting, out.strings)
+      local text, moved_err = encode_moved(tbl[k], k, was_list.quoting, out.strings, out.path, true)
       if not text then
-        return moved_err
+        -- an error of the scalar itself (a newline) is at the item
+        out.path[#out.path + 1] = tostring(k)
+        return located(moved_err, out.path)
       end
       raw = { value = tbl[k], text = text }
     elseif was_list and type(tbl[k]) == "number" then
-      local found, moved_err = moved_number(tbl[k], k, was_list.numbers)
+      local found, moved_err = moved_number(tbl[k], k, was_list.numbers, out.path, true)
       if moved_err then
         return moved_err
       end
@@ -669,7 +715,7 @@ emit_array = function(arr, width, level, seen, out)
     return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
   end
   if seen[arr] then
-    return "cannot encode cyclic table"
+    return located("cannot encode cyclic table; remove the reference back", out.path)
   end
   seen[arr] = true
 
@@ -710,13 +756,15 @@ emit_array = function(arr, width, level, seen, out)
           strings = quoting[item] == nil and strings or nil
           quoting = { [item] = quoting[item] == "quoted" and "quoted" or nil }
         end
-        local text, moved_err = encode_moved(item, i, quoting, strings)
+        local list_path = { unpack(out.path, 1, #out.path - 1) }
+        local text, moved_err = encode_moved(item, i, quoting, strings, list_path, false)
         if not text then
-          return moved_err
+          return located(moved_err, out.path)
         end
         raw = { value = item, text = text }
       elseif changed and type(item) == "number" then
-        local found, moved_err = moved_number(item, i, read.numbers)
+        local list_path = { unpack(out.path, 1, #out.path - 1) }
+        local found, moved_err = moved_number(item, i, read.numbers, list_path, false)
         if moved_err then
           return moved_err
         end
