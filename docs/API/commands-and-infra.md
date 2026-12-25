@@ -53,7 +53,7 @@ routes?: RouteSpec[]                   -- the route tree; each route:
   kv?: KvSpec[]                        -- bare key=value parsing: { key, type?, enum?, default? }
   run: fun(ctx)|string                 -- handler, or a module path required lazily on first dispatch
   desc?, check?: fun(): boolean, string?, bang?, range?, count?, visual?: string[]
-bang?: boolean                         -- verb-level default (explicit route.bang wins if set)
+bang?: boolean                         -- true: every route runs with `!`; unset: only a route with `bang = true` does, the others refuse it (`default` runs with it)
 range?: boolean|integer                -- verb-level default (first route's range wins if unset)
 count?: integer                        -- verb-level :N Verb default (first route's count wins if unset)
 buffer?: true|integer                  -- buffer-local registration

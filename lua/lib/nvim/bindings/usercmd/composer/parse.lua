@@ -189,6 +189,14 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
     return
   end
 
+  -- `!` is one switch for the whole command: Neovim lets it through as soon as one route wants it. The
+  -- others refuse it, as Neovim does for a command without `!`. With an explicit `spec.bang` it is the
+  -- verb's own business.
+  if opts.bang and spec.bang == nil and not route.bang then
+    notify.error(("no ! allowed: :%s"):format(table.concat({ cmd_name, unpack(route.path) }, " ")))
+    return
+  end
+
   local rest = {}
   for i = consumed + 1, #fargs do
     rest[#rest + 1] = fargs[i]

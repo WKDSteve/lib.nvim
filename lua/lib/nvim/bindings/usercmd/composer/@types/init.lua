@@ -87,7 +87,7 @@
 ---@field run    (fun(ctx: Lib.UserCmd.Composer.Ctx): any)|string  # handler, or a module path returning a callable / { run = fn }. Whatever it returns is what `dispatch` returns.
 ---@field desc?  string
 ---@field family? string                             # the help float lists the subcommands of a node under one heading per family (in the order of the spec's `families`, then as they first appear), the ones without a family under "Subcommands" as before. Only the help changes: paths, completion and dispatch do not. A group without a route of its own takes the family of its first route; a node whose subcommands all share one family lists them under "Subcommands"
----@field bang?  boolean                             # honor :Verb! for this route
+---@field bang?  boolean                             # this route takes the `!` of `:Verb!`. Without it the route does not run with a `!`, unless the spec sets `bang`
 ---@field range? boolean|integer
 ---@field count? integer                             # accept a :N Verb count prefix, defaulting to this value when omitted (see nvim_create_user_command's `count`)
 ---@field check? fun(): boolean, string|nil          # optional pre-flight dependency check for THIS route (e.g. "is an external CLI on PATH"), surfaced by handle:check()/composer.checkhealth() alongside run's own resolvability -- a FAILING check is reported there as an error, so this is for a route that is genuinely broken without its dependency. Also read by `<Tab>` completion (composer.complete) to drop this route's literal when it fails -- must be cheap, synchronous and side-effect-free: it can run on every completion request, not just an explicit health check. For a route that is merely one of several interchangeable optional backends (one being absent is not an error, just a narrower feature set), use `available` instead -- it affects completion only, never checkhealth
@@ -100,7 +100,7 @@
 ---@field default? fun(ctx: Lib.UserCmd.Composer.Ctx): any   # handler for the bare `:Verb` (no tokens); its return value is `dispatch`'s
 ---@field routes?  Lib.UserCmd.Composer.Route[]
 ---@field families? string[]                                 # the order the help float lists the routes' `family` headings in; a family not named here follows, in order of first appearance
----@field bang?    boolean                                   # allow the bang form at the command level (default: true if any route uses it)
+---@field bang?    boolean                                   # true: the command takes `!` and every route runs with it, `ctx.bang` says so; false: never. Default nil: `!` is for the routes with `bang = true`, the others refuse it
 ---@field range?   boolean|integer                           # allow a range at the command level
 ---@field count?   integer                                   # allow a :N Verb count prefix at the command level, default value when omitted
 ---@field buffer?  boolean|integer                           # register buffer-locally: true = current buffer, or an explicit bufnr. Default: nil (global)

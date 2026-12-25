@@ -101,6 +101,9 @@ col2 }` — `mode`/`col1`/`col2` filled in whenever a real range was given, so a
 handler can tell charwise/linewise/blockwise Visual selections apart), and
 `ctx.raw` (the untouched nvim callback args).
 
+`:Verb!` is for the routes with `bang = true`. The others do not run with it and
+say so, unless the spec sets `bang` for the whole verb.
+
 ### Buffer-local and count-prefixed commands
 
 `spec.buffer = true` (or an explicit bufnr) registers via

@@ -74,7 +74,9 @@ Each `run` receives a context table:
     ctx.rest    leftover tokens beyond the declared schema (raw; an ArgSpec with
                 `variadic = true` as the LAST arg keeps completing them)
     ctx.path    the literal path that matched, e.g. { "surround" }
-    ctx.bang    true when invoked as :Verb!
+    ctx.bang    true when invoked as :Verb! (only a route with `bang = true`
+                runs with it, or every route with an explicit `spec.bang`; the
+                others say "no ! allowed". `spec.default` always runs)
     ctx.range   { line1, line2, count, range }
     ctx.raw     the untouched nvim callback args
 
