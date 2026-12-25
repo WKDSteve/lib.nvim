@@ -523,4 +523,4 @@ says whether opening a file would run it, and why a `file:` link from a document
 should not be opened.
 
 [`lib.nvim.fs.open.ask_program`](../../lua/lib/nvim/fs/open/ask_program/README.md)
-asks before it does.
+asks before it does, and before anything looks at a path on another computer.
