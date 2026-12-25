@@ -1910,7 +1910,7 @@ local data = {
       kind = "optional",
       status = "present",
       text = "casedesk.nvim shows a stored MCP result and the JSON bodies of log entries through the JSON renderer and filter of data.nvim (`data.format.json`, `data.filter`); without it the JSON is plain and indented.",
-      evidence = { repo = "casedesk.nvim", file = "lua/casedesk/logview/view/filter.lua", also = { "lua/casedesk/ui/mcp.lua" } },
+      evidence = { repo = "casedesk.nvim", file = "lua/casedesk/mcp/json.lua", also = { "lua/casedesk/ui/mcp.lua" } },
     },
     {
       id = "ai>ai-desktop",
