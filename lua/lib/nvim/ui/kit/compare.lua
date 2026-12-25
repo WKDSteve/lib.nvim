@@ -192,6 +192,7 @@ function M.open(opts)
     return out
   end
 
+  local opener = api.nvim_get_current_win() -- gets the focus back
   ---@type table<string, Lib.UI.Kit.Surface>
   local surfaces = {}
   local filtered = items
@@ -236,6 +237,10 @@ function M.open(opts)
   ---synchronously) does not misread this as a user-initiated dismissal.
   local function unmount()
     transitioning = true
+    local had_focus = false
+    for _, s in pairs(surfaces) do
+      had_focus = had_focus or (s and api.nvim_get_current_win() == s.winid)
+    end
     stop_debounce_timer()
     if clear then
       pcall(clear)
@@ -246,6 +251,11 @@ function M.open(opts)
       end
     end
     surfaces = {}
+    -- Neovim gives the focus of a closed float to the window that was entered before it, one of these floats, and
+    -- without that to the first window of the tab page.
+    if had_focus and api.nvim_win_is_valid(opener) then
+      api.nvim_set_current_win(opener)
+    end
     transitioning = false
   end
 

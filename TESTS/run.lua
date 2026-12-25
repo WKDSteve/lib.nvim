@@ -207,6 +207,7 @@ local specs = {
   "ui_kit_close_mode_spec.lua",
   "ui_kit_picker_close_mode_spec.lua",
   "ui_kit_prompt_keeps_cursor_spec.lua",
+  "ui_kit_compare_focus_spec.lua",
   "ui_kit_foreign_prompt_spec.lua",
   "ui_kit_live_input_popup_spec.lua",
   "ui_kit_nul_spec.lua",
