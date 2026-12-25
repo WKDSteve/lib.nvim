@@ -258,13 +258,15 @@ return function(H)
     eq(out, "'" .. key .. "': 1", "indicator key is quoted: " .. vim.inspect(key))
   end
 
-  -- a decoded document stays as it was read, also after its items moved
+  -- a decoded document stays as it was read; moved items are refused, see below
   local doc =
     roundtrip("- [1, 2]\n- !!str x\n- True\n- .inf", "flow, tag, bool and float spellings")
   doc[1], doc[2] = doc[2], doc[1]
-  eq(yaml.encode(doc), "- !!str x\n- [1, 2]\n- True\n- .inf", "moved items are not quoted")
-  doc[1] = "[3]"
-  eq(yaml.encode(doc), "- [3]\n- [1, 2]\n- True\n- .inf", "a new flow text in a decoded document")
+  eq(yaml.encode(doc), nil, "moved items are not guessed")
+  -- under a key the new text is still the source text of a flow collection
+  local keyed = yaml.simple_parse("a: 1")
+  keyed.a = "[3]"
+  eq(yaml.encode(keyed), "a: [3]", "a new flow text under a key of a decoded document")
   -- a new string that only looks like flow or tag text is quoted
   for _, text in ipairs({ "[a", "{a", "!t |", "!x &y", "!t 'x' y", "? [a" }) do
     local decoded = yaml.simple_parse("k: 1\nl:\n  - 2")
@@ -403,4 +405,104 @@ return function(H)
   refused("%YAML 1.2\n---\na: 1", "at line", "directive")
   refused("%TAG ! tag:x,2000:\n---\na: 1", "at line", "tag directive")
   refused("  ---\na: 1", "expected 'key: value'", "indented marker line")
+
+  -- spellings of list items belong to positions: a list that changed since it
+  -- was read is written without them
+  local function parsed(text)
+    return assert(yaml.simple_parse(text))
+  end
+  local function ambiguous(data, label)
+    local out, err = yaml.encode(data)
+    eq(out, nil, label .. ": refused")
+    ok(
+      tostring(err):find("changed since it was read", 1, true) ~= nil,
+      label .. ": " .. tostring(err)
+    )
+  end
+  for label, text in pairs({
+    quoted_first = "- '[1]'\n- [1]\n- x",
+    bare_first = "- [1]\n- '[1]'\n- x",
+    map_value = "a:\n  - '{a: 1}'\n  - {a: 1}",
+    tag = "- x\n- !t y",
+    word = "- x\n- 'True'",
+  }) do
+    local data = parsed(text)
+    eq(yaml.encode(data), text, label .. ": unchanged")
+    local items_of = data.a or data
+    table.remove(items_of, 1)
+    ambiguous(data, label .. ": removed")
+  end
+  local moved = parsed("- '[1]'\n- x")
+  moved[1], moved[2] = moved[2], moved[1]
+  ambiguous(moved, "moved")
+  local added = parsed("- a")
+  added[2] = "[1]"
+  ambiguous(added, "added to a plain list")
+  local edited = parsed("- [1]\n- a")
+  edited[2] = "b"
+  ambiguous(edited, "another item changed")
+  local holed = parsed("- '[1]'\n- x\n- y")
+  holed[2] = nil
+  ambiguous(holed, "a list that became a map")
+  ambiguous({ part = added }, "inside a table built in Lua")
+
+  -- without an ambiguous string the whole list is written, without spellings
+  local plain = parsed("- 1.10\n- 'b'\n- c\n- ~\n- True")
+  table.remove(plain, 5)
+  eq(yaml.encode(plain), "- 1.1\n- b\n- c\n- null", "no spelling moves to another item")
+  local typed = parsed("- '1'\n- 1")
+  typed[1], typed[2] = typed[2], typed[1]
+  eq(yaml.encode(typed), "- 1\n- '1'", "types stay with their values")
+  -- text that cannot have been a bare item is quoted
+  local broken = parsed("- '[a'\n- '- x'\n- 'k: v'\n- x")
+  table.remove(broken)
+  eq(yaml.encode(broken), "- '[a'\n- '- x'\n- 'k: v'", "only quoted text")
+
+  -- YAML 1.1 words stay strings for every reader
+  local words = parsed("- 'yes'\n- on\n- '12:30'\n- x")
+  table.remove(words)
+  eq(yaml.encode(words), "- 'yes'\n- on\n- '12:30'", "as quoted as they were")
+  local both = parsed("- 'yes'\n- yes\n- x")
+  table.remove(both)
+  ambiguous(both, "a word written both ways")
+
+  -- maps among the items do not matter, only that they still are maps
+  local maps = parsed("- '[1]'\n- a: 1\n- b: 2")
+  maps[2], maps[3] = maps[3], maps[2]
+  eq(yaml.encode(maps), "- '[1]'\n- b: 2\n- a: 1", "moved maps")
+  maps[2] = null.NULL
+  ambiguous(maps, "a map replaced by null")
+
+  -- a caller that moves the spellings along with the items keeps them
+  local pruned = parsed("- 1.10\n- [1]\n- '[2]'\n- x")
+  local meta = getmetatable(pruned)
+  local copy, raw = {}, {}
+  for k, v in pairs(meta) do
+    copy[k] = v
+  end
+  for new, old in ipairs({ 1, 3 }) do
+    raw[new] = meta.__yaml_raw[old]
+  end
+  copy.__yaml_raw = raw
+  local smaller = setmetatable({ pruned[1], pruned[3] }, copy)
+  eq(yaml.encode(smaller), "- 1.10\n- '[2]'", "moved spellings are used")
+  smaller[3] = "[3]"
+  ambiguous(smaller, "a new string next to moved spellings")
+
+  -- the depth of the blocks is limited
+  local function levels_deep(levels)
+    local lines = {}
+    for i = 1, levels do
+      lines[i] = string.rep(" ", i - 1) .. "k:"
+    end
+    return table.concat(lines, "\n") .. " 1"
+  end
+  ok(yaml.simple_parse(levels_deep(200)) ~= nil, "200 levels are read")
+  refused(levels_deep(201), "deeper than 200 levels is not supported at line 201", "201 levels")
+  refused(levels_deep(20000), "at line 201", "no stack overflow")
+  refused(
+    "- a:\n" .. levels_deep(300):gsub("[^\n]+", "    %0"),
+    "deeper than 200 levels",
+    "below a list item"
+  )
 end
