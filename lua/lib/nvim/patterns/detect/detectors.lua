@@ -1081,6 +1081,24 @@ local function loops_over(ctx, pick, tbl, key)
   return false
 end
 
+---Is the pick part of the condition of an `if`: `if T[k] then`, `if not (k and T[k]) then`?
+---@param pick Lib.Patterns.Detect.Node
+---@return boolean
+local function in_condition(pick)
+  local node, up = pick, pick:parent()
+  while up do
+    local t = up:type()
+    if t == "if_statement" or t == "elseif_statement" then
+      return up:field("condition")[1] == node
+    end
+    if t ~= "unary_expression" and t ~= "binary_expression" and t ~= "parenthesized_expression" then
+      return false
+    end
+    node, up = up, up:parent()
+  end
+  return false
+end
+
 ---The function (or the file) around a node.
 ---@param node Lib.Patterns.Detect.Node
 ---@return Lib.Patterns.Detect.Node
@@ -1224,6 +1242,7 @@ function M.strategy(ctx)
   end
 
   local used = {} ---@type table<string, { use: string, guarded: boolean, key: string }>
+  local asked = {} ---@type table<string, true>  # `T[key]` seen in the condition of an `if`
   for _, pick in ipairs(picks) do
     local name = pick.tbl
     local key = text(ctx, pick.key)
@@ -1235,6 +1254,9 @@ function M.strategy(ctx)
       and not (state_like(word) and word ~= "mode")
       and not loops_over(ctx, pick.node, name, key)
     then
+      if in_condition(pick.node) then
+        asked[name .. "[" .. key] = true
+      end
       local use, guarded = use_of(ctx, pick.node)
       local known = used[name]
       if use and (not known or (known.use == "returned" and use == "called")) then
@@ -1249,6 +1271,7 @@ function M.strategy(ctx)
   for _, name in ipairs(order) do
     local found = used[name]
     if found then
+      found.guarded = found.guarded or asked[name .. "[" .. found.key] == true
       local confidence = found.use == "returned" and 0.6 or (found.guarded and 0.85 or 0.75)
       hits[#hits + 1] = {
         pattern = "strategy",
