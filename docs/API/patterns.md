@@ -83,7 +83,8 @@ Not a pattern module: it reads Lua code and reports where a pattern is built, by
 Read-only. Details and the measured false-alarm rate: its [README](../../lua/lib/nvim/patterns/detect/README.md).
 
 - `scan(root, opts?) -> findings, stats` — every `*.lua` below `root`; `findings` is a list of
-  `{ pattern, path, line, confidence, uses_lib, module?, variant?, symbol?, reason }`, sorted by path and line;
+  `{ pattern, path, line, confidence, uses_lib, module?, variant?, symbol?, reason, reader? }`, sorted by path and line
+  (`reader = { path, line }`: a registry that another file of the tree reads, raised from 0.6 to 0.9);
   `stats` is `{ files, parsed, skipped }`. `nil, reason` when `root` is no directory or no Lua parser exists.
   `opts`: `patterns`, `min_confidence`, `exclude` (directory names), `max_bytes`.
 - `scan_steps(root, opts?, on_done) -> handle` — the same scan in slices of about 5 ms, for a view inside the editor:

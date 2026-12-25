@@ -45,6 +45,7 @@ Measured on `lib.nvim/lua` (810 files, 2026-12-25, Windows workstation, other wo
 | `pattern` | `registry`, `debounce`, `event_bus`, `retry_backoff`, `state_machine`, `memoize` (`detect.patterns()` lists them with their `lib.nvim` modules) |
 | `path`, `line` | relative to the scanned root (`/` separators), 1-based |
 | `confidence` | 0..1, see below |
+| `reader` | a registry read in another file: `{ path, line }` of the read (`scan` and `scan_steps` only) |
 | `uses_lib` | `true`: the file requires the `lib.nvim` module of the pattern (`module` names it); `false`: built by hand |
 | `variant` | debounce: `trailing`, `generation`, `throttle`; memoize: `ttl`; state_machine: `transitions` |
 | `symbol`, `reason` | the function or variable the finding keys on (for a function without a name, the nearest named one around it); one sentence why |
@@ -72,6 +73,17 @@ Confidence reading: **0.85 and up** the shape is there in full; **0.6 to 0.85** 
 
 A finding is reported once, at the innermost function that holds it: the functions around it do not repeat it, and have a finding of their own only for what lies outside it.
 
+### Across files
+
+A registry nobody reads in its own file (0.6) is looked up in the rest of the tree by `scan` and `scan_steps` (`scan_file` and `scan_source` see one file and stay at 0.6). With a reader elsewhere it goes up to 0.9, and `reader` and `reason` name the place. `min_confidence` is applied after that.
+
+- The written table is known as a field path on a module: `return M`, `M.providers = providers`, `return { providers = providers }`, or a table of another module reached through `require` (`local state = require("state")`, `state.hooks[#state.hooks + 1] = fn`).
+- A reader is another file that gets there through `require` (also `pcall(require, …)`, and locals bound to it, `local list = require("x").list`) and takes an element or a field, loops over the table or hands it on. Writes (`t[k] = v`, `t = {}`, `table.insert(t, v)`) and reads inside `register*`/`unregister*` do not count.
+- Where the module itself is the table (`M[name] = fn`), only an element read with a key of its own (`m[name]`) or a loop counts: `m.name` there is as often a function call.
+- Not followed: a module re-exported by another one, a `require` behind an accessor function, a local that is not exported.
+
+On 2026-12-25 over ten repos this connected one finding (`insights.nvim`, `register_ui` appends to `M.UIS`, read in `bindings/usrcmds.lua`; checked, right) and left seven at 0.6, all bookkeeping (`removers`, `warned`, `wk_applied`, `self.offs`).
+
 Not detectable and not attempted: facade, singleton, adapter (nearly every module is one).
 
 ## Measured on real code
@@ -90,10 +102,12 @@ Run on 2026-12-20 (`scan(<repo>/lua)`, STEVESPC), the findings with `uses_lib = 
 - The prototype of the research (text patterns only) was wrong on 4 of 9 `register*` hits in gitsuite and filetree. Here the four setup functions (`gitsuite/bindings/*`) are not reported; the five real registries are (`TESTS/patterns_detect_spec.lua` builds the nine).
 - A real positive: `filetree.nvim/lua/filetree/roots.lua` as of `6caa8fe` and `9ac48c2` (before the move to `lib.nvim.registry`, `25582b0`) is found as a registry at 0.9 with `uses_lib = false`, from `25582b0` on as `uses_lib = true`.
 
-Limits that remain: the Tree-sitter walk reads one file, so a registry whose reader lives in another file is reported at 0.6 (write-only); a `{ from, to }` list of edges looks like transition rows (reported at 0.5); a get-or-create looks like a memoize. The confidence says so; consumers show it instead of hiding it.
+Limits that remain: a `{ from, to }` list of edges looks like transition rows (reported at 0.5); a get-or-create looks like a memoize. The confidence says so; consumers show it instead of hiding it.
 
 ## Tests
 
 `TESTS/patterns_detect_spec.lua`: a positive and a negative per detector (the negatives are the false alarms of the research), the nine `register*` cases, the `require` forms, `scan` on a temporary tree (skipped directories, sorting, size limit, an unreadable root). Every rule was sabotaged once to see its test go red.
 
 `TESTS/patterns_detect_steps_spec.lua`: `scan_steps` against `scan` on the same tree, progress, cancel (before the first slice, from `on_progress`, while a large file is parsed), a second start, a failing detector, and the processor time of the longest slice over a 750 KB file.
+
+`TESTS/patterns_detect_link_spec.lua`: the second pass, one positive per way from the writer to the reader, the negatives (writes, calls, another module, a shadowing parameter, a test file as reader), `min_confidence` and `scan_steps`.
