@@ -91,4 +91,136 @@ return function(H)
 
   local ok_noop = pcall(telemetry_wrap.teardown)
   H.eq(ok_noop, true, "a second teardown() with nothing set up is a no-op, not an error")
+
+  -- ----------------------------------------------- the module behind a key
+  -- Without a module telemetry stores a key nobody can place: `trim` is a name
+  -- of the aggregate, and `lib.lua.strings` only passes the function on.
+  local wrapped = telemetry_wrap.setup({ namespace = "spec.telemetry_wrap.ids", persist = false })
+  local modules = wrapped.resolved_modules()
+  H.eq(modules.trim, "lib.lua.strings.core", "a function of the aggregate names its module")
+  H.eq(modules["strings.trim"], "lib.lua.strings.core", "a function a module only passes on too")
+  H.eq(modules["dict.keys"], "lib.lua.tables.dict", "a function of a submodule table")
+  H.eq(modules.is_dir, "lib.nvim.fs.is_dir", "a module that is a function")
+  local without = {}
+  for _, key in ipairs(wrapped.wrapped_keys()) do
+    if not modules[key] then
+      without[#without + 1] = key
+    end
+  end
+  H.eq(table.concat(without, " "), "", "no wrapped key is without a module")
+  telemetry_wrap.teardown()
+
+  -- A function from outside lib.nvim has the module of the table it was found in.
+  rawset(lib.dict, "spec_outside", vim.deepcopy)
+  wrapped = telemetry_wrap.setup({ namespace = "spec.telemetry_wrap.outside", persist = false })
+  H.eq(
+    wrapped.resolved_modules()["dict.spec_outside"],
+    "lib.lua.tables.dict",
+    "a function defined elsewhere names the module that offers it"
+  )
+  telemetry_wrap.teardown()
+  rawset(lib.dict, "spec_outside", nil)
+
+  -- ------------------------------------------ the caller's own options hold
+  local some = telemetry_wrap.setup({
+    namespace = "spec.telemetry_wrap.filter",
+    persist = false,
+    wrap_opts = {
+      except = { "snake_case" },
+      filter = function(name)
+        return name == "kebab_case" or name == "snake_case"
+      end,
+    },
+  })
+  H.eq(
+    table.concat(some.wrapped_keys(), " "),
+    "kebab_case strings.kebab_case",
+    "filter and except of the caller still decide what is wrapped"
+  )
+  telemetry_wrap.teardown()
+  local fixed = telemetry_wrap.setup({
+    namespace = "spec.telemetry_wrap.fixed",
+    persist = false,
+    wrap_opts = { module_id = "given" },
+  })
+  H.eq(fixed.resolved_modules().trim, "given", "a module_id of the caller is not replaced")
+  telemetry_wrap.teardown()
+
+  -- --------------------------------- what a wrapped function hands through
+  local function returned(...)
+    return select("#", ...), ...
+  end
+  local thrown = setmetatable({}, {
+    __tostring = function()
+      return "thrown"
+    end,
+  })
+  rawset(lib.dict, "spec_nils", function(...)
+    return nil, 2, nil, select("#", ...), nil
+  end)
+  rawset(lib.dict, "spec_throw", function()
+    error(thrown)
+  end)
+  rawset(lib.dict, "spec_trace", function()
+    return debug.traceback("", 1)
+  end)
+  local _, plain_trace = lib.dict.spec_trace():gsub("\n", "")
+  for _, count_errors in ipairs({ true, false }) do
+    telemetry_wrap.setup({
+      namespace = "spec.telemetry_wrap.through",
+      persist = false,
+      errors = count_errors,
+    })
+    local mode = count_errors and " (errors counted)" or " (counting only)"
+    local n, a, b, c, d, e = returned(lib.dict.spec_nils(nil, 1, nil))
+    H.eq(n, 5, "every return value comes back, a trailing nil included" .. mode)
+    H.ok(
+      a == nil and b == 2 and c == nil and d == 3 and e == nil,
+      "nils in the middle stay" .. mode
+    )
+    local ok_call, err = pcall(lib.dict.spec_throw)
+    H.ok(not ok_call and err == thrown, "a thrown table arrives as the same table" .. mode)
+    if not count_errors then
+      local _, wrapped_trace = lib.dict.spec_trace():gsub("\n", "")
+      H.eq(wrapped_trace, plain_trace, "counting adds no line to a stack trace" .. mode)
+    end
+    telemetry_wrap.teardown()
+  end
+  for _, name in ipairs({ "spec_nils", "spec_throw", "spec_trace" }) do
+    rawset(lib.dict, name, nil)
+  end
+
+  -- ---------------------------------------- counts stored before the modules
+  -- The old wrapper stored the same keys without a module. The new one goes on
+  -- counting under them: one entry per function, with the sum.
+  local telemetry = require("runtime-analysis.telemetry")
+  local dir, namespace = vim.fn.tempname(), "spec.telemetry_wrap.stored"
+  vim.fn.mkdir(dir, "p")
+  local old = telemetry.new({ namespace = namespace, dir = dir })
+  old.wrap(lib.strings, "strings")
+  old.start()
+  lib.strings.trim(" a ")
+  lib.strings.trim(" b ")
+  old.stop()
+  old.flush()
+  old.unwrap()
+  local before = telemetry.load(namespace, { dir = dir })
+  H.eq(before.functions["strings.trim"].calls, 2, "the store of the old wrapper has its calls")
+  H.eq(before.modules["strings.trim"], nil, "and no module for them")
+
+  local new = telemetry_wrap.setup({ namespace = namespace, dir = dir })
+  lib.strings.trim(" c ")
+  new.flush()
+  telemetry_wrap.teardown()
+  local after = telemetry.load(namespace, { dir = dir })
+  H.eq(after.functions["strings.trim"].calls, 3, "old and new calls are one count, none twice")
+  H.eq(after.modules["strings.trim"], "lib.lua.strings.core", "and the key has its module now")
+  local entries = 0
+  for key in pairs(after.functions) do
+    if key:find("trim", 1, true) then
+      entries = entries + 1
+    end
+  end
+  H.eq(entries, 1, "no second entry for the same function")
+  vim.fn.delete(dir, "rf")
 end
