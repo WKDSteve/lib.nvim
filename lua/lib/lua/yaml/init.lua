@@ -2,10 +2,11 @@
 --- Deliberately minimal, dependency-free YAML-ish decoder, pure Lua.
 ---
 --- This is NOT a spec-complete YAML parser. Unsupported on purpose:
----   * anchors/aliases (`&foo`, `*foo`) -- refused
+---   * anchors/aliases (`&foo`, `*foo`), also in flow collections and after a
+---     tag -- refused
 ---   * block scalars (`|`, `>`) -- refused
 ---   * nested sequences on one line (`- - a`) -- refused
----   * multi-document streams (`---` / `...` separators)
+---   * multi-document streams (`---` / `...` at column 0) -- refused
 ---   * flow style (`{a: 1}`, `[1, 2, 3]`) and tags (`!!str`) -- the value is
 ---     the source text as a string; the encoder writes that text back
 ---   * multi-key inline list records: `- a: 1` is supported as a single-key
@@ -143,13 +144,20 @@ local function read_quoted(s)
 end
 
 ---Cut the comment off a flow collection; a `#` inside one of its quoted
----strings is not a comment.
+---strings is not a comment. Also tells whether a node in the collection starts
+---with `&` or `*`: written back with sorted keys, an alias could end up in
+---front of its anchor.
 ---@internal
 ---@param s string
 ---@return string value
 ---@return boolean had_comment
+---@return boolean has_anchor
 local function cut_flow_comment(s)
   local quote = nil
+  -- the last character outside quotes that was not a blank
+  local last, spaced = "", false
+  -- whether `last` is a ':' right behind a quoted key (`{"k":*x}`)
+  local json_colon = false
   local i = 1
   while i <= #s do
     local c = s:sub(i, i)
@@ -160,15 +168,27 @@ local function cut_flow_comment(s)
         i = i + 1
       elseif c == quote then
         quote = nil
+        last, spaced = c, false
       end
     elseif (c == '"' or c == "'") and before:find("^[%[{,:%s]") then
       quote = c
     elseif c == "#" and before:find("^%s") then
-      return trim(s:sub(1, i - 1)), true
+      return trim(s:sub(1, i - 1)), true, false
+    elseif c:find("^%s") then
+      spaced = true
+    else
+      if c == "&" or c == "*" then
+        local after_colon = last == ":" and (spaced or json_colon)
+        if last == "[" or last == "{" or last == "," or after_colon then
+          return s, false, true
+        end
+      end
+      json_colon = c == ":" and (last == '"' or last == "'")
+      last, spaced = c, false
     end
     i = i + 1
   end
-  return s, false
+  return s, false, false
 end
 
 ---Parse the text after `key:` or `- ` (or a whole list item).
@@ -196,9 +216,29 @@ local function parse_scalar(s)
     return value, s:sub(1, last), after ~= "", nil
   end
 
+  -- A tag stays part of the text, but what follows it is read by its own
+  -- rules: a `#` in a quoted string there is not a comment.
+  local tag, node = s:match("^(!%S*%s+)(.*)$")
+  tag, node = tag or "", node or s
+  local head = node:sub(1, 1)
+
   local text, had_comment = s, false
-  if first == "[" or first == "{" then
-    text, had_comment = cut_flow_comment(s)
+  if tag ~= "" and (head == '"' or head == "'") then
+    local value, last = read_quoted(node)
+    if value == nil then
+      return nil, s, false, tostring(last)
+    end
+    local after = trim(node:sub(last + 1))
+    if after ~= "" and after:sub(1, 1) ~= "#" then
+      return nil, s, false, "unexpected text after a quoted scalar"
+    end
+    text, had_comment = tag .. node:sub(1, last), after ~= ""
+  elseif head == "[" or head == "{" then
+    local flow, cut, anchored = cut_flow_comment(node)
+    if anchored then
+      return nil, s, false, "anchors and aliases are not supported"
+    end
+    text, had_comment = tag .. flow, cut
   else
     local at = s:find("%s#")
     if at then
@@ -206,7 +246,7 @@ local function parse_scalar(s)
     end
   end
 
-  if text:find("^[&*]") then
+  if text:find("^[&*]") or (tag ~= "" and head:find("^[&*]")) then
     return nil, text, had_comment, "anchors and aliases are not supported"
   end
   if text:find("^[|>][-+%d]*$") then
@@ -294,17 +334,27 @@ end
 ---@internal
 ---@param text string
 ---@return YamlLine[]|nil lines
----@return boolean|string had_comment_lines Error message when `lines` is nil
+---@return integer|string|nil comment_line First comment line; error message when `lines` is nil
 local function tokenize(text)
   ---@type YamlLine[]
   local lines = {}
-  local lineno, comments = 0, false
+  local lineno, comment_line = 0, nil
   for raw_line in (text .. "\n"):gmatch("(.-)\n") do
     lineno = lineno + 1
     local line = raw_line:gsub("\r$", "")
     local content = trim(line)
+    -- `---` and `...` at column 0 split or end a document; `--- a: 1` would
+    -- otherwise become the key `--- a`.
+    local marker = line:sub(1, 3)
+    if (marker == "---" or marker == "...") and (#line == 3 or line:find("^%s", 4)) then
+      return nil,
+        "multiple documents and document markers ('"
+          .. marker
+          .. "') are not supported at line "
+          .. lineno
+    end
     if content:sub(1, 1) == "#" then
-      comments = true
+      comment_line = comment_line or lineno
     elseif content ~= "" then
       if line:find("^ *\t") then
         return nil, "tab in the indentation at line " .. lineno
@@ -312,13 +362,13 @@ local function tokenize(text)
       lines[#lines + 1] = { indent = leading_spaces(line), content = content, lineno = lineno }
     end
   end
-  return lines, comments
+  return lines, comment_line
 end
 
 ---Remember on `tbl` what a plain Lua table cannot say about its source.
 ---@internal
 ---@param tbl table
----@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_decoded"
+---@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_comment_line"|"__yaml_decoded"
 ---@param key any
 ---@param value any
 local function remember(tbl, field, key, value)
@@ -329,6 +379,10 @@ local function remember(tbl, field, key, value)
   end
   if field == "__yaml_comments" or field == "__yaml_decoded" then
     meta[field] = true
+    return
+  end
+  if field == "__yaml_comment_line" then
+    meta[field] = key
     return
   end
   meta[field] = meta[field] or {}
@@ -368,9 +422,19 @@ function M.simple_parse(text)
     return nil, "invalid input: expected string"
   end
 
-  local lines, comments = tokenize(text)
+  local lines, first_comment = tokenize(text)
   if not lines then
-    return nil, tostring(comments)
+    return nil, tostring(first_comment)
+  end
+  local comment_line = first_comment --[[@as integer|nil]]
+
+  ---@internal
+  ---@param had_comment boolean
+  ---@param lineno integer
+  local function note_comment(had_comment, lineno)
+    if had_comment and (not comment_line or lineno < comment_line) then
+      comment_line = lineno
+    end
   end
 
   local pos = 1
@@ -454,7 +518,7 @@ function M.simple_parse(text)
             if err then
               return fail(err)
             end
-            comments = comments or had_comment
+            note_comment(had_comment, line.lineno)
             local entry = {}
             store_key(entry, key, key_text)
             store(entry, key, v, source)
@@ -464,7 +528,7 @@ function M.simple_parse(text)
             if err then
               return fail(err)
             end
-            comments = comments or had_comment
+            note_comment(had_comment, line.lineno)
             -- `-<tab># x`: the item is a list marker once the comment is gone,
             -- and writing it back (`- -`) would not decode.
             if source == "-" then
@@ -495,7 +559,7 @@ function M.simple_parse(text)
         if err then
           return fail(err)
         end
-        comments = comments or had_comment
+        note_comment(had_comment, line.lineno)
         if source == "" then
           local child, child_err = parse_child(indent, true)
           if child_err then
@@ -523,8 +587,10 @@ function M.simple_parse(text)
     return nil, "bad indentation at line " .. lines[pos].lineno
   end
   remember(result, "__yaml_decoded")
-  if comments then
+  if comment_line then
+    -- `__yaml_comments` stays a plain `true`: consumers compare it.
     remember(result, "__yaml_comments")
+    remember(result, "__yaml_comment_line", comment_line)
   end
   return result, nil
 end

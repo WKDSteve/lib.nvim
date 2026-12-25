@@ -395,8 +395,12 @@ function M.encode(value, opts)
 
   local meta = getmetatable(value)
   if meta and meta.__yaml_comments and not opts.drop_comments then
+    local at = meta.__yaml_comment_line and (" (first at line %d)"):format(meta.__yaml_comment_line)
+      or ""
     return nil,
-      "the source document has comments, which cannot be written back (opts.drop_comments writes without them)"
+      "the source document has comments"
+        .. at
+        .. ", which cannot be written back (opts.drop_comments writes without them)"
   end
 
   if next(value) == nil then

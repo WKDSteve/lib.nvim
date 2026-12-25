@@ -1,8 +1,9 @@
 # `lib.lua.yaml`
 
 A **deliberately minimal**, dependency-free YAML-ish decoder, pure Lua. Not
-spec-complete: no multi-document streams; anchors/aliases, block scalars
-(`|`/`>`) and one-line nested lists (`- - a`) are refused; flow collections
+spec-complete: multi-document streams (`---`/`...`), anchors/aliases (also
+inside flow collections and after a tag), block scalars (`|`/`>`) and one-line
+nested lists (`- - a`) are refused with the line; flow collections
 (`[]`/`{}`) and tags stay strings. See the module doc comment in `init.lua`.
 
 `key: value` needs a blank after the colon (`http://host` and `12:30` are
@@ -14,8 +15,8 @@ value stays a key.
 Decoding and encoding again keeps the data. The spelling of a key or scalar
 the encoder would write differently (`1.10`, `0x1A`, `'quoted'`, `~`) is kept
 on the table's metatable and written back while the value is unchanged.
-Comments are not kept, so encoding a document that had any is an error unless
-`drop_comments = true`. Copying values into new tables loses both.
+Comments are not kept, so encoding a document that had any is an error (naming
+the first comment's line) unless `drop_comments = true`. Copying values into new tables loses both.
 
 ## Usage
 
