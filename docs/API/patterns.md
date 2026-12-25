@@ -86,6 +86,10 @@ Read-only. Details and the measured false-alarm rate: its [README](../../lua/lib
   `{ pattern, path, line, confidence, uses_lib, module?, variant?, symbol?, reason }`, sorted by path and line;
   `stats` is `{ files, parsed, skipped }`. `nil, reason` when `root` is no directory or no Lua parser exists.
   `opts`: `patterns`, `min_confidence`, `exclude` (directory names), `max_bytes`.
+- `scan_steps(root, opts?, on_done) -> handle` — the same scan in slices of about 5 ms, for a view inside the editor:
+  `on_done(findings, stats)` once, `handle:cancel()`, a second start discards the running scan. Further `opts`:
+  `on_progress(done, total, path)`, `key` (scans of different keys run side by side), `budget_ms`, `defer`.
+  `nil, reason` when nothing was started.
 - `scan_file(path, opts?)`, `scan_source(text, opts?)` — one file on disk, one source text (`opts.path` is the path
   reported on the findings).
 - `patterns() -> { { name, modules } }` — the six patterns and the `lib.nvim` modules that count as `uses_lib`.
