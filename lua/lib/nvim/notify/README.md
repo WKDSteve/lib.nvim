@@ -65,8 +65,8 @@ require("lib.nvim.notify").setup({
 
 Without the setting nothing is filtered, `debug` included.
 
-- **Values:** `"debug"`, `"info"`, `"warn"`, `"error"` or the `vim.log.levels`
-  values. There is no `off`: **errors are always shown**. An entry with another
+- **Values:** `"trace"`, `"debug"`, `"info"`, `"warn"`, `"error"` or the
+  `vim.log.levels` values. There is no `off`: **errors are always shown**. An entry with another
   value is ignored, with one warning.
 - **Name of a message:** the notifier's `source`, else its prefix without the
   brackets (`create("[gitsuite]")` is `gitsuite`), else a leading `[name]` in
@@ -138,8 +138,10 @@ popup.clear("myplugin")
 
 A message is recorded in the popup's own history unconditionally --
 `popup.show_history()`/`:Lib notify history`/`:Lib notify last` always have
-the full text -- but is **not** also written to real `:messages` by default:
-there is no Neovim API to add one to `:messages` without a plain `nvim_echo`
+the full text -- but, below ERROR, is **not** also written to real `:messages`
+by default (errors are, shortened to one line that fits the command line, unless
+the call says `messages = false` or `popup.setup({ messages_min_level = false })`
+turns that off). The reason: there is no Neovim API to add one to `:messages` without a plain `nvim_echo`
 also briefly echoing it on screen (`'more'` toggled off around the call, so
 it can at least never block on a `--More--` prompt), and that flash, on top
 of a chip that already showed the same message, read as a second, confusing
@@ -213,6 +215,8 @@ popup.setup({
   toast_min_level = vim.log.levels.INFO, -- below this: history/:messages only, no toast
   timeouts = { [vim.log.levels.ERROR] = 10000 }, -- per-level override, merged in
   history_full = false, -- show_history(): collapsed (default) or full entries
+  messages = false, -- true: every message also goes to :messages
+  messages_min_level = vim.log.levels.ERROR, -- from this level on also to :messages; false: off
   fallback_toast = true, -- without ui.nvim: multi-line as lib's toast; false = vim.notify
   fallback_toast_max = 3, -- most such toasts on screen; a newer one closes the oldest
 })
@@ -223,7 +227,8 @@ popup.deliver(msg, vim.log.levels.WARN, { max_lines = 4, toast_max_bytes = 500 }
 
 `toast_min_level` is what keeps a chatty plugin (dozens of `lib_notify` call
 sites at INFO) from spamming the corner: below it, the message is still
-recorded in history/`:messages`, it just never becomes a toast (and, since
+recorded in the history (and in `:messages` where the rules above say so), it just
+never becomes a toast (and, since
 either would still be a visible popup on a plain UI, never falls back to
 plain `vim.notify` either).
 
@@ -242,7 +247,9 @@ module load (`local notify = require("lib.nvim.notify").create("[p]")`, the
 common style across these plugins) still picks up a default set later --
 exactly the load-time-binding trap this module's own popup code warns about
 elsewhere, closed one layer up. A `create(prefix, { popup = false })` still
-wins over the global default for a notifier that wants to opt out.
+wins over the global default for a notifier that wants to opt out. The
+`lib.nvim.notify.safe` functions and notifiers always use `vim.notify`; the
+default does not apply to them.
 
 ### Full text: `expand_last()` and the history's `<C-s>` toggle
 
@@ -377,7 +384,7 @@ safe_notify.error("Safe error message")
 Properties:
 
 * the prefix is normalized once
-* identical API to normal notifiers (`info`, `warn`, `error`, `debug`)
+* `notify`, `info`, `warn`, `error` and `debug` as on a normal notifier (no `once`, no `success`, no popup delivery)
 * internally always `vim.schedule`
 * no duplicate prefixes possible
 
@@ -393,8 +400,8 @@ Properties:
 
 Both variants are fully compatible and can be used in parallel within the same project.
 
-```vim
- Standard usage (as before)
+```lua
+-- Standard usage (as before)
 local notify = require("lib.nvim.notify").create("[plugin]")
 notify.info("Standard notification")
 
