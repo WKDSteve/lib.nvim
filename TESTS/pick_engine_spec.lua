@@ -3,7 +3,9 @@
 
 ---@diagnostic disable: need-check-nil, missing-fields
 
-return function(H)
+---@param H table
+---@param later fun(undo: fun())  `undo` runs at the end of the spec, also when a part of it fails.
+local function parts(H, later)
   local ok = H.ok
   ---H.eq, for tables by what is in them.
   local function eq(got, want, msg)
@@ -84,6 +86,12 @@ return function(H)
       end
       local fine, err = pcall(fn)
       table.remove(package.loaders, 2)
+      -- a module that failed while it was loaded leaves an entry, which a later require() takes for a loop
+      for name in pairs(package.loaded) do
+        if name:match("^telescope") then
+          package.loaded[name] = nil
+        end
+      end
       for name, mod in pairs(kept) do
         package.loaded[name] = mod
       end
@@ -120,15 +128,19 @@ return function(H)
   -- what an adapter reports: a stand-in for the one of telescope
   do
     local adapter, call = "lib.nvim.pick.engines.telescope", nil
-    local kept = package.loaded[adapter]
-    package.loaded[adapter] = {
+    local stand_in = {
       open = function(c)
         call = c
         return { close = function() end }
       end,
     }
     local engines = require("lib.nvim.pick.engines")
-    local fine, err = pcall(H.with_patched, engines, "missing", function() end, function()
+    local function with_stand_in(fn)
+      H.with_patched(package.loaded, adapter, stand_in, function()
+        H.with_patched(engines, "missing", function() end, fn)
+      end)
+    end
+    with_stand_in(function()
       local sels = {}
       local opts = ends({
         engine = "telescope",
@@ -161,8 +173,208 @@ return function(H)
       eq(call, nil, "select without rows opens nothing")
       eq(log, { "choice nil nil" })
     end)
-    package.loaded[adapter] = kept
-    assert(fine, err)
+
+    -- a list from its opening to its end
+    local place, closed ---@type { current?: integer, marked: integer[] }, integer
+    stand_in.open = function(c)
+      call, place, closed = c, { current = nil, marked = {} }, 0
+      return {
+        current = function()
+          return place.current
+        end,
+        marked = function()
+          return vim.list_slice(place.marked)
+        end,
+        query = function()
+          return "typed"
+        end,
+        close = function()
+          closed = closed + 1
+          call.closed()
+        end,
+      }
+    end
+    local A = { id = "a", name = "Anna", word = "first" }
+    local B = { id = "b", name = "two\nlines\tand a tab", word = "second" }
+    local C = { id = "c", name = "Anna", word = "third" }
+    ---@param more? table
+    ---@return Lib.Pick.Handle
+    local function open(more)
+      log = {}
+      local handle, why = pick.list(vim.tbl_extend("force", {
+        engine = "telescope",
+        title = "People",
+        items = { A, B, C },
+        key = function(i)
+          return i.id
+        end,
+        format = function(i)
+          return { { "> ", "Comment" }, { i.name } }
+        end,
+        text = function(i)
+          return i.word
+        end,
+        on_select = function(item, sel)
+          log[#log + 1] = { "select", item.id, #sel.marked, #sel.items }
+        end,
+        on_cancel = function()
+          log[#log + 1] = "cancel"
+        end,
+      }, more or {}))
+      return assert(handle, why)
+    end
+    local function settle()
+      vim.wait(20)
+    end
+    with_stand_in(function()
+      -- what the engine is handed
+      open({ query = "an", cursor_key = "b" })
+      eq({ call.title, call.query, call.cursor, call.marks }, { "People", "an", 2, true })
+      eq(call.rows[1], { index = 1, shown = "> Anna", ordinal = "first" }, "shown and matched")
+      eq(call.rows[2].shown, "> two lines and a tab", "a row is one line")
+      open({ marks = false, cursor_key = "gone" })
+      eq({ call.marks, call.cursor }, { false, nil }, "no marks, a key that is not there")
+      call.choose(1, { 2, 3 })
+      settle()
+      eq(
+        log,
+        { { "select", "a", 0, 1 } },
+        "marks = false: what an engine marked all the same is out"
+      )
+      pick.list(ends({ engine = "telescope", items = { "x", 7 }, cursor_key = 7 }))
+      eq({ call.title, call.cursor }, { "Pick", 2 }, "without a title and a key")
+      eq(call.rows[2], { index = 2, shown = "7", ordinal = "7" }, "without a format")
+      open({ text = false })
+      eq(call.rows[3].ordinal, "> Anna", "without a text what is shown is matched")
+
+      -- the handle of an open list
+      local handle = open()
+      eq({ handle.current(), handle.marked(), handle.is_closed() }, { nil, {}, false })
+      place.current, place.marked = 2, { 3, 1 }
+      eq(handle.current(), B)
+      eq(handle.marked(), { A, C }, "in the order of the list")
+
+      -- a choice: once the engine is done, by its row and not by its text
+      call.choose(3, { 3, 1 })
+      eq(log, {}, "not inside the call of the engine")
+      eq(
+        { handle.is_closed(), handle.current(), handle.marked() },
+        { true, nil, {} },
+        "over at once"
+      )
+      call.closed()
+      settle()
+      eq(log, { { "select", "c", 2, 2 } }, "one end, the window that goes is none")
+
+      -- <CR> on a list without a row under the cursor is no answer
+      open()
+      call.choose(nil, {})
+      settle()
+      eq(log, {}, "nothing to choose")
+      call.closed()
+      call.closed()
+      settle()
+      eq(log, { "cancel" }, "a dismissal, told once")
+      open({ on_cancel = false }) -- a caller that does not ask for it
+      call.closed()
+      settle()
+
+      -- closed by the caller
+      handle = open()
+      handle.close()
+      handle.close()
+      settle()
+      eq({ closed, handle.is_closed(), log }, { 1, true, {} }, "close(): once, and silent")
+      call.choose(1, {})
+      settle()
+      eq(log, {}, "an answer that was on its way is none")
+
+      -- actions: in the order of their names, with a description, and a handle that has nothing left to change
+      local got
+      open({
+        actions = {
+          zip = { key = "<M-z>", desc = "Zip it", fn = function() end },
+          add = {
+            key = "<M-a>",
+            fn = function(sel, h)
+              h.set_items({ A })
+              h.close()
+              got = { sel.current.id, #sel.items, h.is_closed() }
+            end,
+          },
+        },
+      })
+      eq({ call.keys[1].key, call.keys[1].desc }, { "<M-a>", "add" })
+      eq({ call.keys[2].key, call.keys[2].desc }, { "<M-z>", "Zip it" })
+      local asked = call
+      call.choose(2, {}, call.keys[1].run)
+      settle()
+      eq(got, { "b", 1, true })
+      eq(
+        { call == asked, closed, log },
+        { true, 0, {} },
+        "nothing opened, nothing closed, no other end"
+      )
+
+      -- set_items: the list closes and opens in the same place
+      handle = open()
+      place.current = 2
+      local old = call
+      handle.set_items({ C, B })
+      settle()
+      ok(call ~= old, "opened again")
+      eq(
+        { call.title, call.query, call.cursor },
+        { "People", "typed", 2 },
+        "typed words and cursor stay"
+      )
+      eq(#call.rows, 2)
+      eq({ log, handle.is_closed() }, { {}, false }, "no end")
+      handle.set_items({ A, B, C }, { cursor_key = "c" })
+      eq(call.cursor, 3, "a cursor that is asked for")
+      old.choose(1, {})
+      settle()
+      eq(log, {}, "the list that was replaced answers no more")
+      call.choose(1, {})
+      settle()
+      eq(log, { { "select", "a", 0, 1 } })
+      old = call
+      handle.set_items({ B })
+      ok(call == old, "over: nothing opens")
+
+      -- it does not open again: dismissed, and said why
+      handle = open()
+      local opens, said = stand_in.open, {}
+      H.with_patched(vim, "notify", function(text)
+        said[#said + 1] = text
+      end, function()
+        H.with_patched(stand_in, "open", function()
+          error("broken\ntrace", 0)
+        end, function()
+          handle.set_items({ A })
+        end)
+        settle()
+      end)
+      eq(stand_in.open, opens)
+      eq(log, { "cancel" }, "not opened again: one end")
+      eq(#said, 1)
+      has(said[1], "telescope did not open the list again (broken")
+
+      -- select: the item and its index, also for equal texts
+      log = {}
+      pick.select(
+        { "same", "same" },
+        { engine = "telescope", prompt = "P", initial_index = 2 },
+        choice
+      )
+      eq({ call.title, call.cursor, call.rows[2].shown }, { "P", 2, "same" })
+      call.choose(2, {})
+      settle()
+      pick.select({ "same" }, { engine = "telescope" }, choice)
+      call.closed()
+      settle()
+      eq(log, { "choice same 2", "choice nil nil" })
+    end)
   end
 
   -- fzf-lua without the program, and a call of it that is over at once (it reports its errors itself)
@@ -174,12 +386,15 @@ return function(H)
       coroutine.resume(co)
       return co
     end
-    local kept = {}
     for name, mod in pairs(loaded) do
-      kept[name], package.loaded[name] = package.loaded[name] or false, mod
+      local kept = package.loaded[name]
+      package.loaded[name] = mod
+      later(function()
+        package.loaded[name] = kept
+      end)
     end
     local there = 0
-    local fine, err = pcall(H.with_patched, vim.fn, "executable", function()
+    H.with_patched(vim.fn, "executable", function()
       return there
     end, function()
       eq(select(2, pick.serves("fzf-lua")), "fzf-lua: the program fzf is not installed")
@@ -190,26 +405,33 @@ return function(H)
       eq(why, "fzf-lua: failed to open (fzf-lua opened nothing)")
       quiet(before, "a call of fzf-lua that is over")
 
-      local actions
-      loaded["fzf-lua"].fzf_exec = function(_, o)
-        actions = o.actions
+      local actions, lines, exec
+      loaded["fzf-lua"].fzf_exec = function(l, o)
+        lines, exec, actions = l, o, o.actions
         return coroutine.create(function() end)
       end
       local sel
       pick.list(ends({
         engine = "fzf-lua",
+        title = "T",
+        query = "q",
+        cursor_key = "b",
+        actions = {
+          a = { key = "<M-a>", fn = function() end },
+          b = { key = "<C-CR>", fn = function() end },
+        },
         on_select = function(_, s)
           sel = s
         end,
       }))
+      eq(lines, { "a\t1", "b\t2" }, "a row and its hidden place")
+      eq({ exec.prompt, exec.query, exec.keymap.fzf.load }, { "T> ", "q", "pos(2)" })
+      eq(exec.fzf_opts["--multi"], true)
+      eq({ type(actions["alt-a"]), type(actions["ctrl-enter"]) }, { "function", "function" })
       actions.default({ "b\t2", "a\t1" })
       vim.wait(50)
       eq({ sel.current, sel.items }, { "a", { "a", "b" } }, "marked in another order")
     end)
-    for name in pairs(loaded) do
-      package.loaded[name] = kept[name] or nil
-    end
-    assert(fine, err)
   end
 
   -- ── what the small adapters do not have ─────────────────────────────────────
@@ -316,6 +538,7 @@ return function(H)
     }
     -- an old one, without `serves`: it never gets a call that names an engine
     local off = pick.register("old", provider)
+    later(off)
     eq(pick.serves("kit"), true, "an old provider: lib.nvim answers itself")
     pick.list(ends({ engine = "kit" })).close()
     has(select(2, pick.list(ends({ engine = "native" }))), "native: only a pickers.nvim")
@@ -338,6 +561,7 @@ return function(H)
       end
     end
     off = pick.register("new", provider)
+    later(off)
     ok(pick.list(ends({ engine = { "snacks", "native", "telescope" } })), "the first that is there")
     eq(#got, 1)
     eq(got[1].engine, "native", "the provider gets one name")
@@ -410,7 +634,11 @@ return function(H)
 
   -- without `engine` the module that serves it is not even loaded, and a reopened list has its first query
   do
+    local kept = package.loaded["lib.nvim.pick.engines"]
     package.loaded["lib.nvim.pick.engines"] = nil
+    later(function()
+      package.loaded["lib.nvim.pick.engines"] = kept
+    end)
     local got = {}
     local off = pick.register("p", {
       list = function(o)
@@ -423,6 +651,7 @@ return function(H)
         }
       end,
     })
+    later(off)
     pick.list(ends({ query = "first" })).set_items({ "c" })
     eq({ got[1].query, got[2].query }, { "first", "first" })
     eq(package.loaded["lib.nvim.pick.engines"], nil)
@@ -433,6 +662,9 @@ return function(H)
   do
     local closing = require("lib.nvim.pick.engines.closing")
     local get_mode, told = vim.api.nvim_get_mode, 0
+    later(function()
+      vim.api.nvim_get_mode = get_mode
+    end)
     local function tell()
       told = told + 1
     end
@@ -470,6 +702,9 @@ return function(H)
   do
     vim.wait(20) -- what the parts above have said on purpose is out by then
     local notify, notes = vim.notify, {}
+    later(function()
+      vim.notify = notify
+    end)
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.notify = function(text)
       notes[#notes + 1] = text
@@ -502,6 +737,7 @@ return function(H)
         got = o
       end,
     })
+    later(off)
 
     log = {}
     pick.select({ "a", "b" }, {}, function(item)
@@ -563,6 +799,9 @@ return function(H)
   -- ── the fake, and health ────────────────────────────────────────────────────
   do
     local fake = pick.testing.fake()
+    later(function()
+      fake:restore()
+    end)
     fake:engines({ telescope = "not here", snacks = false })
     eq({ pick.serves({ "telescope", "snacks" }) }, {
       false,
@@ -583,5 +822,36 @@ return function(H)
     has(text, "engine `telescope` cannot be used: telescope: not here")
     has(text, "engine `kit` can be used")
     fake:restore()
+  end
+end
+
+return function(H)
+  local pick = require("lib.nvim.pick")
+  require("lib.nvim.pick.engines")
+  ---What the stand-ins of this spec take the place of.
+  local function world()
+    local out = { notify = vim.notify, mode = vim.api.nvim_get_mode, answers = pick.available() }
+    out.executable, out.ui_select = vim.fn.executable, vim.ui.select
+    for name, mod in pairs(package.loaded) do
+      if name:match("^telescope") or name:match("^fzf%-lua") or name == "lib.nvim.pick.engines" then
+        out[name] = mod
+      end
+    end
+    return out
+  end
+
+  local before, undo = world(), {}
+  local fine, err = pcall(parts, H, function(fn)
+    undo[#undo + 1] = fn
+  end)
+  for i = #undo, 1, -1 do
+    undo[i]()
+  end
+  if not fine then
+    error(err, 0)
+  end
+  local after = world()
+  for name, value in pairs(vim.tbl_extend("keep", {}, before, after)) do
+    H.ok(before[name] == value and after[name] == value, "a stand-in is left: " .. name)
   end
 end
