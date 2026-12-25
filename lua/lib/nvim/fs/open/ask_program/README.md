@@ -23,9 +23,16 @@ asked about before anything looks at it, with the name of the computer: on
 Windows the look alone signs in there. If it turns out to be a program, the
 question above follows. The computers the user works on are not asked about.
 
+| System | Asked about |
+| --- | --- |
+| Windows | a path and a `file:` address on another computer |
+| WSL | such an address; `//server/x` only when Linux has no such file, as the text then reaches `xdg-open` as it is |
+| Linux, macOS | `file://server/x`; `//server/x` is an ordinary path there |
+
 | Option | Meaning |
 | --- | --- |
 | `own` | paths on the computers the user works on; default: the current file and the working directory. One that is not clearly named never counts |
+| `system` | `"windows"`, `"wsl"` or `"other"`; default: the one Neovim runs on |
 | `host_asked` | `true`: the user has already said yes to the computer of this very path. For a caller that looks at the path itself, and so has to ask first: nobody is asked twice |
 
 | Return | Meaning |
