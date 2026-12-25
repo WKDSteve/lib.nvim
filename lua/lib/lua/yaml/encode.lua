@@ -207,7 +207,10 @@ local function encode_scalar(v, literal)
     if v:find("[%z\1-\8\11-\31]") then
       return nil, "cannot encode a string containing a control character in this YAML subset"
     end
-    if needs_quoting(v) or (literal and reads_as_other(v)) then
+    -- Bare flow and tag text is for what was read; a string set since then may
+    -- look like one and not read back (`[a`, `!t |`, `!x &y`).
+    local broken = not literal and M._reads_back and v:find("^[%[{!?]") and not M._reads_back(v)
+    if needs_quoting(v) or (literal and reads_as_other(v)) or broken then
       return "'" .. v:gsub("'", "''") .. "'", nil
     end
     return v, nil

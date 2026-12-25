@@ -326,6 +326,12 @@ local function parse_scalar(s)
   return text, text, had_comment, nil
 end
 
+-- The encoder cannot require this module; it gets the question answered here.
+encode._reads_back = function(s)
+  local value, _, _, err = parse_scalar(s)
+  return err == nil and value == s
+end
+
 ---Split `key: rest`. Returns nothing when `content` is not a mapping entry.
 ---@internal
 ---@param content string Trimmed
