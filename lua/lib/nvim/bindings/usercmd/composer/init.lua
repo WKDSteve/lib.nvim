@@ -343,11 +343,15 @@ function M.document(path)
   return docgen.write(entries, path or registry.docs.path, registry.docs.mode)
 end
 
---- Configure docs defaults (output path + write mode).
+--- Configure docs defaults (output path + write mode) and the help float. A
+--- section that is left out stays as it is; a `docs` table replaces the docs
+--- options, so `docs = {}` brings the built-in ones back.
 ---@param opts? Lib.UserCmd.Composer.SetupOpts
 function M.setup(opts)
   opts = opts or {}
-  registry.configure(opts.docs)
+  if opts.docs ~= nil then
+    registry.configure(opts.docs)
+  end
   if opts.help ~= nil then
     require("lib.nvim.bindings.usercmd.composer.help").setup(opts.help)
   end
