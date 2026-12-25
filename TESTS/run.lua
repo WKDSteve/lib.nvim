@@ -377,6 +377,7 @@ local specs = {
   "net_server_async_spec.lua",
   "diffmode_spec.lua",
   "image_preview_cells_spec.lua",
+  "image_preview_draw_spec.lua",
   "root_policy_spec.lua",
   "net_paginate_spec.lua",
   "trash_restore_spec.lua",

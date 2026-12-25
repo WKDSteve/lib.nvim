@@ -33,6 +33,7 @@ where those work fine (Kitty-capable terminals).
 image_preview.detect()      --> "images.nvim" | "snacks" | "image.nvim" | nil
 image_preview.available()   --> boolean, i.e. detect() ~= nil
 image_preview.preview(path) --> ok: boolean, err: string|nil
+image_preview.draw(path, winid, opts) --> handle | nil, err: string|nil
 ```
 
 `preview(path)` opens a centered floating window (80% of the editor, clamped
@@ -54,3 +55,28 @@ placement down cleanly — each provider needs different cleanup:
 Every failure path (missing provider, a provider erroring on `path`) closes
 whatever window/buffer it already created and returns `false, err` rather
 than leaving a half-open float behind.
+
+## Drawing into a window you already have
+
+`draw(path, winid, opts)` puts an image, or the first page of a PDF, into an existing window (`0` =
+the current one). The window and its buffer stay yours: nothing is opened, closed or mapped.
+
+```lua
+local drawn, err = image_preview.draw(path, win, {
+  on_done = function(ok, why) end, -- outcome, once
+  on_ready = function() end,       -- the picture comes next: remove a placeholder line here
+})
+if drawn then
+  drawn.clear() -- take the picture away again
+end
+```
+
+`nil, err` means nothing was drawn and `on_done` will not run. With a handle, `on_done` runs once
+unless `clear()` came first. The picture is also removed when its window closes. Call `clear()`
+before drawing something else into the same window.
+
+| Provider | Image | PDF, first page | Notes |
+| --- | --- | --- | --- |
+| images.nvim | yes | yes, with pdfport.nvim and poppler's `pdftoppm` | through `images.integrations.picker`; refused on a terminal it does not know to show images (`display.assume_supported`). One overlay for the terminal: `clear()` removes what is showing, and a newer draw supersedes a pending one. `position`, `scale`, `inset`, `page`, `dpi` apply here only |
+| image.nvim | yes | no | renders over the window's current buffer |
+| snacks.nvim | no | no | draws by opening the file in its own buffer, so it cannot draw into a given window |
