@@ -513,12 +513,12 @@ local function store(tbl, key, value, text)
   tbl[key] = value
   -- The encoder writes a decoded document bare where the strict form would
   -- quote, so a quoted `'[1]'` or `'True'` has to be remembered as well.
-  -- A bare YAML 1.1 word is noted too: the same word quoted elsewhere must not
-  -- take it along.
+  -- A string that reads differently bare or quoted is always noted: a quoted
+  -- `'{a: 1}'` is what the encoder writes anyway, but it must not count as bare.
   if
     encode._scalar(value) ~= text
     or encode._bare(value) ~= text
-    or (type(value) == "string" and encode._yaml11(value))
+    or (type(value) == "string" and encode._ambiguous(value))
   then
     remember(tbl, "__yaml_raw", key, { value = value, text = text })
   end
