@@ -17,6 +17,17 @@
 ---@field ignore_case? boolean Fold letter case before comparing. Default: `lib.nvim.cross.platform.case_blind()`.
 ---@field realpath? boolean Resolve symlinks and 8.3 names via `uv.fs_realpath`. Default false (no syscalls).
 
+---A buffer of a renamed entry (`lib.nvim.fs.moved_buffers`).
+---@class Lib.Fs.MovedBuffer
+---@field buf integer
+---@field name string the name it has before the rename
+---@field to string the name it gets
+
+---A buffer that still has the old name: another one has the new name.
+---@class Lib.Fs.LeftBuffer: Lib.Fs.MovedBuffer
+---@field modified boolean whether it has unsaved changes
+---@field text string all of it as one line, for a message
+
 --- CDX: fictional grouping — there is no `lib.nvim.fs.query` module. Only the
 --- CDX: stale `Lib.Fs` aggregate references it. `Lib.Fs.IsSubpathOpts` above
 --- CDX: is real and stays.

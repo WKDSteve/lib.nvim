@@ -30,6 +30,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        complete_path .......................... |lib.nvim-fs-complete_path|
        foreign_host ............................ |lib.nvim-fs-foreign_host|
        entry_key .................................. |lib.nvim-fs-entry_key|
+       moved_buffers .......................... |lib.nvim-fs-moved_buffers|
   5. Root discovery .................................. |lib.nvim-fs-roots|
        find_root ................................ |lib.nvim-fs-find_root|
        find_upward_dir ....................... |lib.nvim-fs-find_upward_dir|
@@ -295,6 +296,28 @@ Make the key before the entry is renamed. >lua
     local entry_key = require("lib.nvim.fs.entry_key")
     entry_key("/link/a.md")               -- "/real/a.md"
     entry_key("oil:///link/a.md")         -- unchanged
+<
+------------------------------------------------------------------------------
+moved_buffers.plan({from}, {to}, {folders})      *lib.nvim-fs-moved_buffers*
+moved_buffers.follow({plan}, {settle})
+
+The open buffers of a file or folder that is renamed. `plan` is called before
+the rename and answers a list of `{ buf, name, to }`, also for a buffer that
+was opened through a link; it changes nothing. `follow` is called after it and
+gives the buffers their new names. Unsaved changes stay; every other loaded
+buffer is read again, or handed to {settle} instead.
+
+`follow` answers the buffers that keep the old name, because another buffer has
+the new one (|E95|), as `{ buf, name, to, modified, text }`, and the number of
+those that have the new name. It says nothing itself. >lua
+
+    local moved = require("lib.nvim.fs.moved_buffers")
+    local plan = moved.plan(from, to)
+    if vim.uv.fs_rename(from, to) then
+      for _, item in ipairs((moved.follow(plan))) do
+        vim.notify(item.text, vim.log.levels.WARN)
+      end
+    end
 <
 ==============================================================================
 5. ROOT DISCOVERY                                       *lib.nvim-fs-roots*
