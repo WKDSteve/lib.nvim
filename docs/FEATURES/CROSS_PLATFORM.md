@@ -91,8 +91,8 @@ expansion — for the parts of a path pipeline that must not touch disk.
 
 `unify_slashes` always converts `\` → `/`; `normalize` goes the other
 direction, rewriting to the current OS's native separator. `collapse_dots`
-lexically resolves `.`/`..` segments (known gap: no UNC-prefix
-special-casing).
+lexically resolves `.`/`..` segments and keeps the
+`//server/share` of a path on Windows.
 
 ## WSL path conversion
 

@@ -19,9 +19,8 @@ could never be found again.
 Built from `lib.nvim.cross.fs.separators.{unify_slashes,drive_upper}`.
 Deliberately does **not** route through
 [`collapse_dots`](../../cross/fs/separators/README.md) for the repeated-slash
-step: that module has a confirmed gap where it doesn't special-case a UNC
-prefix and would corrupt one (`//server/share` → `/server/share`). This
-module keeps its own guarded collapse instead.
+step: that one keeps a `//server/share` on Windows only. This module keeps its
+own collapse instead.
 
 ## Usage
 

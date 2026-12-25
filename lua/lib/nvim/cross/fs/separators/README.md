@@ -32,7 +32,7 @@ sep.collapse_dots("a/./b/../c")     --> "a/c"
 sep.drive_upper("c:/repos")         --> "C:/repos"
 ```
 
-## `collapse_dots(path) -> string`
+## `collapse_dots(path, opts?) -> string`
 
 Lexically collapses `.` (drop) and `..` (pop the previous segment) plus
 repeated separators, returning **forward-slash** form (it unifies the input
@@ -57,13 +57,10 @@ pure helpers (`validate`, `detect_root`, `split_segments`, `is_drive_prefix`,
 `collapse_segments`, `join`) that the returned function only orchestrates, so
 each step can be tested or modified in isolation.
 
-> **Known gap:** `collapse_dots` does not special-case a UNC prefix
-> (`//server/share/...`) — `detect_root` only recognizes a single leading `/`,
-> so a UNC path's double leading slash currently collapses to one, corrupting
-> it. No current caller passes UNC paths through `collapse_dots`, so this is
-> tracked but not yet fixed. `lib.nvim.fs.normkey` needs UNC-safe repeated-slash
-> collapsing and deliberately does its own (guarded) collapse instead of
-> routing through this function — see its README.
+On Windows `//server/share` is a root too: it stays, and a `..` right after it is a
+no-op. Everywhere else `//x` is an ordinary path and becomes `/x`. A second argument
+`{ win = true|false }` decides instead of the system; see
+[its README](collapse_dots/README.md#shares).
 
 ## `drive_upper(path) -> string`
 

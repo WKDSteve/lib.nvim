@@ -221,9 +221,9 @@ lib.nvim.cross.fs.separators.unify_slashes : return function(path: string): stri
 lib.nvim.cross.fs.separators.normalize : return function(path: string): string|nil
   -- rewrites every separator to the current OS's native form (opposite direction from unify_slashes)
 
-lib.nvim.cross.fs.separators.collapse_dots : return function(path: string): string
+lib.nvim.cross.fs.separators.collapse_dots : return function(path: string, opts?: { win?: boolean }): string
   -- lexically collapses ./ .. segments and repeated separators, unifying to /
-  -- preserves POSIX root / and Windows C: prefix; known gap: no UNC-prefix special-casing
+  -- preserves POSIX root / and Windows C: prefix; on Windows (or with opts.win) also //server/share
 
 lib.nvim.cross.fs.separators.drive_upper : return function(path: string): string
   -- uppercases a bare Windows drive-letter prefix; no-op on POSIX/UNC/relative paths
