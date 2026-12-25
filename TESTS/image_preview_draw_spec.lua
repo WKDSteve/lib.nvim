@@ -153,6 +153,135 @@ return function(H)
     vim.api.nvim_win_close(other, true)
     eq(cleared, 2, "image.nvim: cleared when the window closes")
 
+    -- a cleared handle takes its WinClosed watcher with it
+    local function watchers()
+      return #vim.api.nvim_get_autocmds({ group = "lib_nvim_image_preview", event = "WinClosed" })
+    end
+    local before = watchers()
+    ip.draw("C:/x/f.png", win).clear()
+    eq(watchers(), before, "image.nvim: no watcher left after clear()")
+
+    -- a callback of the caller that throws leaves no picture without a handle
+    cleared = 0
+    local fine, got, ready_err = pcall(ip.draw, "C:/x/g.png", win, {
+      on_ready = function()
+        error("boom in on_ready")
+      end,
+    })
+    H.ok(fine, "image.nvim: a throwing on_ready does not escape: " .. tostring(got))
+    eq(got, nil, "image.nvim: throwing on_ready: no handle")
+    H.ok(
+      ready_err:find("boom in on_ready", 1, true) ~= nil,
+      "image.nvim: throwing on_ready: reason"
+    )
+    eq(cleared, 1, "image.nvim: throwing on_ready: the loaded image is cleared")
+
+    local schedule, later = vim.schedule, {}
+    vim.schedule = function(fn)
+      later[#later + 1] = fn
+    end
+    local done_ok, handle = pcall(ip.draw, "C:/x/h.png", win, {
+      on_done = function()
+        error("boom in on_done")
+      end,
+    })
+    vim.schedule = schedule
+    H.ok(done_ok and handle ~= nil, "image.nvim: a throwing on_done keeps the handle")
+    H.ok(not pcall(later[1]), "image.nvim: the error of on_done is still raised")
+    handle.clear()
+
+    -- images.nvim again, for what can go wrong between the request and the picture
+    local wipes, pending_done, late_ready = 0, {}, nil
+    local flaky = {
+      available = function()
+        return true
+      end,
+      preview = function(_, _, o)
+        pending_done[#pending_done + 1] = o.on_done
+        late_ready = o.on_ready
+        return true
+      end,
+      clear = function()
+        wipes = wipes + 1
+      end,
+    }
+    only({ images = { show = function() end }, ["images.integrations.picker"] = flaky })
+
+    -- clear() of a superseded picture leaves the newer one, drawn or pending
+    local old_one = ip.draw("C:/x/a.png", win)
+    pending_done[1](true)
+    local newer = ip.draw("C:/x/b.png", win)
+    old_one.clear()
+    eq(wipes, 0, "clear() of the older picture leaves a pending newer one")
+    pending_done[2](true)
+    old_one.clear()
+    eq(wipes, 0, "clear() of the older picture leaves the newer one")
+    newer.clear()
+    newer.clear()
+    eq(wipes, 1, "the newer picture is cleared once")
+
+    -- images.nvim says true for the draw that clear() has just skipped
+    pending_done, wipes = {}, 0
+    local early = ip.draw("C:/x/a.png", win)
+    early.clear()
+    pending_done[1](true)
+    early.clear()
+    eq(wipes, 1, "a picture cleared while pending is cleared once")
+
+    -- a newer draw that fails leaves the older picture, which stays clearable
+    pending_done, wipes = {}, 0
+    local kept = ip.draw("C:/x/a.png", win)
+    pending_done[1](true)
+    local broken = ip.draw("C:/x/broken.pdf", win)
+    pending_done[2](false, "could not rasterize the page")
+    broken.clear()
+    eq(wipes, 0, "a draw that failed has nothing to clear")
+    kept.clear()
+    eq(wipes, 1, "the picture under a failed draw can still be cleared")
+
+    -- images.nvim says true for a draw it skipped because the window closed
+    pending_done = {}
+    local gone = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, {
+      relative = "editor",
+      width = 10,
+      height = 3,
+      row = 8,
+      col = 1,
+    })
+    local outcome
+    ip.draw("C:/x/a.png", gone, {
+      on_done = function(done, reason)
+        outcome = { done, reason }
+      end,
+    })
+    vim.api.nvim_win_close(gone, true)
+    pending_done[1](true)
+    eq(outcome[1], false, "window closed before the draw: not drawn")
+    H.ok(outcome[2]:find("window was closed", 1, true) ~= nil, "window closed: reason")
+
+    -- on_ready of a PDF page runs later: when it throws there, the outcome still arrives
+    outcome = nil
+    ip.draw("C:/x/a.pdf", win, {
+      on_ready = function()
+        error("boom late")
+      end,
+      on_done = function(done, reason)
+        outcome = { done, reason }
+      end,
+    })
+    H.ok(not pcall(late_ready), "the error stops the draw inside images.nvim")
+    H.ok(outcome ~= nil, "a late throwing on_ready: on_done runs")
+    eq(outcome[1], false, "a late throwing on_ready: not drawn")
+    H.ok(outcome[2]:find("boom late", 1, true) ~= nil, "a late throwing on_ready: reason")
+
+    flaky.available = function()
+      error("no config")
+    end
+    local asked_ok, none_again, why_again = pcall(ip.draw, "C:/x/a.png", win)
+    H.ok(asked_ok, "a throwing available() does not escape: " .. tostring(none_again))
+    eq(none_again, nil, "a throwing available(): no handle")
+    H.ok(why_again:find("no config", 1, true) ~= nil, "a throwing available(): reason")
+
     -- snacks cannot, and says so
     only({ snacks = { image = {} } })
     local s, snacks_why = ip.draw("C:/x/a.png", win)

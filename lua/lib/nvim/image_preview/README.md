@@ -73,7 +73,8 @@ end
 
 `nil, err` means nothing was drawn and `on_done` will not run. With a handle, `on_done` runs once
 unless `clear()` came first. The picture is also removed when its window closes. Call `clear()`
-before drawing something else into the same window.
+before drawing something else into the same window, and before showing another buffer in it:
+images.nvim paints over the terminal, so its picture would stay on top of the new text.
 
 | Provider | Image | PDF, first page | Notes |
 | --- | --- | --- | --- |
