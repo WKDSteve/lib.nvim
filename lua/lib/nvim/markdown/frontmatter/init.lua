@@ -22,6 +22,7 @@
 require("lib.nvim.markdown.frontmatter.@types")
 
 local fs_read = require("lib.nvim.fs.read")
+local encode_json = require("lib.lua.json.encode")
 
 local uv = vim.uv or vim.loop
 
@@ -592,17 +593,42 @@ local function render_string(s, in_list, numbers)
   return s
 end
 
+---The same digits without an exponent: `looks_numeric` (and so `numbers` mode) does not read `1e-07` as a number.
+---@param text string
+---@return string
+local function without_exponent(text)
+  local sign, first, rest, exponent = text:match("^(%-?)(%d)%.?(%d*)e([+-]%d+)$")
+  if not exponent then
+    return text
+  end
+  local digits, point = first .. rest, 1 + tonumber(exponent)
+  if point <= 0 then
+    return sign .. "0." .. ("0"):rep(-point) .. digits
+  end
+  if point >= #digits then
+    return sign .. digits .. ("0"):rep(point - #digits)
+  end
+  return sign .. digits:sub(1, point) .. "." .. digits:sub(point + 1)
+end
+
+---Spelled as the json and yaml encoders spell it: the shortest form that reads back as the same double, and an
+---integer in 2^53..2^64 (beyond 2^53) is refused, as its digits are most likely lost already.
 ---@param n number
+---@param unchanged? boolean  the value is the one that was read: it is not refused, its line stays as it is spelled
 ---@return string|nil rendered
 ---@return string|nil err
-local function format_number(n)
+local function format_number(n, unchanged)
   if n ~= n or n == math.huge or n == -math.huge then
     return nil, "number is not finite"
   end
-  if n == math.floor(n) and math.abs(n) < 2 ^ 53 then
-    return string.format("%d", n)
+  local text, err = encode_json(n)
+  if not text then
+    if not unchanged then
+      return nil, err
+    end
+    text = string.format("%.17g", n)
   end
-  return (string.format("%.14g", n))
+  return without_exponent(text)
 end
 
 ---Validate one patch value and work out both its line form and the value a
@@ -610,10 +636,11 @@ end
 ---from what the file now says.
 ---@param value any
 ---@param numbers boolean  the parse mode: whether number-looking text reads as a number
+---@param unchanged? boolean  a number equal to the one that was read
 ---@return any normalized
 ---@return string|nil rendered
 ---@return string|nil err
-local function prepare_value(value, numbers)
+local function prepare_value(value, numbers, unchanged)
   local t = type(value)
   if t == "string" then
     local rendered, err = render_string(value, false, numbers)
@@ -621,7 +648,7 @@ local function prepare_value(value, numbers)
   elseif t == "boolean" then
     return value, tostring(value)
   elseif t == "number" then
-    local rendered, err = format_number(value)
+    local rendered, err = format_number(value, unchanged)
     if not rendered then
       return nil, nil, err
     end
@@ -1035,7 +1062,9 @@ function M.patch(parsed, patch, opts)
       any_remove = true
     else
       any_set = true
-      local normalized, rendered, err = prepare_value(op.value, parsed.numbers)
+      local read = parsed.by_key[op.key]
+      local unchanged = type(op.value) == "number" and read ~= nil and read.value == op.value
+      local normalized, rendered, err = prepare_value(op.value, parsed.numbers, unchanged)
       if not rendered then
         return false, ("key '%s': %s"):format(op.key, err)
       end

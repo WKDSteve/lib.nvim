@@ -119,6 +119,10 @@ output is deterministic) or a **list of pairs** `{ { "key", value }, ... }`
   double-quoted (`a: b`, `x #y`, `true`, leading `[`, empty, ...). Newlines and
   tabs become `\n`/`\t`. Other control characters are refused.
 * List items are strings; numbers and booleans in a list are written as text.
+* A number is written in the shortest spelling that reads back as the same
+  double (`0.1` stays `0.1`), without an exponent. As in the json and yaml
+  encoders, an integer beyond 2^53 (up to 2^64) is refused: pass an ID as a
+  string. A number equal to the one read keeps its line as it is spelled.
 * Keys match `[%w_][%w_.-]*`; anything else is refused.
 * A bad entry anywhere in the patch fails the whole patch and changes nothing.
 
