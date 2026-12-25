@@ -409,6 +409,7 @@ local specs = {
   "cross_bash_spec.lua",
   "globbable_spec.lua",
   "glob_escape_spec.lua",
+  "path_glob_spec.lua",
   "complete_path_spec.lua",
   "composer_path_literal_spec.lua",
   "complete_path_windows_spec.lua",

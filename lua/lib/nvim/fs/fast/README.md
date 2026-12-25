@@ -44,7 +44,7 @@ The switches of `fd`; `.git` is never entered, whatever they say.
 | `names` | `lib.nvim.fs.ignore.list.basenames` | the folder names for `ignore = "names"` |
 | `no_ignore` | `false` | `true` is `ignore = "none"` unless `ignore` is given |
 | `follow` | `false` | follow links to folders (each real folder once) |
-| `exclude` | `{}` | globs as `fd --exclude`: without `/` they match a name at any depth |
+| `exclude` | `{}` | globs as `fd --exclude`: without `/` they match a name at any depth (the Lua walk reads them with [`path_glob`](../path_glob/README.md)) |
 | `max_depth` | none | `1` = the files directly in the root |
 | `skip` | none | Lua walk with `"gitignore"` only: `fun(name, is_dir)`, replaces `names` |
 

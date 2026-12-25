@@ -35,6 +35,8 @@ require("lib.nvim.fs.fast.@types")
 
 local helper = require("lib.nvim.fs.helper")
 
+local path_glob = require("lib.nvim.fs.path_glob")
+
 local uv = vim.uv or vim.loop
 
 local literal = require("lib.nvim.fs.literal")
@@ -349,16 +351,16 @@ local function spawn(cmd, on_batch, on_done)
   end
 end
 
----@type table<string, any>  compiled exclude globs
+---@type table<string, Lib.Fs.PathGlob|false>  compiled exclude globs
 local globs = {}
 
+---Compiled once, on the main loop (`M.list`): the walk asks from a fast callback.
 ---@param glob string
----@return any|nil  an lpeg pattern, nil when the glob does not compile
+---@return Lib.Fs.PathGlob|nil  nil: not a valid glob, it excludes nothing
 local function compiled(glob)
   local hit = globs[glob]
   if hit == nil then
-    local ok, pattern = pcall(vim.glob.to_lpeg, glob)
-    hit = ok and pattern or false
+    hit = path_glob.compile(glob) or false
     globs[glob] = hit
   end
   return hit or nil
@@ -372,8 +374,8 @@ end
 ---@return boolean
 local function excluded(o, name, rel)
   for _, glob in ipairs(o.exclude) do
-    local pattern = compiled(glob)
-    if pattern and pattern:match(glob:find("/", 1, true) and rel or name) then
+    local matches = compiled(glob)
+    if matches and matches(glob:find("/", 1, true) and rel or name) then
       return true
     end
   end
@@ -670,6 +672,9 @@ end
 ---@return fun() cancel  After it nothing more is called.
 function M.list(root, opts, on_batch, on_done)
   local o = resolve_opts(opts)
+  for _, glob in ipairs(o.exclude) do
+    compiled(glob)
+  end
   -- `fd` answers with absolute paths, `rg` and the walk with what they were given, and the helper has a current
   -- directory of its own
   if not (root:find("^[/\\]") or root:find("^%a:")) then
