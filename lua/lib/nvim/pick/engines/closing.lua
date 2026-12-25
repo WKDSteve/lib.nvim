@@ -51,10 +51,13 @@ end
 ---Say that a choice or a key changed nothing: its list had its one end before, and an engine has brought it back
 ---(`:Telescope resume`, `Snacks.picker.resume()`, `:FzfLua resume`). Only for something the user did in a list that
 ---was answered or dismissed. A dismissal is no answer, and a list that its caller closed or replaced has had none.
-function M.answered_before()
+---@param why? string  what `resumed` of the call gave as the reason, if any
+function M.answered_before(why)
   vim.schedule(function()
     vim.notify(
-      "lib.nvim.pick: this list has been answered already, nothing was done. Open it anew.",
+      ("lib.nvim.pick: %s, nothing was done. Open it anew."):format(
+        why or "this list has been answered already"
+      ),
       vim.log.levels.WARN
     )
   end)

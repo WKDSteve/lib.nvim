@@ -30,7 +30,7 @@
 ---@field title? string
 ---@field query? string Initial words in the prompt.
 ---@field actions? table<string, Lib.Pick.Action>
----@field on_select? fun(item: any, sel: Lib.Pick.Selection) Called once, or `on_cancel` is.
+---@field on_select? fun(item: any, sel: Lib.Pick.Selection) Called once, or `on_cancel` is. With `location` once more for every time the engine brings the list back, until `handle.close()`.
 ---@field on_cancel? fun(how?: string) With `how` (`Lib.Pick.How`) the list was left by a key of the engine that opens the place of a row (`location`): before a file is opened, after the quickfix list is filled. Without it: dismissed.
 ---@field location? fun(item: any): Lib.Pick.Location|nil Where the item is. Gives the list a preview (unless `preview` is there) and life to the engine's own keys for a split, a tab and the quickfix list. `<CR>` stays `on_select`. Nil: this item is nowhere.
 ---@field cursor_key? any Open with the cursor on the item with this key.
@@ -53,7 +53,7 @@
 ---@field current fun(): any|nil
 ---@field marked fun(): any[]
 ---@field refresh fun()
----@field close fun() Closes without `on_cancel`.
+---@field close fun() Closes without `on_cancel`. Also of a list that is over: no engine brings it back to answer again.
 ---@field is_closed fun(): boolean
 
 ---@class Lib.Pick.SelectOpts
@@ -78,12 +78,20 @@
 ---@field on_cancel? fun()
 ---@field query? string
 
+---What a provider gets for `list`, beside the options of the call.
+---@class Lib.Pick.ProviderListOpts: Lib.Pick.ListOpts
+---@field resumed? fun(): Lib.Pick.Round|nil, string|nil With `location`: ask it when the engine brings a list back that was answered or dismissed. The callbacks of the new round, with one end of its own; nil: the list stays over, and why, for `closing.answered_before(why)`.
+
+---@class Lib.Pick.Round
+---@field on_select fun(item: any, sel: Lib.Pick.Selection)
+---@field on_cancel fun(how?: string)
+
 ---@class Lib.Pick.Provider
 ---@field select? fun(items: any[], opts: Lib.Pick.SelectOpts, on_choice: fun(item: any|nil, idx: integer|nil))
 ---@field files? fun(opts: Lib.Pick.FilesOpts)
 ---@field grep? fun(opts: Lib.Pick.FilesOpts)
 ---@field smart? fun(opts: Lib.Pick.FilesOpts)
----@field list? fun(opts: Lib.Pick.ListOpts): Lib.Pick.Handle|nil
+---@field list? fun(opts: Lib.Pick.ProviderListOpts): Lib.Pick.Handle|nil
 ---@field builtin? fun(name: string, opts: Lib.Pick.BuiltinOpts): boolean|nil
 ---@field location? boolean `true`: its `list` knows `location`.
 ---@field available? fun(what: string): boolean A provider without it is taken to serve what it has a function for.
@@ -141,6 +149,7 @@
 ---@field places? Lib.Pick.Places With `location`.
 ---@field leave Lib.Pick.Leave
 ---@field closed fun() The list is gone; a dismissal when nothing was chosen.
+---@field reopened fun() The engine shows the list once more, before the user can do anything in it.
 
 ---@class Lib.Pick.EngineView
 ---@field close fun()
@@ -153,6 +162,7 @@
 ---@field choose fun(self: Lib.Pick.Fake, idx: integer) Answer the latest `select`.
 ---@field pick fun(self: Lib.Pick.Fake, item: any) Answer the latest list, files, grep, smart or builtin call.
 ---@field leave fun(self: Lib.Pick.Fake, how: Lib.Pick.How) End the latest list as a key does that opens the place of a row.
+---@field resume fun(self: Lib.Pick.Fake): boolean, string|nil Bring the latest list back, as an engine does. False: it is over for good, and why.
 ---@field cancel fun(self: Lib.Pick.Fake) Cancel the latest open call.
 ---@field engines fun(self: Lib.Pick.Fake, state: table<string, boolean|string>) Which engines are there for a call that names one: `true`, or `false` or a reason. One that is not listed is there.
 ---@field restore fun(self: Lib.Pick.Fake) Unregister it.

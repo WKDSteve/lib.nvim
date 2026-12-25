@@ -147,6 +147,9 @@ function M.open(call)
     keymap = call.cursor and { fzf = { load = ("pos(%d)"):format(call.cursor) } } or nil,
     winopts = {
       on_create = function()
+        if created then
+          call.reopened()
+        end
         created = true
         local winobj = require("fzf-lua.utils").fzf_winobj
         window = winobj and winobj() or nil

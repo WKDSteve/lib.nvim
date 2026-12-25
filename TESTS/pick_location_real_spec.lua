@@ -21,12 +21,13 @@ return function(H)
       plugins = { "telescope.nvim", "plenary.nvim" },
       split = "<C-x>",
       quickfix = "<C-q>",
-      own_key = [[require("telescope").setup({ defaults = { mappings = { i = {
+      own_key = [[require("telescope").setup({ defaults = { cache_picker = { num_pickers = 3 }, mappings = { i = {
         ["<M-z>"] = require("telescope.actions").select_vertical,
         ["<M-y>"] = require("telescope.actions").file_split,
         ["<M-l>"] = require("telescope.actions").smart_send_to_loclist + require("telescope.actions").open_loclist,
       } } } })]],
       resume = [[require("telescope.builtin").resume()]],
+      dismiss = [[require("telescope.actions").close(vim.api.nvim_get_current_buf())]],
     },
     snacks = {
       plugins = { "snacks.nvim" },
@@ -38,6 +39,7 @@ return function(H)
         ["<M-l>"] = { "loclist", mode = { "i", "n" } },
       } } } } })]],
       resume = [[require("snacks.picker").resume()]],
+      dismiss = [[require("snacks.picker").get()[1]:close()]],
     },
     ["fzf-lua"] = {
       plugins = { "fzf-lua" },
@@ -52,6 +54,7 @@ return function(H)
       } } })]],
       -- fzf is gone when a key runs
       closes = true,
+      resume = [[require("fzf-lua").resume()]],
     },
   }
 
@@ -445,18 +448,125 @@ return function(H)
         eq(list().title, "kept", name .. ": the quickfix list after " .. key)
       end
 
-      -- brought back by its engine: it is over
-      if engine.resume then
-        open("{ cursor_key = 1 }")
-        keys("<CR>")
-        ended({ log = { "select 1" }, wins = 1, at = " 1 0" }, "answered")
+      -- brought back by its engine: every showing answers once
+      local function back()
+        lua("_G.SAID = {}")
         lua(engine.resume)
         wait("the list again", "return _G.shown():find('gone row', 1, true) ~= nil")
         vim.wait(300)
-        keys("<C-v>")
+      end
+      ---@param log string[]
+      ---@param msg string
+      local function round(log, msg)
+        wait(msg .. ": the end", "return #_G.LOG >= ... and _G.floats() == 0", #log)
+        vim.wait(150)
+        eq(lua("return _G.LOG"), log, name .. ": " .. msg)
+      end
+      open("{ cursor_key = 1 }")
+      keys("<C-v>")
+      ended({ log = { "cancel vsplit" }, wins = 2, at = "a.lua 90 6" }, "the first hit")
+      lua("vim.cmd.cd('/')")
+      back()
+      keys("<C-v>")
+      round({ "cancel vsplit", "cancel vsplit" }, "the second hit")
+      eq(
+        lua("return { _G.state().at, _G.state().wins, #_G.SAID }"),
+        { "a.lua 90 6", 3, 0 },
+        name .. ": from the directory the list was opened in"
+      )
+      back()
+      keys("<C-c>")
+      round({ "cancel vsplit", "cancel vsplit", "cancel nil" }, "a dismissal")
+      back()
+      keys("<CR>")
+      round({ "cancel vsplit", "cancel vsplit", "cancel nil", "select 1" }, "after a dismissal")
+      eq(lua("return _G.SAID"), {}, name .. ": without a word")
+      back()
+      keys("<CR><CR>")
+      vim.wait(300)
+      eq(#lua("return _G.LOG"), 5, name .. ": twice in one round is once")
+      lua("vim.cmd.cd(...)", work)
+
+      -- the handle is that of the list on the screen
+      back()
+      eq(lua("return _G.H.is_closed()"), false, name .. ": open again")
+      lua("_G.H.close()")
+      round({ "cancel vsplit", "cancel vsplit", "cancel nil", "select 1", "select 1" }, "close()")
+      eq(lua("return { _G.H.is_closed(), #_G.SAID }"), { true, 0 }, name .. ": closed")
+
+      if engine.dismiss then
+        open("{ cursor_key = 1 }")
+        lua(engine.dismiss .. " " .. engine.resume)
+        wait("the list again", "return _G.shown():find('gone row', 1, true) ~= nil")
+        wait("the dismissal", "return #_G.LOG == 1")
+        vim.wait(200)
+        keys("<CR>")
+        round({ "cancel nil", "select 1" }, "dismissed and brought back in one step")
+      end
+
+      ---@param key string
+      ---@param why string
+      local function over(key, why)
+        local before = lua("return { #_G.LOG, _G.state().wins }")
+        back()
+        keys(key)
         wait("told", "return #_G.SAID >= 1")
-        ok(lua("return _G.SAID[1]"):find("answered already", 1, true), name)
-        eq(lua("return { #_G.LOG, _G.state().wins }"), { 1, 1 }, name .. ": and nothing opened")
+        ok(lua("return _G.SAID[1]"):find(why, 1, true), name .. ": " .. lua("return _G.SAID[1]"))
+        if key ~= "<CR>" and not engine.closes then
+          keys("<C-c>") -- a key that opened nothing leaves the list where it is
+        end
+        wait("the list is gone", "return _G.floats() == 0")
+        vim.wait(100)
+        eq(lua("return { #_G.LOG, _G.state().wins }"), before, name .. ": nothing done, " .. why)
+      end
+
+      open("{ cursor_key = 3 }")
+      keys("<C-v>")
+      ended({ log = { "cancel vsplit" }, wins = 1, at = " 1 0" }, "on another computer")
+      lua("_G.ANSWER(false)")
+      back()
+      keys("<C-v>")
+      round({ "cancel vsplit", "cancel vsplit" }, "on another computer, again")
+      eq(lua("return { #_G.ASKED, #_G.LOOKED }"), { 2, 0 }, name .. ": asked each time")
+      lua("_G.ANSWER(false)")
+
+      open("{ cursor_key = 1, on_select = function(item) log('one') _G.H.close() end }")
+      keys("<CR>")
+      ended({ log = { "one" }, wins = 1, at = " 1 0" }, "a caller that takes one answer")
+      over("<CR>", "answered already")
+
+      open("{ location = false, cursor_key = 1 }")
+      keys("<CR>")
+      ended({ log = { "select 1" }, wins = 1, at = " 1 0" }, "answered, without location")
+      over("<CR>", "answered already")
+
+      lua("_G.reset() vim.cmd('new') _G.open_list('{ cursor_key = 1 }')")
+      wait("the list", "return _G.shown():find('gone row', 1, true) ~= nil")
+      vim.wait(200)
+      keys("<CR>")
+      ended({ log = { "select 1" }, wins = 2, at = " 1 0" }, "answered in a window")
+      lua("vim.cmd('close')")
+      over("<CR>", "the window this list was opened from is closed")
+      over("<C-v>", "the window this list was opened from is closed")
+
+      open("{ cursor_key = 1 }")
+      lua("_G.H.set_items({ _G.ITEMS[2], _G.ITEMS[4] })")
+      wait(
+        "the new rows",
+        "return _G.shown():find('first row', 1, true) == nil and _G.floats() > 0"
+      )
+      vim.wait(300)
+      keys("<CR>")
+      wait("the end after set_items", "return #_G.LOG >= 1 and _G.floats() == 0")
+      if name == "telescope" then
+        -- it keeps the replaced list, too
+        lua([[_G.SAID = {} require("telescope.builtin").resume({ cache_index = 2 })]])
+        wait("the replaced list", "return _G.shown():find('first row', 1, true) ~= nil")
+        vim.wait(300)
+        keys("<CR>")
+        wait("the end of it", "return _G.floats() == 0")
+        vim.wait(150)
+        eq(#lua("return _G.LOG"), 1, "a list that was replaced stays over")
       end
     end)
     vim.fn.jobstop(chan)

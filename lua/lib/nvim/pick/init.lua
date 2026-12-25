@@ -196,37 +196,65 @@ end
 ---@return string|nil reason  Why there is none, when the provider says so.
 local function provider_list(provider_list_fn, opts)
   local generation = 0 -- a list that was replaced must not end the one that replaced it, however late it tells
-  local ended = false
-  local told = false -- ended by an answer or a dismissal, not by the caller
+  -- one showing of the list and its one end; `told`: by an answer or a dismissal, not by the caller
+  local round = {} ---@type { ended?: boolean, told?: boolean }
+  local done_with = false -- the caller has closed it, whether it was over or not
   local on_select, on_cancel = opts.on_select, opts.on_cancel
+  -- a float (a menu that opens the list) is gone by the time the list is there
+  local origin = vim.api.nvim_get_current_win() ---@type integer|nil
+  if vim.api.nvim_win_get_config(origin).relative ~= "" then
+    origin = nil
+  end
   local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
   local title = opts.title
   local mode = opts.engine ~= nil and vim.api.nvim_get_mode().mode or nil
 
+  ---The callbacks of the list `mine` for the round of now.
+  ---@param mine integer
+  ---@return { on_select: function, on_cancel: function }
+  local function callbacks(mine)
+    local r = round
+    return {
+      on_select = function(...)
+        if r.ended or mine ~= generation then
+          if r.told and mine == generation then
+            require("lib.nvim.pick.engines.closing").answered_before()
+          end
+          return
+        end
+        r.ended, r.told = true, true
+        if on_select then
+          on_select(...)
+        end
+      end,
+      on_cancel = function(...)
+        if r.ended or mine ~= generation then
+          return
+        end
+        r.ended, r.told = true, true
+        if on_cancel then
+          on_cancel(...)
+        end
+      end,
+    }
+  end
+
   local function build(open_opts)
     generation = generation + 1
     local mine = generation
-    local o = vim.tbl_extend("force", opts, open_opts or {})
+    local o = vim.tbl_extend("force", opts, open_opts or {}, callbacks(mine))
     o.items = open_opts and open_opts.items or opts.items
-    o.on_select = function(...)
-      if ended or mine ~= generation then
-        if told and mine == generation then
-          require("lib.nvim.pick.engines.closing").answered_before()
+    o.resumed = nil
+    if opts.location then
+      o.resumed = function()
+        if done_with or mine ~= generation then
+          return nil
         end
-        return
-      end
-      ended, told = true, true
-      if on_select then
-        on_select(...)
-      end
-    end
-    o.on_cancel = function(...)
-      if ended or mine ~= generation then
-        return
-      end
-      ended, told = true, true
-      if on_cancel then
-        on_cancel(...)
+        if origin and not vim.api.nvim_win_is_valid(origin) then
+          return nil, "the window this list was opened from is closed"
+        end
+        round = {}
+        return callbacks(mine)
       end
     end
     return provider_list_fn(o)
@@ -285,8 +313,8 @@ local function provider_list(provider_list_fn, opts)
     -- the engine that was asked for opened once and does not now: no other one takes over, the call is dismissed
     local ok, reopened, reason = engines().attempt(mode, build, again)
     inner = ok and reopened or nil
-    if not inner and not ended then
-      ended = true
+    if not inner and not round.ended then
+      round.ended = true
       local text = "lib.nvim.pick: %s did not open the list again (%s)"
       vim.notify(text:format(opts.engine, tostring(ok and reason or reopened)), vim.log.levels.WARN)
       if on_cancel then
@@ -334,7 +362,7 @@ local function provider_list(provider_list_fn, opts)
   end
 
   function handle.close()
-    ended = true
+    round.ended, done_with = true, true
     if inner then
       inner.close()
     end
@@ -344,7 +372,7 @@ local function provider_list(provider_list_fn, opts)
     if inner and inner.is_closed then
       return inner.is_closed()
     end
-    return ended
+    return round.ended == true
   end
 
   return handle
