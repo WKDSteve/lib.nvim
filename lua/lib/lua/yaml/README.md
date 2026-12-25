@@ -1,11 +1,23 @@
 # `lib.lua.yaml`
 
 A **deliberately minimal**, dependency-free YAML-ish decoder, pure Lua. Not
-spec-complete: multi-document streams (`---`/`...`), anchors/aliases (also
+spec-complete: multi-document streams (`---`/`...`, `--- a: 1`), anchors/aliases (also
 inside flow collections and after a tag), block scalars (`|`/`>`) and one-line
 nested lists (`- - a`), flow collections over several lines and a lone carriage
 return are refused with the line; flow collections
-(`[]`/`{}`) and tags stay strings. A leading byte order mark is kept in front. See the module doc comment in `init.lua`.
+(`[]`/`{}`) and tags stay strings. A leading byte order mark and one bare `---`
+line in front of the content are kept in front. See the module doc comment in
+`init.lua`.
+
+A list item `- name: x` followed by lines at the column of `name` is one map,
+and is written back in that form:
+
+```yaml
+- name: x
+  val: y
+```
+
+Refused: such lines after a tab behind the `-`, or in an item with a `? ` key.
 
 `key: value` needs a blank after the colon (`http://host` and `12:30` are
 scalars), a repeated key or a tab in the indentation is an error.
@@ -81,7 +93,6 @@ yaml.encode(value, { indent = 4 })  -- 4 spaces per level instead of 2
   bare word `null` and decodes back as the sentinel. An *empty* nested table
   (`{}`) has no inline form in this subset and is emitted as a bare `key:`/`-`
   line, which decodes as `NULL`.
-- A list item that is a map with more than one key cannot use the
-  `- key: value` one-line shorthand (the decoder only reads one key that
-  way) — the encoder always uses the bare-`-`-plus-indented-block form for
-  map items, which round-trips regardless of key count.
+- A map in a list that was read as `- key: value` keeps that form (with an
+  `indent` of 1 it cannot and gets the bare `-`); a map built in Lua is written as
+  a bare `-` followed by an indented block.

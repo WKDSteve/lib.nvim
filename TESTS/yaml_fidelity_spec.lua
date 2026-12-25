@@ -101,7 +101,6 @@ return function(H)
   refused("  a: 1\nb: 2", "bad indentation", "dedent below the first line")
 
   -- more than one document is refused and named as such
-  refused("---\na: 1", "multiple documents", "leading document marker")
   refused("z: 1\n--- b: 2", "at line 2", "document marker in front of a key")
   refused("a: 1\n...", "multiple documents", "document end marker")
   eq(yaml.simple_parse("a: ---\nb:\n  ---x: 1").a, "---", "dashes as a value are content")
@@ -164,7 +163,7 @@ return function(H)
   roundtrip(bom .. "- a", "mark in front of a list")
   roundtrip(bom, "nothing but a mark")
   eq(yaml.encode(yaml.simple_parse(bom .. "# c\na: 1"), { drop_comments = true }), bom .. "a: 1")
-  refused(bom .. "---\na: 1", "multiple documents", "marker behind a mark")
+  roundtrip(bom .. "---\na: 1", "marker behind a mark")
 
   -- quotes stay where the bare word would be a list, map, tag or bool
   for _, q in ipairs({
@@ -191,7 +190,7 @@ return function(H)
   -- the blank between a tag and the colon is part of the tag's spelling
   roundtrip("!t : 1\na: 2", "tag as a key")
   roundtrip("? : x", "empty complex key")
-  eq(yaml.encode(yaml.simple_parse('- !t : "["')), '-\n  !t : "["', "tag key in a list")
+  roundtrip('- !t : "["', "tag key in a list")
 
   -- `? ` in front of a quoted # does not make it a comment
   refused('- ? " #" x', "unexpected text", "text behind a quoted complex key")
@@ -269,4 +268,129 @@ return function(H)
   -- a part of a decoded document keeps what was read, too
   local part = yaml.simple_parse("a:\n  b: [1]\n  !c: 2").a
   eq(yaml.encode(part), "!c: 2\nb: [1]", "subtree keeps its source spelling")
+
+  -- `- name: x` with lines at the column of `name` is one map
+  local steps = roundtrip("- name: x\n  val: y\n- name: z\n  val: 2", "compact maps")
+  eq(#steps, 2, "two items")
+  eq(steps[1].name, "x", "first key")
+  eq(steps[1].val, "y", "continuation key")
+  eq(steps[2].val, 2, "second item")
+  roundtrip("- a: 1", "single key stays compact")
+  roundtrip("-\n  a: 1\n  b: 2", "a bare dash stays bare")
+  roundtrip("- a: 1\n  b: 2\n-\n  c: 3\n  d: 4", "both forms side by side")
+  roundtrip("jobs:\n  - id: a\n    run: b\n  - id: c\n    run: d\nz: 1", "under a key")
+  local same = yaml.simple_parse("l:\n- a: 1\n  b: 2\nm: 3")
+  eq(same.l[1].b, 2, "list at the indent of its key")
+  eq(yaml.encode(same), "l:\n  - a: 1\n    b: 2\nm: 3", "written one level deeper")
+  local wide = yaml.simple_parse("-   a: 1\n    b: 2")
+  eq(wide[1].b, 2, "several blanks behind the dash")
+  eq(yaml.encode(wide), "- a: 1\n  b: 2", "written with one blank")
+  eq(yaml.encode(wide, { indent = 4 }), "-   a: 1\n    b: 2", "the column follows the indent")
+  eq(yaml.encode(wide, { indent = 1 }), "-\n a: 1\n b: 2", "no room for the compact form")
+  local deep = yaml.simple_parse("x:\n  - a: 1\n    b: 2")
+  eq(
+    yaml.simple_parse(yaml.encode(deep, { indent = 2.5 }) or "").x[1].b,
+    2,
+    "uneven indent reads back"
+  )
+
+  -- nested lists and maps inside such a map
+  local nested =
+    roundtrip("- a:\n    b: 1\n    c:\n      - d: 2\n        e: 3\n      - f\n  g:", "nested")
+  eq(nested[1].a.c[1].e, 3, "deeply nested value")
+  ok(null.is_null(nested[1].g), "key without a value in the item")
+  local empty_first = roundtrip("- a:\n  b: 1", "first key without a value")
+  ok(null.is_null(empty_first[1].a) and empty_first[1].b == 1, "it is a sibling, not a child")
+  local under = yaml.simple_parse("- a:\n  - x\n  - y\n  b: 1")
+  eq(under[1].a[2], "y", "list at the column of its key")
+  eq(under[1].b, 1, "the map goes on behind it")
+  eq(yaml.encode(under), "- a:\n    - x\n    - y\n  b: 1")
+
+  -- values keep their spelling; keys are sorted, also off the dash line
+  roundtrip("- a: 'x: y'\n  b: \"t\\tu\"\n  c: 1.10\n  d: ~\n  e: !t [1]\n  f: {g: 1}", "values")
+  eq(
+    yaml.encode.pretty(yaml.simple_parse("- z: 1\n  '# q': 2\n  !t a: 3\n  b:\n    - 4")),
+    "- !t a: 3\n  '# q': 2\n  b:\n    - 4\n  z: 1",
+    "sorted and still compact"
+  )
+  -- a key that would turn the dash line into a flow collection
+  local flowish = yaml.simple_parse("- z: 1\n  !t [a: 2")
+  local flow_out = yaml.encode(flowish)
+  eq(flow_out, "-\n  !t [a: 2\n  z: 1", "falls back to the bare dash")
+  eq(yaml.simple_parse(flow_out)[1].z, 1, "and reads back")
+
+  -- changed documents
+  local edit = yaml.simple_parse("- b: 1\n  c: 2")
+  edit[1].a = { 3 }
+  eq(yaml.encode(edit), "- a:\n    - 3\n  b: 1\n  c: 2", "a new key moves to the dash line")
+  edit[1] = { n = 1, m = 2 }
+  eq(yaml.encode(edit), "-\n  m: 2\n  n: 1", "a built map keeps the bare dash")
+  local emptied = yaml.simple_parse("- b: 1")
+  emptied[1].b = nil
+  eq(yaml.encode(emptied), "-", "an emptied map")
+
+  -- comments in between are still reported, at their line
+  for text, line in pairs({
+    ["- a: 1\n  # c\n  b: 2"] = 2,
+    ["- a: 1\n# c\n  b: 2"] = 2,
+    ["- a: 1 # c\n  b: 2"] = 1,
+    ["- a: 1\n  b: 2 # c"] = 2,
+  }) do
+    local data = yaml.simple_parse(text)
+    eq(data[1].b, 2, "comment does not end the map")
+    local out, err = yaml.encode(data)
+    eq(out, nil, "not written back")
+    ok(tostring(err):find("at line " .. line .. ")", 1, true) ~= nil, tostring(err))
+    eq(yaml.encode(data, { drop_comments = true }), "- a: 1\n  b: 2", "drop_comments")
+  end
+
+  eq(yaml.encode(yaml.simple_parse("- a: 1\r\n  b: 2\r\n")), "- a: 1\n  b: 2", "CRLF")
+
+  refused("- a: 1\n b: 2", "bad indentation at line 2", "between dash and key")
+  refused("- a: 1\n   b: 2", "bad indentation at line 2", "behind the key column")
+  refused("- a: 1\n  b: 2\n   c: 3", "bad indentation at line 3", "later line too deep")
+  refused("- a: x\n  y", "expected 'key: value'", "text continuation")
+  refused("- a\n  b: 1", "bad indentation", "a scalar item has no further keys")
+  refused("- a: 1\n  - b", "list item among mapping keys", "list item as a further key")
+  refused("- a: 1\n  a: 2", "duplicate key 'a' at line 2", "duplicate key")
+  refused("- a: 1\n  b: &x 2", "anchors", "anchor in a further line")
+  refused("- a: 1\n  b: *x", "anchors", "alias in a further line")
+  refused("- a: 1\n  <<: *x", "anchors", "merge key")
+  refused("- a: |\n    t", "block scalars", "block scalar on the dash line")
+  refused("- a: 1\n  b: >-\n    t", "block scalars", "block scalar further down")
+  refused("- a: 1\n\tb: 2", "tab", "tab as indentation")
+  refused("- a: 1\n  \tb: 2", "tab", "tab behind blanks")
+  refused("- \ta: 1\n  b: 2", "tab behind '-'", "tab behind the dash")
+  refused("-  \ta:\n     b: 2", "tab behind '-'", "tab behind the dash, nested")
+  refused("- a: 1\n  b: [1,\n  c: 2]", "several lines", "open flow further down")
+  refused("- ? a: 1\n  b: 2", "'? ' keys", "complex key on the dash line")
+  refused("- a: 1\n  ? b: 2", "'? ' keys", "complex key further down")
+  refused("- !t ? a:\n    b: 2", "'? ' keys", "tagged complex key with a child")
+  eq(yaml.simple_parse("- \ta: 1")[1].a, 1, "a tab behind a lone one-key item")
+  roundtrip("- ? a: 1", "a lone complex key line")
+
+  -- one `---` in front of the content is kept
+  local started = roundtrip("---\nb: 1", "document start")
+  eq(started.b, 1, "content behind it")
+  eq(yaml.encode(yaml.simple_parse("---\nz: 1\na: 2")), "---\na: 2\nz: 1", "stays first")
+  roundtrip(bom .. "---\n- a: 1\n  b: 2", "mark, start and a compact list")
+  roundtrip("---", "nothing but a start")
+  roundtrip(bom .. "---", "mark and start")
+  eq(yaml.encode(yaml.simple_parse("---  \t\r\na: 1\r\n")), "---\na: 1", "blanks and CRLF")
+  local headed = yaml.simple_parse("# head\n\n---\na: 1")
+  eq(yaml.encode(headed), nil, "a comment in front is still reported")
+  eq(yaml.encode(headed, { drop_comments = true }), "---\na: 1")
+
+  refused("--- a: 1", "multiple documents", "content behind the marker")
+  refused("--- # c\na: 1", "multiple documents", "comment behind the marker")
+  refused("--- !t\na: 1", "multiple documents", "tag behind the marker")
+  refused("---\n---\na: 1", "at line 2", "second marker")
+  refused("---\na: 1\n---", "at line 3", "trailing marker")
+  refused("---\na: 1\n---\nb: 2", "at line 3", "second document")
+  refused("a: 1\n---", "at line 2", "marker behind content")
+  refused("...\na: 1", "multiple documents", "end marker in front")
+  refused("---\na: 1\n...", "multiple documents", "end marker behind")
+  refused("%YAML 1.2\n---\na: 1", "at line", "directive")
+  refused("%TAG ! tag:x,2000:\n---\na: 1", "at line", "tag directive")
+  refused("  ---\na: 1", "expected 'key: value'", "indented marker line")
 end

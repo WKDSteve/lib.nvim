@@ -36,9 +36,10 @@
 ---   * an empty nested table (`{}`) has no representation in this subset
 ---     (no flow style) -- it is emitted as a bare "key:"/"-" line, which
 ---     `simple_parse` reads back as `lib.lua.null.NULL`
----   * a MULTI-KEY map inside a list is emitted as a bare "-" followed by a
----     more-indented block, per `simple_parse`'s own documented shorthand
----     limit ("- a: 1" only supports ONE key per line)
+---   * a map inside a list is emitted as a bare "-" followed by a
+---     more-indented block; one that was read as "- a: 1" (plus lines at the
+---     column of "a") keeps that form
+---   * a decoded document that began with "---" is written with it
 ---   * cycles, functions, userdata (other than NULL), threads -> nil + error
 ---
 --- Errors are reported as `nil, err` — the encoder never throws.
@@ -249,7 +250,63 @@ local function encode_key(k)
   return s, nil
 end
 
+---@internal
+--- Whether a key spelled this way is a `? ` (complex) key to YAML.
+---@param head string
+---@return boolean
+local function is_complex_key(head)
+  return head == "?" or head:find("^%?%s") ~= nil or head:find("^!%S*%s+%?%s") ~= nil
+end
+
 local emit_map, emit_array, emit_value
+
+---@internal
+--- The list item for a map that was read as `- a: 1`: the first line of the
+--- map goes behind the `-`. Falls back to the bare `-` where `simple_parse`
+--- would not read that back: a `[`/`{` behind the dash is a flow collection,
+--- and a `? ` key does not go with further lines.
+---@param map table
+---@param width integer
+---@param level integer
+---@param seen table
+---@param out Lib.Yaml.Out
+---@return string|nil err
+local function emit_compact(map, width, level, seen, out)
+  if level >= MAX_DEPTH then
+    return ("max nesting depth (%d) exceeded"):format(MAX_DEPTH)
+  end
+  local start = #out + 1
+  local err = emit_map(map, width, level + 1, seen, out)
+  if err then
+    return err
+  end
+  local pad = string.rep(" ", level * width)
+  local first = out[start]:sub((level + 1) * width + 1)
+
+  local node = first
+  while true do
+    local rest = node:match("^!%S*%s+(.*)$") or node:match("^%?%s+(.*)$")
+    if not rest then
+      break
+    end
+    node = rest
+  end
+  local bare = width < 2 or width % 1 ~= 0 or node:find("^[%[{]") ~= nil
+  if not bare and #out > start then
+    -- quoted spellings start with a quote, and a built key is quoted by then
+    local meta = getmetatable(map) or {}
+    for _, head in pairs(meta.__yaml_keys or {}) do
+      bare = bare or is_complex_key(head)
+    end
+  end
+
+  if bare then
+    table.insert(out, start, pad .. "-")
+  else
+    out[start] = pad .. "-" .. string.rep(" ", width - 1) .. first
+  end
+  return nil
+end
 
 --- Append the encoded line(s) for `v` at `level`, under `head` (a map key)
 --- or as a plain list item when `head` is nil.
@@ -362,14 +419,16 @@ emit_array = function(arr, width, level, seen, out)
   local raws = meta.__yaml_raw or {}
 
   for i = 1, #arr do
-    -- A map item with more than one key cannot use the "- key: value"
-    -- inline shorthand (simple_parse only reads ONE key that way) -- it
-    -- needs a bare "-" followed by a more-indented block instead, which
-    -- `emit_value` already produces for any table value. A single-key map
-    -- item goes through the same bare-"-"-plus-block form for simplicity
-    -- (still valid, still round-trippable -- just not the terser
-    -- single-line "- key: value" the decoder also happens to accept).
-    local err = emit_value(arr[i], nil, width, level, seen, out, raws[i])
+    -- A map read as "- key: value" keeps that form; any other table is a
+    -- bare "-" followed by a more-indented block.
+    local item = arr[i]
+    local item_meta = type(item) == "table" and getmetatable(item)
+    local err
+    if item_meta and item_meta.__yaml_compact and next(item) ~= nil and not is_array_like(item) then
+      err = emit_compact(item, width, level, seen, out)
+    else
+      err = emit_value(item, nil, width, level, seen, out, raws[i])
+    end
     if err then
       return err
     end
@@ -406,9 +465,10 @@ function M.encode(value, opts)
   end
 
   local bom = meta and meta.__yaml_bom or ""
+  local start = meta and meta.__yaml_start
   if next(value) == nil then
     -- Mirrors simple_parse("") == {} -- the empty document round-trips.
-    return bom, nil
+    return bom .. (start and "---" or ""), nil
   end
 
   -- In a decoded document a flow collection or tag is a string holding its
@@ -424,7 +484,7 @@ function M.encode(value, opts)
   if err then
     return nil, err
   end
-  return bom .. table.concat(out, "\n"), nil
+  return bom .. (start and "---\n" or "") .. table.concat(out, "\n"), nil
 end
 
 -- The decoder asks how the encoder would write a key or scalar. The strict
@@ -434,6 +494,7 @@ M._scalar = function(v)
   return encode_scalar(v, true)
 end
 M._key = encode_key
+M._complex = is_complex_key
 -- What a decoded document gets for a value without a remembered spelling.
 M._bare = function(v)
   return encode_scalar(v, false)
