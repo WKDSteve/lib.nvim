@@ -118,10 +118,12 @@ function M.default_path()
   return M.install_dir() .. "/" .. M.binary_name()
 end
 
----Is this the workstation, where nothing native may run until the EDR check clears it?
+---Is this the workstation, where nothing native may run until the EDR check clears it? Any case, and
+---blanks around the value are ignored, as the nvim config's `machine.lua` reads it: cmd's
+---`set NVIM_MACHINE_ROLE=workstation ` keeps the blank.
 ---@return boolean
 function M.workstation()
-  return (vim.env.NVIM_MACHINE_ROLE or ""):lower() == "workstation"
+  return vim.trim(vim.env.NVIM_MACHINE_ROLE or ""):lower() == "workstation"
 end
 
 ---Why no program may run on this machine, whatever names it; nil when one may. The one place of the
