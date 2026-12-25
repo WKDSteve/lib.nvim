@@ -6,8 +6,8 @@
 --- aggregator strategies (lib/strategies/*.lua), so referencing the `lib` module
 --- yields full LSP completion/types for every exported key.
 ---
---- KEEP IN SYNC with the aggregator export surface (MODULE_MAP / SPECIAL_HANDLERS
---- in lib/strategies/metatable.lua). Generated to match exactly those keys.
+--- KEEP IN SYNC with the aggregator export surface: all three strategies offer
+--- the same names (TESTS/aggregator_parity_spec.lua).
 
 ---@class Lib
 --- === Namespaces (whole submodules) ===
@@ -19,6 +19,8 @@
 ---@field safe Lib.Tables.Safe # Defensive table mutators / iteration guards (nil-tolerant list & dict ops)
 ---@field functional Lib.Tables.Functional
 ---@field unique_table Lib.Tables.UniqueTable
+---@field augroup Lib.AutoCmd.AuGroup # Namespaced augroup registry
+---@field json Lib.JSON # Pure-Lua JSON helpers (`lib.lua.json`)
 ---@field strings Lib.Strings
 ---@field notify Lib.Notify
 ---@field autocmd Lib.AutoCmd
@@ -36,6 +38,10 @@
 ---@field buffer_context Lib.Buffer.Context # Changedtick-cached buffer metadata accessor
 ---@field window_context Lib.Window.Context # Same-event-cached window metadata accessor
 --- === Flat helper functions ===
+---@field augroup_create_clear fun(name: string): integer # `augroup.create.clear`, flattened
+---@field is_unique fun(list: Lib.Tables.UniqueTable.List<any>): boolean
+---@field unique fun(list: Lib.Tables.UniqueTable.List<any>): Lib.Tables.UniqueTable.List<any>
+---@field unique_by fun(list: Lib.Tables.UniqueTable.List<any>, key_fn: Lib.Tables.UniqueTable.KeyFn<any>): Lib.Tables.UniqueTable.List<any>
 ---@field always_false fun(): boolean # Constant-false predicate. Always returns false regardless of input. Useful as a disabling predicate or sentinel.
 ---@field always_true fun(): boolean # Constant-true predicate. Always returns true regardless of input. Useful as a default filter or guard function.
 ---@field camel_case fun(s: string): string
@@ -118,17 +124,10 @@
 ---@field json_decode_to_string_array fun(value: any): string[]
 ---@field json_encode fun(value: any, opts?: Lib.JSON.EncodeOpts): string|nil, string|nil # Pure-Lua JSON encoder; returns JSON string or nil + error message
 ---@field system_info Lib.System.Info # Cross-platform system information (get lines, float + clipboard, :SystemInfo usercmd)
-
---- Keys the *lazy* strategy exports on top of `Lib`.
---- They are declared here rather than on `Lib` because the default
---- (`metatable`) strategy does not register them: promising them on `Lib`
---- would trade an injected field for a phantom one.
----@class Lib.Strategy.Lazy : Lib
----@field augroup Lib.AutoCmd.AuGroup # Namespaced augroup registry
----@field augroup_create_clear fun(name: string): integer # `augroup.create.clear`, flattened
----@field unique fun(list: Lib.Tables.UniqueTable.List<any>): Lib.Tables.UniqueTable.List<any>
----@field unique_by fun(list: Lib.Tables.UniqueTable.List<any>, key_fn: Lib.Tables.UniqueTable.KeyFn<any>): Lib.Tables.UniqueTable.List<any>
----@field is_unique fun(list: Lib.Tables.UniqueTable.List<any>): boolean
 ---@field json_is_array_like fun(v: any): boolean
 ---@field json_ensure_string_array fun(v: any): string[]
 ---@field json_table_to_string_array fun(tbl: table): string[]
+
+--- Former home of the keys only some strategies had. Every strategy offers all
+--- of them now; the name stays for annotations that still use it.
+---@class Lib.Strategy.Lazy : Lib

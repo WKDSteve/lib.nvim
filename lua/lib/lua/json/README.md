@@ -24,6 +24,9 @@ json.decode.ensure_string_array("one\ntwo")     --> { "one", "two" } (split on \
 json.decode.ensure_string_array(42)             --> { "42" }
 ```
 
+The three helpers are also reachable directly on `json`
+(`json.is_array_like` and so on).
+
 See [`decode/README.md`](decode/README.md) for the full detail.
 
 `json.encode` is a callable module — pure-Lua JSON *encoder*, the actual

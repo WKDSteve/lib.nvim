@@ -1,12 +1,9 @@
 ---@module 'lib.strategies.eager'
 --- Aggregator module that re-exports single-function utilities under one namespace.
 
--- The common surface is the `Lib` class (@types/all_functions.lua); it is what
--- `---@type Lib` below checks against and what every strategy guarantees. This
--- strategy also keeps two eager-only extras that predate that class and are not
--- worth a breaking removal: `augroup` / `augroup_create_clear` (also on the
--- `lazy` strategy, declared on `Lib.Strategy.Lazy`) and a raw `json` module
--- handle. Consume those only via a direct `require` if you need them portably.
+-- The surface is the `Lib` class (@types/all_functions.lua). Every strategy
+-- offers the same names (TESTS/aggregator_parity_spec.lua): a key added here
+-- also goes into `lazy.lua`, `metatable.lua` and that class.
 local LIB = {}
 
 -- === NVIM ===
@@ -85,6 +82,9 @@ LIB.set = require("lib.lua.tables.set")
 LIB.functional = require("lib.lua.tables.functional")
 LIB.safe = require("lib.lua.tables.safe")
 LIB.unique_table = require("lib.lua.tables.unique_table")
+LIB.unique = LIB.unique_table.unique
+LIB.unique_by = LIB.unique_table.unique_by
+LIB.is_unique = LIB.unique_table.is_unique
 
 -- === STRINGS ===
 local strings = require("lib.lua.strings")
@@ -156,12 +156,12 @@ LIB.lazy = require("lib.lua.lazy")
 
 -- === JSON ===
 LIB.json = require("lib.lua.json")
-LIB.json.is_array_like = require("lib.lua.json.decode.to_string_array").is_array_like
-LIB.json.ensure_string_array = require("lib.lua.json.decode.to_string_array").ensure_string_array
-LIB.json.table_to_string_array =
-  require("lib.lua.json.decode.to_string_array").table_to_string_array
--- Flat keys that make up the common `Lib` surface (see @types/all_functions.lua).
-LIB.json_decode_to_string_array = require("lib.lua.json.decode.to_string_array").ensure_string_array
+local to_string_array = require("lib.lua.json.decode.to_string_array")
+LIB.json_is_array_like = to_string_array.is_array_like
+LIB.json_ensure_string_array = to_string_array.ensure_string_array
+LIB.json_table_to_string_array = to_string_array.table_to_string_array
+-- The canonical name for `ensure_string_array`.
+LIB.json_decode_to_string_array = to_string_array.ensure_string_array
 LIB.json_encode = require("lib.lua.json.encode").encode
 
 -- === MEMO ===
