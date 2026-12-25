@@ -117,8 +117,8 @@ return function(H)
     }) do
       local cmd =
         { "git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false" }
-      local out = vim.system(vim.list_extend(cmd, args), { cwd = copy, text = true }):wait(20000)
-      sha = vim.trim(out.stdout or "")
+      local res = vim.system(vim.list_extend(cmd, args), { cwd = copy, text = true }):wait(20000)
+      sha = vim.trim(res.stdout or "")
     end
     ok(sha:match("^%x+$") ~= nil, "the copy has a commit: " .. sha)
     vim.fn.delete(log)
