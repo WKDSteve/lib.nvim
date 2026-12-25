@@ -234,4 +234,50 @@ return function(H)
       )
     end
   end
+
+  -- The other way round: the file is opened through the link, `lua_dir` is the real folder. Windows leaves the link in
+  -- the name of the buffer; elsewhere that name is made up here, next to the one Neovim gives.
+  for _, as_windows in ipairs({ false, true }) do
+    local base = vim.fn.tempname()
+    vim.fn.mkdir(base .. "/real/lua", "p")
+    base = vim.fs.normalize(assert(vim.uv.fs_realpath(base)), { expand_env = false })
+    local link = base .. "/link"
+    local linked, why = vim.uv.fs_symlink(base .. "/real", link, { dir = true, junction = true })
+    if not linked then
+      print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
+    else
+      local reloaded, opened = {}, nil
+      local get_name = vim.api.nvim_buf_get_name
+      local ran, err = pcall(function()
+        with_patched(reload, "module", function(name)
+          reloaded[#reloaded + 1] = name
+          return true
+        end, function()
+          reload.watch({ group = "dev_reload_spec_opened", lua_dir = base .. "/real/lua" })
+          if as_windows then
+            vim.api.nvim_buf_get_name = function()
+              return opened
+            end
+          end
+          for _, file in ipairs({ "/lua/sub/own.lua", "/outside.lua" }) do
+            opened = link .. file
+            vim.api.nvim_buf_delete(open_and_write(opened), { force = true })
+          end
+        end)
+      end)
+      vim.api.nvim_buf_get_name = get_name
+      pcall(vim.api.nvim_del_augroup_by_name, "dev_reload_spec_opened")
+      if not vim.uv.fs_unlink(link) then
+        vim.uv.fs_rmdir(link)
+      end
+      assert(ran, err)
+      eq(
+        table.concat(reloaded, ","),
+        "sub.own",
+        "watch(): a file opened through a link is below the real lua_dir"
+          .. (as_windows and " (names as on Windows)" or "")
+      )
+    end
+    vim.fn.delete(base, "rf")
+  end
 end

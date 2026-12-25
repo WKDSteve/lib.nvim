@@ -48,8 +48,10 @@ end
 ---matched a buffer name in the *other* spelling, and a save silently reloaded
 ---nothing. `opts.lua_dir`, when given, is an explicit override with no
 ---connection to `stdpath("config")`. It fails the same way when it leads
----through a link, so its resolved spelling counts as well -- looked up once,
----here, and not for a folder on another computer.
+---through a link, or when the file was opened through one and the buffer kept
+---that name (Windows). So its resolved spelling counts as well -- looked up
+---once, here -- and so does that of a saved file that is not below it as named.
+---Nothing on another computer is looked at.
 ---@param opts { lua_dir?: string, pattern?: string, group?: string }|nil
 ---  `lua_dir` -- the config's Lua root; default: resolved per save through
 ---  `lib.nvim.fs.stdpath_config_root`, which is `stdpath("config")/lua` for a
@@ -90,8 +92,8 @@ function M.watch(opts)
       lua_dir = root .. "/lua/"
     end
 
-    if explicit_real and abs:sub(1, #explicit_real) == explicit_real then
-      lua_dir = explicit_real
+    if explicit_real and abs:sub(1, #lua_dir) ~= lua_dir then
+      abs, lua_dir = require("lib.nvim.fs.entry_key")(abs), explicit_real
     end
     if abs:sub(1, #lua_dir) ~= lua_dir then
       return
