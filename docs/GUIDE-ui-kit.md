@@ -127,7 +127,7 @@ vim.api.nvim_buf_set_extmark(buf, ns, row, 0, { line_hl_group = "KitDim" }) -- a
 | `select`   | native themed list chooser (`j`/`k`, `<CR>`, `<Tab>` marks in multi) | |
 | `prompt`   | ask: `answer_type = "confirm"` (yes/no → boolean) or `"text"` | |
 | `confirm`  | horizontal-button dialog (`h`/`l` move, `<CR>` confirm, click confirms) | ↓ |
-| `menu`     | cursor-anchored action list (`{ label, action }`) | |
+| `menu`     | cursor-anchored action list (`{ label, action }`); the action runs after the menu closed, never in the call that picked it | |
 | `picker`   | interactive prompt + results + preview (see §5) | ↓ |
 | `compare`  | pick two items out of one picker, view them side by side (see §5) | |
 | `sidebar`  | themed split panel on the left, right or bottom (`kit.sidebar.open`, not a `popup` type) | ↓ |

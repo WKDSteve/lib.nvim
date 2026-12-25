@@ -106,6 +106,7 @@ local contextmenu = require("lib.nvim.contextmenu")
 contextmenu.setup({ native_popup = false })   -- native_popup: true keeps Neovim's own PopUp menu (default: off)
 contextmenu.renderer()                         -- always "kit"
 contextmenu.entry(available, label, fn, rtxt, opts)  -- {name,rtxt,cmd,icon,hl} or nil; opts = { icon, icon_hl, hl }
+                                                     -- fn runs after the menu closed, never in the call that picked it
 contextmenu.heading(title)                     -- group heading marker; pass it first to `group`
 contextmenu.group(out, entry, entry, nil, entry)  -- varargs; appends non-nil items, separator between groups
 contextmenu.submenu(label, items, opts)        -- {name=label, items=items} or nil if items is empty

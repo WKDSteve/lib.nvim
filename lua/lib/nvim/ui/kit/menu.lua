@@ -727,6 +727,77 @@ local function menu_zindex(opts, relative)
   return z
 end
 
+--- How long a picked action waits for its place in the typeahead before a timer runs it instead.
+local ACTION_FALLBACK_MS = 50
+
+--- The picked actions that have not run yet, oldest first. Each is taken out before it runs, so that the call in the
+--- typeahead and the timer never both run it.
+---@type { id: integer, win: integer, buf: integer, action: fun() }[]
+local waiting = {}
+local last_id = 0
+
+---@internal
+--- Run the waiting actions up to `id`, oldest first: a second pick puts its call in FRONT of the one of the first.
+--- Does nothing when they have run already. When something else took the focus in the meantime a pick is dropped, as it
+--- is when the menu loses the focus while the picked row is lit.
+---@param id integer
+---@return nil
+function M._run_waiting(id)
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  while waiting[1] and waiting[1].id <= id do
+    local w = table.remove(waiting, 1)
+    if w.win == win and w.buf == buf then
+      w.action()
+    end
+  end
+end
+
+--- Whether something typed is half done and would take the next key as its own: a command line, a key that waits for
+--- its character, an operator, a register named for the next command.
+---@internal
+---@return boolean
+local function mid_command()
+  local mode = vim.api.nvim_get_mode()
+  if mode.blocking or mode.mode:match("^no") or not mode.mode:match("^[nvVsSi\22\19]") then
+    return true
+  end
+  local register, default = vim.v.register, vim.o.clipboard
+  return register ~= '"'
+    and not (register == "+" and default:find("unnamedplus", 1, true))
+    and not (register == "*" and default:find("unnamed", 1, true))
+end
+
+--- Run `action` once Neovim has reported the way back into the window under the menu.
+---
+--- That report is a `CursorMoved`, it comes with every pick, and it comes on the next pass of the main loop. A window
+--- the action opened before it (a hover, a diagnostic, a definition) would take it for a movement and close at once.
+--- `vim.schedule` does not help: the pick is delivered by a timer, and what is scheduled there runs before the report.
+---
+--- So the action is put in FRONT of the typeahead. Neovim reports before it reads the next key, and what was typed
+--- after the pick still comes after the action. The keys count as mapped: they are not recorded in a macro.
+---@internal
+---@param action fun()
+local function run_after_report(action)
+  if mid_command() then
+    action()
+    return
+  end
+  last_id = last_id + 1
+  local id = last_id
+  waiting[#waiting + 1] = {
+    id = id,
+    win = vim.api.nvim_get_current_win(),
+    buf = vim.api.nvim_get_current_buf(),
+    action = action,
+  }
+  local call = "<Cmd>lua require('lib.nvim.ui.kit.menu')._run_waiting(%d)<CR>"
+  vim.api.nvim_feedkeys(vim.keycode(call:format(id)), "in", false)
+  -- The typeahead can be emptied (an error in someone's autocmd does), and without a user there is no main loop.
+  vim.defer_fn(function()
+    M._run_waiting(id)
+  end, ACTION_FALLBACK_MS)
+end
+
 --- Show one level of the menu. `stack` carries the ancestors, so `<BS>` and
 --- the back entry can walk up without the caller knowing about nesting.
 ---
@@ -811,7 +882,7 @@ function open_level(opts, raw_items, stack, reuse)
       M.close()
       local action = action_of(it)
       if action then
-        action()
+        run_after_report(action)
       end
     end,
   })
@@ -830,7 +901,8 @@ function open_level(opts, raw_items, stack, reuse)
   return surf
 end
 
---- Open an action menu.
+--- Open an action menu. A picked action runs after the menu closed and Neovim reported the way back into the window
+--- under it, never in the call that picked it (`run_after_report`).
 ---@param opts Lib.UI.Kit.MenuOpts
 ---@return Lib.UI.Kit.Surface|nil
 function M.open(opts)
