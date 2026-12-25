@@ -131,6 +131,7 @@
 ---@field header? Lib.Logview.HeaderField[]  the file header, read once (`core.header`)
 ---@field report? boolean  the format is a report: `entries` are sections
 ---@field undated? Lib.Logview.Undated  a merged view: logs whose times have no date, and the day they were put on
+---@field left_out? { lines: integer, bytes: integer, max_lines: integer, max_bytes: integer }  a followed stream past its limit: what is no longer in the doc (`lib.nvim.logview`, `follow`)
 
 --- Logs of a merged view whose times have no date (`core.merge`).
 ---@class Lib.Logview.Undated

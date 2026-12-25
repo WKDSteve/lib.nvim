@@ -204,6 +204,24 @@ function F.create(given)
   ---@type table<integer, Lib.Logview.View.State>
   local state = {}
 
+  --- What follows a stream, by buffer (`M.follow`).
+  ---@type table<integer, table>
+  local followers = {}
+
+  local left_out, left_out_text
+
+  --- A byte count as a reader takes it in: `512 B`, `1.5 MB`.
+  ---@param bytes integer
+  ---@return string
+  local function size_text(bytes)
+    if bytes < 1024 then
+      return ("%d B"):format(bytes)
+    elseif bytes < 1024 * 1024 then
+      return ("%.1f kB"):format(bytes / 1024)
+    end
+    return ("%.1f MB"):format(bytes / (1024 * 1024))
+  end
+
   --- The state of a reading-copy buffer (nil for any other buffer).
   ---@param buf integer
   ---@return Lib.Logview.View.State|nil
@@ -911,6 +929,10 @@ function F.create(given)
     local lv = host.config()
     local steps = clock.steps(list, lv.delta_ms, lv.gap_minutes * 60000)
     local children = {}
+    local note = ctx.note and ctx.note()
+    if note then
+      children[1] = { id = "cut", kind = "note", label = note, hl = "LogviewGap", data = {} }
+    end
     for k, it in ipairs(items) do
       local step = steps[k]
       if step and step.gap then
@@ -1142,6 +1164,9 @@ function F.create(given)
       end,
       original = function()
         on_row(buf, function(s, i, row)
+          if followers[buf] then
+            return notify.info("a followed stream has no original file")
+          end
           local path, src = original_of(s, i, row)
           open_original(path, src)
         end)
@@ -1149,6 +1174,9 @@ function F.create(given)
       source = function()
         on_row(buf, function(s, i, row)
           local path, src = original_of(s, i, row)
+          if followers[buf] and not host.source then
+            return notify.info("a followed stream has no original file")
+          end
           if host.source then
             host.source(row.node.label or "", path, src)
           else
@@ -1627,7 +1655,8 @@ function F.create(given)
   ---@return Lib.Logview.View.SessionState|nil
   function M.session_state(buf)
     local s = state[buf]
-    if not s or s.doc.files then
+    -- Neither a merged view nor a followed stream is one file that opens it again.
+    if not s or s.doc.files or followers[buf] then
       return nil
     end
     local out = { path = s.doc.path, tz = s.tz }
@@ -1699,7 +1728,7 @@ function F.create(given)
         width = w
       end
     end
-    local cols = { time = time_of, time_width = math.max(width, 1) }
+    local cols = { time = time_of, time_width = math.max(width, 1), offset = left_out(s.doc) }
     local files = s.doc.files
     if files then
       local tw = 0
@@ -1721,41 +1750,47 @@ function F.create(given)
   ---@field to? string  end of a time range (exclusive)
   ---@field range_tz? string  time mode `from`/`to` are read in (default the one started in)
   ---@field filter? string|Lib.Logview.View.Clause[]  filter to start with (a text as `gf` takes it, or a stack)
+  ---@field quiet? boolean  say nothing about a format nobody knows
 
-  --- Open (or refresh) the reading copy of a parsed doc.
+  --- Lines of the stream a doc was cut from that are no longer in it (a followed stream past its limit).
   ---@param doc Lib.Logview.Doc
-  ---@param opts? Lib.Logview.View.OpenOpts
-  ---@return integer bufnr
-  ---@return integer winid
-  function M.open(doc, opts)
-    opts = opts or {}
-    render.define_groups(host.hl)
-    local buf = M.find(doc.path)
-    if not buf then
-      buf = api.nvim_create_buf(false, true)
-      api.nvim_buf_set_name(buf, host.scheme .. "://" .. doc.path:gsub("\\", "/"))
-      for opt, value in pairs({
-        buftype = "nofile",
-        bufhidden = "hide",
-        swapfile = false,
-        modifiable = false,
-      }) do
-        api.nvim_set_option_value(opt, value, { buf = buf })
-      end
-      api.nvim_set_option_value("filetype", host.filetype, { buf = buf })
-    end
-    local win = vim.fn.bufwinid(buf)
-    if win == -1 then
-      vim.cmd(SPLIT[host.config().split] or SPLIT.right)
-      win = api.nvim_get_current_win()
-      api.nvim_win_set_buf(win, buf)
-    else
-      api.nvim_set_current_win(win)
-    end
+  ---@return integer
+  left_out = function(doc)
+    local cut = doc.left_out
+    return cut and cut.lines or 0
+  end
 
+  --- The row that says what a followed stream left out, nil while it holds everything.
+  ---@param doc Lib.Logview.Doc
+  ---@return string|nil
+  left_out_text = function(doc)
+    local cut = doc.left_out
+    if not cut or cut.lines == 0 then
+      return nil
+    end
+    return ("── … %d earlier line%s left out (%s; the view keeps the last %d lines, %s) ──"):format(
+      cut.lines,
+      cut.lines == 1 and "" or "s",
+      size_text(cut.bytes),
+      cut.max_lines,
+      size_text(cut.max_bytes)
+    )
+  end
+
+  --- Put the state of `doc` into buffer `buf` (a new one, or in place of the one before, whose keys stay
+  --- bound). No window is touched and nothing is drawn.
+  ---@param buf integer
+  ---@param doc Lib.Logview.Doc
+  ---@param opts Lib.Logview.View.OpenOpts
+  ---@return Lib.Logview.View.State s
+  ---@return boolean fresh  the buffer had no state before
+  local function install(buf, doc, opts)
     ---@type Lib.Logview.View.State
     local s
     local ctx = {
+      note = function()
+        return left_out_text(doc)
+      end,
       mode = function()
         return s.mode
       end,
@@ -1827,7 +1862,7 @@ function F.create(given)
         return f and f.tag or nil
       end)),
       cols = {},
-      width = #tostring(math.max(longest, 1)),
+      width = #tostring(math.max(longest + left_out(doc), 1)),
       mode = host.config().pagesource_mode,
       ps_ids = {},
       keys = {},
@@ -1857,6 +1892,41 @@ function F.create(given)
     end
     s.keys = old and old.keys or bind(buf)
     state[buf] = s
+    return s, fresh
+  end
+
+  --- Open (or refresh) the reading copy of a parsed doc.
+  ---@param doc Lib.Logview.Doc
+  ---@param opts? Lib.Logview.View.OpenOpts
+  ---@return integer bufnr
+  ---@return integer winid
+  function M.open(doc, opts)
+    opts = opts or {}
+    render.define_groups(host.hl)
+    local buf = M.find(doc.path)
+    if not buf then
+      buf = api.nvim_create_buf(false, true)
+      api.nvim_buf_set_name(buf, host.scheme .. "://" .. doc.path:gsub("\\", "/"))
+      for opt, value in pairs({
+        buftype = "nofile",
+        bufhidden = "hide",
+        swapfile = false,
+        modifiable = false,
+      }) do
+        api.nvim_set_option_value(opt, value, { buf = buf })
+      end
+      api.nvim_set_option_value("filetype", host.filetype, { buf = buf })
+    end
+    local win = vim.fn.bufwinid(buf)
+    if win == -1 then
+      vim.cmd(SPLIT[host.config().split] or SPLIT.right)
+      win = api.nvim_get_current_win()
+      api.nvim_win_set_buf(win, buf)
+    else
+      api.nvim_set_current_win(win)
+    end
+
+    local s, fresh = install(buf, doc, opts)
 
     -- `signcolumn`: the catalog's `⚑` (`draw_known`) shows even where the config turns signs off;
     -- `auto` takes no column while no row has one.
@@ -1900,6 +1970,10 @@ function F.create(given)
         callback = function()
           detach_status(buf, true)
           state[buf] = nil
+          local follower = followers[buf]
+          if follower then
+            follower.close()
+          end
           if host.on_close then
             pcall(host.on_close, buf)
           end
@@ -1911,7 +1985,7 @@ function F.create(given)
         end,
       })
     end
-    if not doc.known then
+    if not doc.known and not opts.quiet then
       notify.info("log view: format unknown, shown line by line")
     end
     if opts.filter then
@@ -1937,6 +2011,316 @@ function F.create(given)
       rebuild(buf, s)
     end
     return buf, win
+  end
+
+  ---@class Lib.Logview.View.FollowOpts : Lib.Logview.View.OpenOpts
+  ---@field name string  what is followed; the buffer is `<scheme>://<name>`
+  ---@field max_lines? integer  lines kept, the oldest fall out (default 5000)
+  ---@field max_bytes? integer  bytes kept (default 2 MiB)
+  ---@field batch_ms? integer  the least time between two redraws (default 100)
+  ---@field build? fun(text: string, name: string): Lib.Logview.Doc  default `lib.lua.logview.doc.build`
+  ---@field on_close? fun(buf: integer)  the buffer is going, or another stream took it over: stop what feeds it
+
+  ---@class Lib.Logview.View.Follower
+  ---@field buf integer
+  ---@field win integer
+  ---@field append fun(text: string)  the next block of the stream, cut anywhere
+  ---@field flush fun()  show what came in now
+  ---@field finish fun()  the stream is over: its last line counts though no line feed ends it
+  ---@field stop fun()  take no more text; the reading copy stays as it is
+  ---@field stats fun(): { lines: integer, bytes: integer, left_out_lines: integer, left_out_bytes: integer }
+
+  --- Open a reading copy that follows a stream: the caller hands in the blocks as they come
+  --- (`append`), the view shows them in batches.
+  ---
+  --- What is kept has a limit in lines and in bytes; past it the oldest lines fall out and a row at
+  --- the top says how many. Control sequences never reach the buffer (`lib.lua.logview.ansi`). A
+  --- window whose cursor is on the last row follows the stream; any other stays on its entry.
+  ---
+  --- Whatever writes the stream (a process, a socket) is the caller's: the view starts and stops
+  --- nothing, it calls `on_close` when the buffer goes.
+  ---@param opts Lib.Logview.View.FollowOpts
+  ---@return Lib.Logview.View.Follower
+  function M.follow(opts)
+    local name = opts.name
+    local max_lines = math.max(1, opts.max_lines or 5000)
+    local max_bytes = math.max(1, opts.max_bytes or 2 * 1024 * 1024)
+    local batch_ms = math.max(0, opts.batch_ms or 100)
+    local build = opts.build or require("lib.lua.logview.doc").build
+    local ansi = require("lib.lua.logview.ansi").stream()
+    local uv = vim.uv or vim.loop
+
+    -- The kept lines are `lines[first..last]`; `first` moves on as the oldest fall out.
+    local lines, first, last, bytes = {}, 1, 0, 0
+    local cut_lines, cut_bytes = 0, 0
+    local partial = ""
+    local dirty, stopped, closed = false, false, false
+    local timer ---@type uv.uv_timer_t|nil
+    local waiting = false
+    local took_ms = 0
+    local buf
+
+    ---@param line string
+    local function push(line)
+      last = last + 1
+      lines[last] = line
+      bytes = bytes + #line + 1
+      while last > first and (last - first + 1 > max_lines or bytes > max_bytes) do
+        local gone = lines[first]
+        lines[first] = nil
+        first = first + 1
+        bytes = bytes - #gone - 1
+        cut_lines = cut_lines + 1
+        cut_bytes = cut_bytes + #gone + 1
+      end
+      -- The freed slots of a long run: start the list again at 1.
+      if first > 4 * max_lines then
+        local moved = {}
+        for k = first, last do
+          moved[#moved + 1] = lines[k]
+        end
+        lines, first, last = moved, 1, #moved
+      end
+      dirty = true
+    end
+
+    ---@return Lib.Logview.Doc
+    local function doc_now()
+      local doc = build(table.concat(lines, "\n", first, last), name)
+      doc.path = name
+      doc.left_out = cut_lines > 0
+          and { lines = cut_lines, bytes = cut_bytes, max_lines = max_lines, max_bytes = max_bytes }
+        or nil
+      return doc
+    end
+
+    --- The entries of a doc by the line of the stream they start at.
+    ---@param doc Lib.Logview.Doc
+    ---@return table<integer, integer>
+    local function by_line(doc)
+      local out, off = {}, left_out(doc)
+      for i, e in ipairs(doc.entries) do
+        out[e.src + off] = i
+      end
+      return out
+    end
+
+    local function show()
+      if closed or not dirty or not api.nvim_buf_is_valid(buf) then
+        return
+      end
+      local started = uv.hrtime()
+      dirty = false
+      local old = state[buf]
+      if not old then
+        return
+      end
+      local off = left_out(old.doc)
+      -- What the reader did with the view: unfolded entries, and per window where the cursor is.
+      local unfolded = {}
+      for i = 1, old.tree:count() do
+        local row = old.tree:row(i)
+        if row and row.node.kind == "entry" and row.expanded then
+          unfolded[row.node.data.entry.src + off] = true
+        end
+      end
+      local end_line = api.nvim_buf_line_count(buf)
+      local wins = {}
+      for _, w in ipairs(vim.fn.win_findbuf(buf)) do
+        local c = api.nvim_win_get_cursor(w)
+        local keep = { line = c[1], col = c[2], at_end = c[1] >= end_line }
+        if not keep.at_end and c[1] > HEADER then
+          local at = entry_row_of(old, c[1] - HEADER)
+          local row = old.tree:row(at)
+          if row and row.node.kind == "entry" then
+            keep.src = row.node.data.entry.src + off
+            keep.below = c[1] - HEADER - at
+          end
+          keep.topline = api.nvim_win_call(w, function()
+            return vim.fn.line("w0")
+          end)
+        end
+        wins[w] = keep
+      end
+      local marks = {}
+      for _, m in ipairs(marked) do
+        local e = m.buf == buf and old.doc.entries[m.i]
+        if e then
+          marks[m] = e.src + off
+        end
+      end
+
+      local doc = doc_now()
+      local s = install(buf, doc, { tz = old.tz })
+      s.filter.stack = old.filter.stack
+      s.range, s.range_at = old.range, old.range_at
+      s.show_all, s.mode, s.timeline = old.show_all, old.mode, old.timeline
+      local index = by_line(doc)
+      for n = #marked, 1, -1 do
+        local m = marked[n]
+        if m.buf == buf then
+          local i = marks[m] and index[marks[m]]
+          if i then
+            m.i = i
+          else
+            table.remove(marked, n)
+          end
+        end
+      end
+      for _, w in ipairs(vim.fn.win_findbuf(buf)) do
+        attach_status(buf, w)
+      end
+      rebuild(buf, s)
+      for src in pairs(unfolded) do
+        local i = index[src]
+        local at = i and s.tree:row_of("e" .. i)
+        local row = at and s.tree:row(at)
+        if row and row.expandable and not row.expanded then
+          apply_all(buf, s, s.tree:expand(row.id))
+        end
+      end
+      local now_end = api.nvim_buf_line_count(buf)
+      for w, keep in pairs(wins) do
+        if api.nvim_win_is_valid(w) and api.nvim_win_get_buf(w) == buf then
+          if keep.at_end then
+            api.nvim_win_set_cursor(w, { now_end, keep.col })
+          else
+            local i = keep.src and index[keep.src]
+            local at = i and M.row_of_entry(s, i)
+            local line = at and math.min(at + HEADER + keep.below, now_end)
+              or math.min(keep.line, now_end)
+            local top = keep.topline and math.max(1, keep.topline + line - keep.line)
+            api.nvim_win_call(w, function()
+              if top then
+                vim.fn.winrestview({ topline = top, lnum = line, col = keep.col })
+              else
+                api.nvim_win_set_cursor(w, { line, keep.col })
+              end
+            end)
+          end
+        end
+      end
+      took_ms = (uv.hrtime() - started) / 1e6
+    end
+
+    local function schedule()
+      if waiting or stopped or closed or not timer then
+        return
+      end
+      waiting = true
+      -- A view that takes long to draw draws less often: four parts of five stay for the editor.
+      local wait = math.min(math.max(batch_ms, math.floor(took_ms * 4)), 2000)
+      timer:start(
+        wait,
+        0,
+        vim.schedule_wrap(function()
+          waiting = false
+          show()
+        end)
+      )
+    end
+
+    local doc = build("", name)
+    doc.path = name
+    local win
+    buf, win = M.open(doc, vim.tbl_extend("force", {}, opts, { quiet = true }))
+    timer = uv.new_timer()
+
+    local handle = { buf = buf, win = win }
+
+    function handle.append(text)
+      if stopped or closed or type(text) ~= "string" or text == "" then
+        return
+      end
+      local data = partial .. ansi:feed(text)
+      local from = 1
+      while true do
+        local nl = data:find("\n", from, true)
+        if not nl then
+          break
+        end
+        push(data:sub(from, nl - 1))
+        from = nl + 1
+      end
+      partial = data:sub(from)
+      -- A line without an end is not kept without a limit either.
+      if #partial > max_bytes then
+        push(partial)
+        partial = ""
+      end
+      if dirty then
+        schedule()
+      end
+    end
+
+    function handle.flush()
+      if timer and waiting then
+        timer:stop()
+        waiting = false
+      end
+      show()
+    end
+
+    function handle.finish()
+      if stopped or closed then
+        return
+      end
+      ansi:reset()
+      if partial ~= "" then
+        push(partial)
+        partial = ""
+      end
+      handle.flush()
+      handle.stop()
+    end
+
+    function handle.stop()
+      if not stopped and not closed then
+        -- What came in before is shown, not dropped with the batch it waited for.
+        show()
+      end
+      stopped = true
+      if timer then
+        timer:stop()
+        if not timer:is_closing() then
+          timer:close()
+        end
+        timer = nil
+      end
+    end
+
+    function handle.stats()
+      return {
+        lines = last - first + 1,
+        bytes = bytes,
+        left_out_lines = cut_lines,
+        left_out_bytes = cut_bytes,
+      }
+    end
+
+    --- The buffer is going (`BufWipeout`).
+    function handle.close()
+      if closed then
+        return
+      end
+      closed = true
+      handle.stop()
+      if followers[buf] == handle then
+        followers[buf] = nil
+      end
+      if opts.on_close then
+        pcall(opts.on_close, buf)
+      end
+    end
+
+    -- A reading copy of the same name followed before: that stream is over for the view, and who feeds
+    -- it hears so.
+    local before = followers[buf]
+    if before then
+      before.close()
+    end
+    followers[buf] = handle
+    return handle
   end
 
   --- Close every reading copy (UI-52): windows first, then the buffers (UI-55).

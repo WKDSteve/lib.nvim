@@ -83,6 +83,7 @@ end
 ---@field time_width? integer  display width of the time column (default `TIME_WIDTH`)
 ---@field tag? fun(e: Lib.Logview.Entry): string|nil  the file an entry is from (merged view)
 ---@field tag_width? integer
+---@field offset? integer  lines left out before the doc's first (a followed stream): added to every line number
 
 ---@param row Lib.Tree.Row
 ---@param width integer  digits of the largest original line number
@@ -122,7 +123,7 @@ function M.row_raw(row, width, cols)
 
   if node.kind == "entry" or node.kind == "member" then
     local e = node.data.entry ---@type Lib.Logview.Entry
-    local lnum = ("%" .. width .. "d"):format(e.src)
+    local lnum = ("%" .. width .. "d"):format(e.src + (cols.offset or 0))
     local time = pad(cols.time and cols.time(e) or e.time or "", cols.time_width or M.TIME_WIDTH)
     local kind = e.kind .. string.rep(" ", math.max(0, M.KIND_WIDTH - #e.kind))
     local head = ("%s %s %s  %s  "):format(lnum, mark, time, kind)

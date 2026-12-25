@@ -81,8 +81,37 @@ local view = require("lib.nvim.logview").create({
 `open(doc, opts)` opens or refreshes the reading copy of a doc (`opts`: `tz`, `from`, `to`, `range_tz`, `filter`)
 and returns buffer and window. Beside it: `find(path)`, `state(buf)`, `entry_at(buf, lnum)`,
 `goto_entry(buf, i)`, `set_range` / `clear_range`, `set_tz`, `toggle_mark` / `marked` / `clear_marks`,
-`known_at(buf, lnum)`, `snapshot(buf)` (what is shown right now, for an export), `session_state(buf)` (what opens
+`known_at(buf, lnum)`, `follow(opts)` (below), `snapshot(buf)` (what is shown right now, for an export), `session_state(buf)` (what opens
 it again as it is), `run(name)` and `key(name)` for a menu, `close_all()`.
+
+## Following a stream
+
+`follow(opts)` opens a reading copy that grows: the output of a running program, a container's log. The caller
+hands in the blocks as they come, cut anywhere; the view shows them in batches.
+
+```lua
+local follower = view.follow({
+  name = "compose/web",              -- the buffer is logview://compose/web
+  max_lines = 5000,                  -- defaults: 5000 lines, 2 MiB, a redraw every 100 ms at most
+  on_close = function() job:kill() end,
+})
+job.on_stdout = function(data) follower.append(data) end
+job.on_exit = function() follower.finish() end
+```
+
+- **A limit.** The view keeps the last `max_lines` lines and `max_bytes` bytes; the oldest fall out, and a row at
+  the top says how many (`… 1200 earlier lines left out`). The kept rows carry the line number they have in the
+  stream. A line that never ends is cut at the byte limit.
+- **Batches.** `append` only takes the text in; the buffer is redrawn at most every `batch_ms`, and less often when
+  a redraw takes long. `flush()` shows what came in at once, `finish()` ends the stream (its last line counts though
+  no line feed ends it), `stop()` shows the rest and takes no more.
+- **The cursor.** A window whose cursor is on the last row follows the stream. Any other stays on its entry, also
+  while rows above it fall out; unfolded entries, the filter, the time range and marks stay as they are.
+- **Control sequences never reach the buffer.** Colours, cursor moves, window titles, clipboard writes and links
+  are taken out (`lib.lua.logview.ansi`), also where a block ends in the middle of one. Nothing in a stream is
+  carried out.
+- **The process is the caller's.** The view starts and stops nothing. `on_close(buf)` says that the buffer is
+  going (or that a second `follow` of the same name took it over); closing the window does not end the stream.
 
 ## Modules
 
