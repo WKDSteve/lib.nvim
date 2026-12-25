@@ -345,6 +345,7 @@ local specs = {
   "neotree_watch_spec.lua",
   "watch_spec.lua",
   "composer_spec.lua",
+  "composer_setup_spec.lua",
   "composer_help_spec.lua",
   "composer_quotes_spec.lua",
   "composer_modifiers_spec.lua",

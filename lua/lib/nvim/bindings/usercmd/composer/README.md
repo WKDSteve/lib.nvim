@@ -496,6 +496,10 @@ sets the default path and mode. `mode = "section"` updates a delimited
 file so hand-written prose survives regeneration; `"replace"` (default)
 overwrites the whole file.
 
+A `setup` call without `docs` (one that only sets `help`, say) leaves these
+options alone. A `docs` table replaces them: a key it leaves out is back at its
+default, and `docs = {}` brings both back.
+
 ## Checking routes (`check` / `checkhealth`)
 
 A route's `run` may be a module path string, required lazily on first dispatch —
