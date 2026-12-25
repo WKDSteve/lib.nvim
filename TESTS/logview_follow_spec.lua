@@ -71,6 +71,40 @@ return function(H)
       assert.equals("shown again", stream:feed("shown again"))
     end)
 
+    it("reads a carriage return as the end of a line where it is asked to", function()
+      local CR = string.char(13)
+      local progress = "10%"
+        .. CR
+        .. "20%"
+        .. CR
+        .. "done"
+        .. CR
+        .. "\nnext"
+        .. CR
+        .. CR
+        .. "\nlast"
+      local want = "10%\n20%\ndone\nnext\n\nlast"
+      -- without the option it goes like any other control
+      assert.equals("10%20%done\nnext\nlast", ansi.strip(progress))
+      assert.equals(want, ansi.stream({ cr_ends_line = true }):feed(progress))
+      -- a block that ends between the carriage return and its line feed adds no empty line
+      for cut = 0, #progress do
+        local stream = ansi.stream({ cr_ends_line = true })
+        local got = stream:feed(progress:sub(1, cut))
+          .. stream:feed("")
+          .. stream:feed(progress:sub(cut + 1))
+        if got ~= want then
+          error(("cut after byte %d: %s"):format(cut, vim.inspect(got)))
+        end
+      end
+      -- inside a sequence it ends nothing, and a new stream owes no line feed
+      local stream = ansi.stream({ cr_ends_line = true })
+      assert.equals("ab", stream:feed("a" .. ESC .. "]0;ti" .. CR .. "tle" .. BEL .. "b"))
+      assert.equals("\n", stream:feed(CR))
+      stream:reset()
+      assert.equals("\nx", stream:feed("\nx"))
+    end)
+
     it("agrees with the container format on what that one knows", function()
       local docker = require("lib.lua.logview.formats.docker")
       local s = ESC .. "[31;1mred" .. ESC .. "[0m " .. ESC .. "[2Kx" .. ESC .. "]0;t" .. BEL
@@ -214,6 +248,69 @@ return function(H)
       f.flush()
       assert.truthy(f.stats().bytes <= 501)
       assert.equals(1, f.stats().lines)
+      f.stop()
+    end)
+
+    it("shows each step of a progress display as its own line", function()
+      reset()
+      local CR = string.char(13)
+      local f = each_line().follow({ name = "stream/progress" })
+      f.append("step 10%" .. CR .. "step 20%" .. CR)
+      f.append("step 30%" .. CR)
+      -- the block ends between the carriage return and its line feed
+      f.append("\nall done" .. CR .. "\n")
+      f.flush()
+      local l = lines(f.buf)
+      assert.equals(5, #l)
+      assert.truthy(l[2]:find("step 10%", 1, true) and not l[2]:find("20", 1, true))
+      assert.truthy(l[4]:find("step 30%", 1, true))
+      assert.truthy(l[5]:find("all done", 1, true))
+      assert.equals(4, f.stats().lines)
+      f.stop()
+    end)
+
+    it("cuts an endless line between two characters, never inside one", function()
+      reset()
+      local f = each_line().follow({ name = "stream/utf8", max_bytes = 6 })
+      local text = string.rep("日本", 4) -- 24 bytes, three a character
+      -- blocks of four bytes end inside a character two times out of three
+      for at = 1, #text, 4 do
+        f.append(text:sub(at, at + 3))
+      end
+      f.finish()
+      local kept = {}
+      for _, line in ipairs(lines(f.buf)) do
+        local body = line:match("[日本]+")
+        if body then
+          kept[#kept + 1] = body
+          assert.equals(0, #body % 3)
+          assert.truthy(vim.fn.strchars(body) * 3 == #body)
+        end
+      end
+      assert.truthy(#kept >= 1)
+      local s = f.stats()
+      -- nothing is lost at a cut (each line counts one byte for its end)
+      assert.equals(#text, s.bytes + s.left_out_bytes - s.lines - s.left_out_lines)
+    end)
+
+    it("takes a long line in many small blocks without joining it again for each", function()
+      reset()
+      local f =
+        each_line().follow({ name = "stream/long", max_bytes = 8 * 1024 * 1024, batch_ms = 60000 })
+      local block = string.rep("x", 16)
+      local started = (vim.uv or vim.loop).hrtime()
+      for _ = 1, 65536 do
+        f.append(block)
+      end
+      f.append("\nshort\n")
+      local ms = ((vim.uv or vim.loop).hrtime() - started) / 1e6
+      -- joined once this takes a few hundredths of a second; joined per block it copies some 30 GiB
+      if ms >= 4000 then
+        error(("%d ms"):format(ms))
+      end
+      local s = f.stats()
+      assert.equals(2, s.lines)
+      assert.equals(16 * 65536 + 1 + 5 + 1, s.bytes)
       f.stop()
     end)
 
