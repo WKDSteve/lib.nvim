@@ -40,7 +40,13 @@ return function(H)
       end
     end
     for _, buf in ipairs(bufs) do
-      vim.fn.bufload(buf)
+      local loaded, why = pcall(vim.fn.bufload, buf)
+      if not loaded then
+        -- Neovim 0.13 looks at the links again while it reads: a name from before the link was there cannot be loaded
+        assert(tostring(why):find("E812", 1, true), why)
+        print("n/a  this Neovim loads no buffer that has a link in its name")
+        return nil
+      end
     end
     return bufs
   end
