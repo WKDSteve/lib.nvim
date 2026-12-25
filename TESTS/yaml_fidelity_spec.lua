@@ -669,6 +669,43 @@ return function(H)
     eq(written, nil, "201 levels give no output")
     ok(tostring(depth_err):find("max nesting depth (200)", 1, true) ~= nil, "and say why")
   end
+  -- number keys are read as text, so a sparse map that was read is written back,
+  -- while a built one with number keys stays refused and is told the way out
+  for label, text in pairs({
+    ["one key"] = "2: two",
+    ["two keys"] = "2: two%3: c",
+    ["below a key"] = "a:%  2: two%  3: c",
+    ["a map in a list item"] = "-%  2: two%  3: c",
+    ["a compact list map"] = "- 2: two",
+    ["a compact list map over lines"] = "- 2: two%  3: c",
+    ["a compact list map below a key"] = "l:%  - 2: two%    3: c%  - 4: d",
+    ["below a list item's key"] = "- a:%    2: two",
+  }) do
+    roundtrip((text:gsub("%%", "\n")), "sparse number keys, " .. label)
+  end
+  local sparse = roundtrip("l:\n  - 2: two\n    3: c", "sparse keys of a compact map")
+  eq(sparse.l[1]["2"], "two", "the key is read as text")
+  eq(sparse.l[1][2], nil, "and not as a number")
+  sparse.l[1]["2"] = "changed"
+  eq(yaml.encode(sparse), "l:\n  - 2: changed\n    3: c", "a changed value in a read sparse map")
+
+  local function sparse_refused(value, where, key, label)
+    local out, err = yaml.encode(value)
+    eq(out, nil, label .. ": no output")
+    ok(
+      tostring(err):find("at " .. where .. ": item 1 is missing", 1, true) ~= nil,
+      label .. ": names the place, got " .. tostring(err)
+    )
+    ok(
+      tostring(err):find('give the keys as text (["' .. key .. '"])', 1, true) ~= nil,
+      label .. ": names the way out, got " .. tostring(err)
+    )
+  end
+  sparse_refused({ [2] = "two" }, "the top level", 2, "a sparse map")
+  sparse_refused({ a = { [2] = "two", [3] = "c" } }, "a", 3, "a nested sparse map")
+  sparse_refused({ l = { { [2] = "two" } } }, "l[1]", 2, "a sparse map in a list item")
+  eq(yaml.encode({ ["2"] = "two" }), "2: two", "the way out works")
+
   refused(levels_deep(201), "deeper than 200 levels is not supported at line 201", "201 levels")
   refused(levels_deep(20000), "at line 201", "no stack overflow")
   refused(

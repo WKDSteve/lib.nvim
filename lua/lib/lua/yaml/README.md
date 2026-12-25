@@ -63,6 +63,11 @@ of `1..highest`. Anything else is a map: `{ [200] = "ok", [404] = "no" }`, a
 map with a text key next to the numbers, and every decoded map (`1: a`), whose
 keys are strings.
 
+A sparse map with number keys that counts as a list by this rule
+(`{ [2] = "two" }`) is refused too; give the keys as text
+(`{ ["2"] = "two" }`), which is also what reading `2: two` returns, so whatever
+the decoder returns can be written back.
+
 ## Usage
 
 ```lua
