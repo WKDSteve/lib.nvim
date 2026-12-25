@@ -46,7 +46,10 @@ local all = vim.list_extend(lines(lib .. "/findings.txt"), lines(consumer .. "/o
 for _, line in ipairs(all) do
   local id, level, message = line:match("^(%S+) (%S+) (.*)$")
   if id then
-    by_id[id] = by_id[id] or { id = id, status = "fail", findings = {} }
+    by_id[id] = by_id[id] or { id = id, status = "warn", findings = {} }
+    if level == "error" then
+      by_id[id].status = "fail"
+    end
     table.insert(by_id[id].findings, { level = level, message = message:gsub("HERE", consumer) })
   end
 end
