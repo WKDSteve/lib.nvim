@@ -13,6 +13,11 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
+local WINDOWS = package.config:sub(1, 1) == "\\"
+local ENDS_IN_SEPARATOR = WINDOWS and "[/\\]$" or "/$"
+-- what no directory entry has in its name
+local NOT_IN_AN_ENTRY = WINDOWS and "[/\\%z]" or "[/%z]"
+
 ---True when any marker uses glob syntax.
 ---@param names string[]
 ---@return boolean
@@ -278,6 +283,35 @@ local function holds_exact(names, dir)
   return false
 end
 
+---@internal
+---Whether `dir` holds one of `names`, all plain, as its listing would tell: each name is asked for, so the
+---cost does not grow with the folder, and the folder is listed only where the query cannot tell.
+---Upper and lower case count as the file system says.
+---@param matches fun(name: string): boolean Built from `names`.
+---@param names string[]
+---@param dir string
+---@param walk? Lib.Fs.FindUpwardDir.Walk
+---@return boolean
+local function holds_entry(matches, names, dir, walk)
+  -- not `vim.fs.joinpath`: it makes one slash of the two a UNC path starts with
+  local prefix = dir:find(ENDS_IN_SEPARATOR) and dir or (dir .. "/")
+  for _, name in ipairs(names) do
+    -- a listing returns entries only: never ".", ".." or a path
+    if name ~= "" and name ~= "." and name ~= ".." and not name:find(NOT_IN_AN_ENTRY) then
+      -- `lstat`, not `stat`: a listing names a link whether or not its target exists
+      local found, _, code = uv.fs_lstat(prefix .. name)
+      if found and uv.fs_access(dir, "R") then
+        return true
+      end
+      -- a folder that cannot be read lists nothing; one that cannot be entered answers no query
+      if found or (code ~= "ENOENT" and code ~= "ENOTDIR") then
+        return M.holds(matches, dir, walk)
+      end
+    end
+  end
+  return false
+end
+
 ---Whether `dir` directly holds an entry `matches` accepts. False for a directory that cannot be read,
 ---and for one that has not been listed in time: then `walk.incomplete` is set.
 ---@param matches fun(name: string): boolean
@@ -287,7 +321,7 @@ end
 ---@return boolean
 function M.holds(matches, dir, walk, names)
   if names and not M.has_glob(names) then
-    return holds_exact(names, dir)
+    return holds_entry(matches, names, dir, walk)
   end
   walk = walk or M.walk()
   local entries = list(dir, walk)

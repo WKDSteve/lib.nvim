@@ -14,7 +14,7 @@
 --- A caller that keeps the root passes a walk and looks at `walk.incomplete`.
 ---
 --- With `cache_chain = true` the walk is performed here instead of being
---- delegated to `vim.fs.find`, which lets *every* directory passed on the way
+--- delegated to `find_upward_dir`, which lets *every* directory passed on the way
 --- up be cached, not just the one that was queried. That turns the second
 --- lookup anywhere inside an already-visited subtree into a cache hit.
 ---
@@ -114,7 +114,7 @@ return function(opts)
   ---@internal
   ---The ancestor `max_depth` levels above `dir`, or nil when unbounded.
   ---
-  ---Expressed as `vim.fs.find`'s `stop` directory — which is itself excluded
+  ---Expressed as `find_upward_dir`'s `stop` directory — which is itself excluded
   ---— so the bound survives on the fast path instead of forcing a manual
   ---walk. `max_depth = 0` means "only `dir` itself".
   ---@param dir string
