@@ -20,6 +20,8 @@ local matcher = require("lib.nvim.fs.find_upward_dir.matcher")
 
 local uv = vim.uv or vim.loop
 
+---On Windows the walk ends at the top of a share: `//server/share` has nothing above it.
+---
 ---@param names string[] Marker basenames; `*` and `?` globs are supported
 ---@param from string Directory to start the upward walk at
 ---@param opts { stop?: string, walk?: Lib.Fs.FindUpwardDir.Walk }? `stop` is an ancestor at which to give up; it is not itself searched (`vim.fs.find`'s own `stop` semantics). `walk` (`matcher.walk()`) says afterwards whether the result is a guess (`incomplete`), and lets several searches share one budget.
@@ -37,13 +39,13 @@ return function(names, from, opts)
       end
     else
       for _, name in ipairs(names) do
-        if uv.fs_stat(vim.fs.joinpath(dir, name)) then
+        if uv.fs_stat(matcher.join(dir, name)) then
           return literal.normalize(dir)
         end
       end
     end
     local parent = vim.fs.dirname(dir)
-    if not parent or parent == dir or parent == stop then
+    if not parent or parent == dir or parent == stop or matcher.is_share_root(dir) then
       matcher.finish(walk)
       return nil
     end

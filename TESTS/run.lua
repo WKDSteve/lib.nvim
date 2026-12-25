@@ -330,6 +330,7 @@ local specs = {
   "cwd_spec.lua",
   "find_root_cache_chain_spec.lua",
   "find_root_marker_kinds_spec.lua",
+  "find_upward_unc_spec.lua",
   "project_store_spec.lua",
   "harvest_spec.lua",
   "mutate_spec.lua",

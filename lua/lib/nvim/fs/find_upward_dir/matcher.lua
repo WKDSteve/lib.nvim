@@ -14,9 +14,42 @@ local uv = vim.uv or vim.loop
 local M = {}
 
 local WINDOWS = package.config:sub(1, 1) == "\\"
-local ENDS_IN_SEPARATOR = WINDOWS and "[/\\]$" or "/$"
+-- read at call time, so that a spec can play the other system
+M.WINDOWS = WINDOWS
 -- what no directory entry has in its name
 local NOT_IN_AN_ENTRY = WINDOWS and "[/\\%z]" or "[/%z]"
+
+---`vim.fs.joinpath(dir, name)` for a folder of the walk. joinpath makes one slash of the two a UNC path starts
+---with, which names another place: a folder on the current drive instead of one on the server.
+---@param dir string
+---@param name string
+---@return string
+function M.join(dir, name)
+  local path = vim.fs.joinpath(dir, name)
+  if dir:find(M.WINDOWS and "^[/\\][/\\][^/\\]" or "^//[^/]") then
+    path = "/" .. path
+  end
+  return path
+end
+
+---Whether `dir` is the top of a share or of a device (`//server/share`, `//?/C:`): on Windows there is no folder
+---above it, and `vim.fs.dirname` goes on to `//server` and then to the root of the current drive.
+---@param dir string
+---@return boolean
+function M.is_share_root(dir)
+  if not M.WINDOWS then
+    return false
+  end
+  local path = dir:gsub("\\", "/")
+  local device = path:match("^//[?.]/(.*)$")
+  if not device then
+    return path:find("^//[^/]+/[^/]+/?$") ~= nil
+  end
+  if device:find("^[Uu][Nn][Cc]/") then
+    return device:find("^[^/]+/[^/]+/[^/]+/?$") ~= nil
+  end
+  return device:find("^[^/]+/?$") ~= nil
+end
 
 ---True when any marker uses glob syntax.
 ---@param names string[]
@@ -276,7 +309,7 @@ end
 ---@return boolean
 local function holds_exact(names, dir)
   for _, name in ipairs(names) do
-    if not name:find("[%*%?]") and uv.fs_stat(vim.fs.joinpath(dir, name)) then
+    if not name:find("[%*%?]") and uv.fs_stat(M.join(dir, name)) then
       return true
     end
   end
@@ -293,13 +326,11 @@ end
 ---@param walk? Lib.Fs.FindUpwardDir.Walk
 ---@return boolean
 local function holds_entry(matches, names, dir, walk)
-  -- not `vim.fs.joinpath`: it makes one slash of the two a UNC path starts with
-  local prefix = dir:find(ENDS_IN_SEPARATOR) and dir or (dir .. "/")
   for _, name in ipairs(names) do
     -- a listing returns entries only: never ".", ".." or a path
     if name ~= "" and name ~= "." and name ~= ".." and not name:find(NOT_IN_AN_ENTRY) then
       -- `lstat`, not `stat`: a listing names a link whether or not its target exists
-      local found, _, code = uv.fs_lstat(prefix .. name)
+      local found, _, code = uv.fs_lstat(M.join(dir, name))
       if found and uv.fs_access(dir, "R") then
         return true
       end
