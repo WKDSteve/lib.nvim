@@ -44,6 +44,11 @@ return function(H)
     -- ... and a class with a `,` or a brace inside braces
     { "{a,[b,c]}", { "a", "b", ",", "c" }, { "[b", "c]" } },
     { "{a,[}]}", { "a", "}" }, { "[}]" } },
+    { "{a,[{]}", { "a", "{" }, { "[{]" } },
+    { "{a/**,[}]}/x", { "a/x", "a/b/x", "}/x" }, { "x" } },
+    -- ... a `**` that ends braces inside braces
+    { "{docs,{lua/**,src/**}}", { "docs", "lua/a", "src/a/b" }, { "docs/a", "lua" } },
+    { "{{lua/**,src},docs}/a", { "lua/a", "lua/x/a", "src/a", "docs/a" }, { "src/x/a", "a" } },
     -- one character, however many bytes it has
     { "?.md", { "a.md", "ä.md", "€.md", "😀.md" }, { ".md", "äö.md", "/.md" } },
     { "??", { "äö", "aä" }, { "ä", "😀" } },
@@ -86,7 +91,10 @@ return function(H)
   local BROKEN =
     { "[ab", "ab]", "{a,b", "a}", "{a}", "{}", "a**", "**a", "a/***", "[z-a]", "a\\", "a//b" }
   -- one branch of braces is broken: `vim.glob` of 0.12 takes some of them
-  vim.list_extend(BROKEN, { "{a*,b}*", "{a,[b}", "{[b,a}", "{,a}**", "{a,b,[c}", "{a,{b,[c}}" })
+  vim.list_extend(
+    BROKEN,
+    { "{a*,b}*", "{a,[b}", "{[b,a}", "{,a}**", "{a,b,[c}", "{a,{b,[c}}", "{{a/**,b},c}d" }
+  )
   vim.list_extend(
     BROKEN,
     { "[ü-ä]", "[ä-a]", "ä**", "**ä", "[ä", "{ä}", "[\228]", "[a-\228]" }
@@ -108,6 +116,14 @@ return function(H)
     for _, glob in ipairs(BROKEN) do
       eq(path_glob[name](glob), nil, name .. " refuses " .. glob)
     end
+  end
+
+  do
+    local from = uv.hrtime()
+    local matches = assert(path_glob.compile(("{a,b}"):rep(17)))
+    ok((uv.hrtime() - from) / 1e6 < 250, "braces in a row: the time does not double with each")
+    eq(matches(("ab"):rep(8) .. "a"), true, "braces in a row: matches")
+    eq(matches(("ab"):rep(8)), false, "braces in a row: one short")
   end
 
   eq(path_glob.compile_own(("{"):rep(20000) .. "a,b" .. ("}"):rep(20000)), nil, "too deep: refused")

@@ -116,16 +116,21 @@ local sequence
 ---@param c string[]
 ---@param at integer
 ---@param left Lib.Fs.PathGlob.Left
----@param after string|nil
+---@param inside boolean  whether these braces stand in a branch of others
+---@param after string|nil  the character behind those others
 ---@return string|nil regex  nil: not closed, or fewer than two branches
 ---@return integer after
 ---@return Lib.Fs.PathGlob.Left left
-local function braces(c, at, left, after)
-  -- what follows the group follows each branch
+local function braces(c, at, left, inside, after)
+  -- the closing brace: not one that is escaped or in a class
   local depth, close = 0, at
   repeat
     if c[close] == "\\" then
       close = close + 1
+    elseif c[close] == "[" then
+      repeat
+        close = close + 1
+      until c[close] == "]" or not c[close]
     elseif c[close] == "{" then
       depth = depth + 1
     elseif c[close] == "}" then
@@ -136,11 +141,16 @@ local function braces(c, at, left, after)
   if depth > 0 then
     return nil, at, left
   end
+  -- what follows the group follows each branch; at the end of a branch that is what follows the outer group
+  local behind = c[close]
+  if inside and (behind == "," or behind == "}") then
+    behind = after
+  end
   local branches = {}
   local ends ---@type Lib.Fs.PathGlob.Left|nil
   local i = at
   repeat
-    local regex, stop, ended = sequence(c, i + 1, left, true, c[close] or after)
+    local regex, stop, ended = sequence(c, i + 1, left, true, behind)
     if not regex then
       return nil, at, left
     end
@@ -207,7 +217,7 @@ function sequence(c, at, left, inside, after)
       regex, i = class(c, i)
       left = "other"
     elseif ch == "{" then
-      regex, i, left = braces(c, i, left, after)
+      regex, i, left = braces(c, i, left, inside, after)
     elseif ch == "]" or ch == "}" then
       return nil, i, left
     elseif ch == "/" then
@@ -291,6 +301,7 @@ end
 --- - `?` and `[!a]` take one byte, not one character;
 --- - it refuses or misreads a `-` behind a class (`v[0-9]-*`, `{[ab],c}-x`), and a class inside braces is cut at its
 ---   `,` (`{a,[b,c]}`);
+--- - it writes out every combination of several braces: the time doubles with each `{a,b}` (`{a,b}{a,b}...`);
 --- - with a second run of `*` it misses names (`*b*b` does not match `bbab`);
 --- - it finds a byte that is no UTF-8 inside a character too.
 ---@param glob string
@@ -300,6 +311,7 @@ local function native_is_off(glob)
     or glob:find("[!", 1, true) ~= nil
     or (glob:find("[", 1, true) ~= nil and glob:find("[{\128-\255]") ~= nil)
     or glob:find("%].*%-") ~= nil
+    or select(2, glob:gsub("{", "")) > 1
     or select(2, glob:gsub("%*+", "")) > 1
     or select(2, utf8.scrub(glob)) > 0
 end
