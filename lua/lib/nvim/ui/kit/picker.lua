@@ -666,17 +666,17 @@ function M.open(opts)
   end
   -- Closed by `:q` or a deleted buffer: Insert mode ends here. Last of the close callbacks, so that a prompt opened
   -- by `opts.on_close` counts.
+  local from_normal = false
   prompt:on_close(function()
     if not finishing and prompt._had_focus and input.opened_count() == opened_before then
-      pcall(function()
-        vim.cmd("stopinsert")
-      end)
+      pcall(input.stop_insert, from_normal)
     end
   end)
   prompt:focus()
   -- A prompt that closes while its callback opens this picker must leave Insert mode on.
   input.mark_opened()
   input.start_insert(prompt.winid)
+  from_normal = input.opened_from_normal(prompt.winid)
 
   return handle
 end
