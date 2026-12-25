@@ -146,6 +146,7 @@ local function work(files, plan, opts, scan, resume, state)
     end
   end
 
+  local file_opts = scan.per_file(opts)
   for i, file in ipairs(todo) do
     local found
     if scan.fits(plan, file.full) then
@@ -155,8 +156,8 @@ local function work(files, plan, opts, scan, resume, state)
         f:close()
         local tree = parse(src, resume, state)
         if tree then
-          found =
-            scan.findings_of(src, tree, vim.tbl_extend("force", {}, opts, { path = file.rel }))
+          file_opts.path = file.rel
+          found = scan.findings_of(src, tree, file_opts)
         end
         drop_buffer(state)
       end
@@ -165,7 +166,13 @@ local function work(files, plan, opts, scan, resume, state)
     coroutine.yield("progress", i, #todo, file.rel)
   end
 
-  table.sort(findings, scan.before)
+  findings = scan.complete(plan, todo, findings, opts, function(src, fn)
+    local tree = parse(src, resume, state)
+    if tree then
+      fn(tree:root())
+    end
+    drop_buffer(state)
+  end)
   return findings, stats
 end
 
