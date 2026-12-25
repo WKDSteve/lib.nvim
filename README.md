@@ -45,7 +45,7 @@ copy. It has **no third-party dependencies** — only `vim` and itself.
 > the runtime counterpart, measuring what was actually called rather than what
 > the source says.
 >
-> Every `StefanBartl/*.nvim` plugin depends on this one. The direction never
+> The `*.nvim` plugins of the family depend on this one. The direction never
 > reverses: nothing here may depend on any of them. Optional use behind a `pcall`,
 > with a fallback, is not a dependency: popup notifications use `ui.kit.toast` of
 > ui.nvim when it is installed.
