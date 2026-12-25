@@ -8,10 +8,14 @@
 --- Nothing here touches the disk or says anything: the caller renames between `plan` and `follow`, in
 --- its own way (`git mv`, with or without overwriting), and has its own message for what is left.
 
+local case_blind = require("lib.nvim.cross.platform.case_blind")
 local entry_key = require("lib.nvim.fs.entry_key")
+local foreign_host = require("lib.nvim.fs.foreign_host")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
 local literal = require("lib.nvim.fs.literal")
 local same_path = require("lib.nvim.fs.same_path")
+
+local uv = vim.uv or vim.loop
 
 local M = {}
 
@@ -25,12 +29,64 @@ local function absolute(path)
   return (path:gsub("(.)[/\\]+$", "%1"))
 end
 
+---Does the folder of `entry` ignore upper and lower case? Asked with the entry itself: is it there under its name with
+---the case of every letter turned round? The platform does not tell: macOS has volumes that know the case, Linux mounts
+---some that do not. Only looks, and only on this computer.
+---@param entry string  as `entry_key` answers it
+---@return boolean|nil  nil when that does not become clear
+local function folder_ignores_case(entry)
+  if foreign_host(entry) or not (entry:find("^/") or entry:find("^%a:/")) then
+    return nil
+  end
+  local folder, name = entry:match("^(.*/)([^/]+)$")
+  if not folder then
+    return nil
+  end
+  local turned = name:gsub("%a", function(letter)
+    local upper = letter:upper()
+    return upper == letter and letter:lower() or upper
+  end)
+  local there = turned ~= name and uv.fs_lstat(entry)
+  if not there then
+    return nil
+  end
+  local other, _, code = uv.fs_lstat(folder .. turned)
+  if not other then
+    if code == "ENOENT" then
+      return false
+    end
+    return nil
+  end
+  if (there.ino or 0) == 0 then
+    return nil
+  end
+  if other.ino ~= there.ino or other.dev ~= there.dev then
+    return false
+  end
+  -- one file under both names: two hard links, or one entry
+  if there.type == "directory" or there.nlink == 1 then
+    return true
+  end
+  return require("lib.nvim.cross.fs.mutate").is_respelling(entry, folder .. turned) or nil
+end
+
+---@param a string
+---@param b string
+---@return boolean
+local function one_folder(a, b)
+  local one, two = uv.fs_stat(a), uv.fs_stat(b)
+  return one ~= nil and two ~= nil and one.ino == two.ino and one.dev == two.dev
+end
+
 ---The buffers of the entry `from`, and of the files below it when it is a folder, each with the name
 ---it has once `from` is `to`. Call it before the entry is renamed: afterwards nothing can be looked
 ---up under the old name. The result is a plain list, so a caller that wants fewer filters it.
 ---
 ---A buffer keeps the way it was opened: `link/old/a.md` becomes `link/new/a.md`. The entry itself is
 ---not resolved, so a link that is renamed leaves the buffer of the file it leads to alone.
+---
+---Whether `A.md` and `a.md` are one file is asked once, in the folder of `from`. When that does not become clear, or the
+---folder is on another computer, the rule of the platform counts (`lib.nvim.cross.platform.case_blind`).
 ---@param from string
 ---@param to string
 ---@param folders? table<string, string>  see `lib.nvim.fs.entry_key`; a new one after a folder was renamed
@@ -40,7 +96,35 @@ function M.plan(from, to, folders)
   from, to = absolute(from), absolute(to)
   local old, new = entry_key(from, folders), entry_key(to, folders)
   local old_name, new_name = vim.fs.basename(old), vim.fs.basename(new)
-  local stays = same_path(old:sub(1, -#old_name - 1), new:sub(1, -#new_name - 1))
+  local old_folder = old:sub(1, -#old_name - 1)
+  local ignore_case = folder_ignores_case(old)
+  if ignore_case == nil then
+    ignore_case = case_blind()
+  end
+  local as_here = { ignore_case = ignore_case }
+
+  ---@param a string
+  ---@param b string
+  ---@return boolean
+  local function same_folder(a, b)
+    if not same_path(a, b, as_here) then
+      return false
+    end
+    -- what lies above can know the case nevertheless: two drives, mounted at `Data` and `data`
+    return not ignore_case or case_blind() or same_path(a, b) or one_folder(a, b)
+  end
+
+  ---@param key string  as `entry_key` answers it
+  ---@return boolean
+  local function is_old(key)
+    if not same_path(key, old, as_here) then
+      return false
+    end
+    local folder = ignore_case and key:match("^.*/")
+    return not folder or same_folder(folder, old_folder)
+  end
+
+  local stays = same_folder(old_folder, new:sub(1, -#new_name - 1))
   -- a name and the separators around it: elsewhere than on Windows a backslash is part of the name
   local part = is_windows() and "()[^/\\]+()" or "()[^/]+()"
 
@@ -49,16 +133,18 @@ function M.plan(from, to, folders)
   local function renamed(name)
     -- the entry is a part of the name, whatever leads to it
     for first, after in name:gmatch(part) do
+      local this = name:sub(first, after - 1)
+      -- every part of every buffer comes by here: `same_path` only where it can tell more
       if
-        same_path(name:sub(first, after - 1), old_name)
-        and same_path(entry_key(name:sub(1, after - 1), folders), old)
+        (this == old_name or ignore_case and same_path(this, old_name, as_here))
+        and is_old(entry_key(name:sub(1, after - 1), folders))
       then
         return (stays and name:sub(1, first - 1) .. new_name or to) .. name:sub(after)
       end
     end
     -- opened through a link that leads below the entry: that link will be dead
     local key = entry_key(name, folders)
-    if key:find("^[/\\]", #old + 1) and same_path(key:sub(1, #old), old) then
+    if key:find("^[/\\]", #old + 1) and is_old(key:sub(1, #old)) then
       return to .. key:sub(#old + 1)
     end
     return nil
