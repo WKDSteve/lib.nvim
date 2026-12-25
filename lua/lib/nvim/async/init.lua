@@ -551,8 +551,9 @@ end
 ---
 --- The key is free again before the first waiter is called (so a waiter that
 --- asks again starts new work), and also when `start` throws: then every waiter
---- gets `(nil, err)`. A waiter that throws does not keep the others from being
---- answered; its error is reported.
+--- gets `(nil, err)`, and if nobody waits (no `cb` at all) the error is reported
+--- instead. A waiter that throws does not keep the others from being answered;
+--- its error is reported.
 ---
 --- Waiters are called synchronously from `done`, i.e. in the context `done` was
 --- called from. Keys are shared by all plugins: put the plugin name in them.
@@ -599,7 +600,11 @@ function M.shared(key, start, cb)
       report_shared(err)
     else
       -- `error(nil)` and `error(false)` must still read as an error.
-      done(nil, err or "start raised an error")
+      err = err or "start raised an error"
+      if #round.waiters == 0 then
+        report_shared(err)
+      end
+      done(nil, err)
     end
   end
   return true

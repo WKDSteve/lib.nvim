@@ -181,8 +181,9 @@ async.shared({key}, {start}, {cb})                              *async.shared*
     {key} only queue their {cb}. `done(...)` answers every waiter with those
     values, synchronously and in the order they asked; a second call is
     ignored. The key is free again before the first waiter is called, and also
-    when {start} throws (every waiter then gets `(nil, err)`). A throwing
-    waiter is reported and does not stop the others. Nothing times out.
+    when {start} throws (every waiter then gets `(nil, err)`; if nobody waits,
+    the error is reported instead). A throwing waiter is reported and does not
+    stop the others. Nothing times out.
 
     Parameters: ~
         {key}    (any)           Not nil. Global: prefix it with the plugin.
