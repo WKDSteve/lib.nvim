@@ -19,10 +19,17 @@ function T.new(lib_root)
     return vim.rpcrequest(chan, "nvim_get_mode")
   end
 
+  --- Whether the child waits for the rest of a command or stands at a prompt, and the mode it does that in. Since
+  --- Neovim 0.13 the hit-enter prompt (mode "r") is not `blocking` any more.
+  local function waits_for_keys()
+    local mode = child.mode()
+    return mode.blocking or mode.mode:sub(1, 1) == "r", mode.mode
+  end
+
   --- Run Lua in the child. A child that waits for the rest of a command would never answer: that is an error here.
   function child.lua(code, ...)
-    local mode = child.mode()
-    assert(not mode.blocking, "the child waits for more keys in mode " .. mode.mode)
+    local waits, mode = waits_for_keys()
+    assert(not waits, "the child waits for more keys in mode " .. mode)
     return vim.rpcrequest(chan, "nvim_exec_lua", code, { ... })
   end
 
@@ -33,9 +40,10 @@ function T.new(lib_root)
   --- Type `keys` and wait until they are worked off (the next request runs from the child's main loop).
   function child.type(keys)
     vim.rpcrequest(chan, "nvim_input", keys)
-    vim.wait(5000, function()
-      return not child.mode().blocking and vim.rpcrequest(chan, "nvim_eval", "getchar(1)") == 0
+    local done = vim.wait(5000, function()
+      return not waits_for_keys() and vim.rpcrequest(chan, "nvim_eval", "getchar(1)") == 0
     end, 10)
+    assert(done, ("the keys %s are not worked off, mode %s"):format(keys, child.mode().mode))
   end
 
   --- Wait until the Lua expression `code` is truthy in the child; its last value.
