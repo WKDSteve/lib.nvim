@@ -42,6 +42,7 @@ local tables = require("lib.lua.tables")
 | `lib.lua.ordered_map` | see [`ordered_map/README.md`](ordered_map/README.md) |
 | `lib.lua.memo` | see [`memo/README.md`](memo/README.md) |
 | `lib.lua.numeral` | see [`numeral/README.md`](numeral/README.md) |
+| `lib.lua.model_rule` | see [`model_rule/README.md`](model_rule/README.md) |
 | `lib.lua.scoring` | see [`scoring/README.md`](scoring/README.md) |
 | `lib.lua.range` | see [`range/README.md`](range/README.md) |
 | `lib.lua.uuid` | see [`uuid/README.md`](uuid/README.md) |
