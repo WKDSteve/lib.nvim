@@ -2,6 +2,8 @@
 ---A list on the picker of snacks.nvim for `lib.nvim.pick.engines`: shows one text, matches another, marks, keys that
 ---close.
 
+local keep_cursor = require("lib.nvim.pick.engines.closing").keep_cursor
+
 local M = {}
 
 ---A list was closed in this very tick: its `:stopinsert` is still to come and would hit the list that replaces it.
@@ -27,6 +29,7 @@ function M.open(call)
   local function chooser(run)
     return function(picker)
       call.choose(current(picker), marked(picker), run)
+      keep_cursor()
       picker:close()
     end
   end
@@ -85,6 +88,7 @@ function M.open(call)
       vim.schedule(function()
         closing = false
       end)
+      keep_cursor()
       picker:close()
     end,
     query = function()

@@ -9,6 +9,7 @@
 ---Rules: another engine than a named one never answers. Not served means that nothing opened, no callback runs and the
 ---reason comes back. Of an order the first engine that is there answers; one that is there and fails ends the search.
 
+local closing = require("lib.nvim.pick.engines.closing")
 local fallback = require("lib.nvim.pick.fallback")
 
 local M = {}
@@ -351,11 +352,13 @@ function M.own_list(name)
       local sel = selection(index, marked)
       -- once the engine has closed its window and left its mode
       vim.schedule(function()
-        if run then
-          run(sel)
-        elseif opts.on_select then
-          opts.on_select(sel.current, sel)
-        end
+        closing.after_terminal(function()
+          if run then
+            run(sel)
+          elseif opts.on_select then
+            opts.on_select(sel.current, sel)
+          end
+        end)
       end)
     end
 
@@ -364,7 +367,7 @@ function M.own_list(name)
         if not over then
           over = true
           if opts.on_cancel then
-            opts.on_cancel()
+            closing.after_terminal(opts.on_cancel)
           end
         end
       end)
