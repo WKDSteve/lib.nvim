@@ -230,7 +230,7 @@ return function(H)
   -- table would overflow the Lua call stack instead of failing cleanly.
   local yaml_deep = { a = {} }
   local yaml_cursor = yaml_deep.a
-  for _ = 1, 70 do
+  for _ = 1, 250 do
     yaml_cursor.next = {}
     yaml_cursor = yaml_cursor.next
   end
