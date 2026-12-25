@@ -211,6 +211,14 @@ local function function_name(ctx, f)
   return ""
 end
 
+---The declared name of a function node, "" for an anonymous one.
+---@param src string
+---@param node Lib.Patterns.Detect.Node
+---@return string
+function M.name_of(src, node)
+  return function_name({ src = src }, node)
+end
+
 ---Parse-time facts shared by all detectors of one file.
 ---@param src string
 ---@param root Lib.Patterns.Detect.Node
@@ -324,7 +332,7 @@ end
 ---Texts of the tables a function writes into with a dynamic key: `T[k] = v`, `table.insert(T, v)`.
 ---@param ctx Lib.Patterns.Detect.Ctx
 ---@param fn Lib.Patterns.Detect.Func
----@return { tbl: string, node: Lib.Patterns.Detect.Node }[]
+---@return { tbl: string, tbl_node: Lib.Patterns.Detect.Node }[]
 local function dynamic_writes(ctx, fn)
   local out = {}
   for _, a in ipairs(assignments_in(fn.node)) do
@@ -335,14 +343,14 @@ local function dynamic_writes(ctx, fn)
         local key = target:field("field")[1]
         local tbl = target:field("table")[1]
         if key and tbl and not is_literal(key) then
-          out[#out + 1] = { tbl = text(ctx, tbl), node = target }
+          out[#out + 1] = { tbl = text(ctx, tbl), tbl_node = tbl }
         end
       end
     end
   end
   for _, c in ipairs(calls_in(ctx, fn.node)) do
     if (c.name == "table.insert" or c.name == "tinsert") and c.args[1] then
-      out[#out + 1] = { tbl = text(ctx, c.args[1]), node = c.node }
+      out[#out + 1] = { tbl = text(ctx, c.args[1]), tbl_node = c.args[1] }
     end
   end
   return out
@@ -398,34 +406,63 @@ end
 local REGISTER_NAME = "^register"
 local UNREGISTER_NAME = "^unregister"
 
----registry: `register*` stores into a table that outlives the call, a second function reads it.
+---A function that writes a registry: what it reads is bookkeeping, not a use of the registry.
+---@param name string
+---@return boolean
+function M.is_registering(name)
+  return name:match(REGISTER_NAME) ~= nil or name:match(UNREGISTER_NAME) ~= nil
+end
+
+---@class Lib.Patterns.Detect.RegistryWrite
+---@field fn Lib.Patterns.Detect.Func
+---@field tbl string                          # text of the table that is written into
+---@field tbl_node Lib.Patterns.Detect.Node
+---@field read boolean                        # another function of the file reads it
+---@field reason string
+
+---The tables the `register*` functions of a file write into, each once.
 ---@param ctx Lib.Patterns.Detect.Ctx
----@return Lib.Patterns.Detect.Hit[]
-function M.registry(ctx)
-  local hits, seen = {}, {}
+---@return Lib.Patterns.Detect.RegistryWrite[]
+function M.registry_writes(ctx)
+  local out, seen = {}, {}
   for _, fn in ipairs(ctx.funcs) do
     if fn.name:match(REGISTER_NAME) then
       for _, w in ipairs(dynamic_writes(ctx, fn)) do
         local tbl = w.tbl
         if not seen[tbl] and persistent_table(ctx, fn, tbl) and not weak_table(ctx, tbl) then
           seen[tbl] = true
-          local readers = mentioned_elsewhere(ctx, tbl, function(o)
-            return o.node ~= fn.node
-              and not o.name:match(REGISTER_NAME)
-              and not o.name:match(UNREGISTER_NAME)
+          local read = mentioned_elsewhere(ctx, tbl, function(o)
+            return o.node ~= fn.node and not M.is_registering(o.name)
           end)
-          hits[#hits + 1] = {
-            pattern = "registry",
-            line = line_of(fn.node),
-            confidence = readers and 0.9 or 0.6,
-            symbol = fn.name,
-            reason = readers
+          out[#out + 1] = {
+            fn = fn,
+            tbl = tbl,
+            tbl_node = w.tbl_node,
+            read = read,
+            reason = read
                 and ("`%s` stores into `%s`, another function reads it"):format(fn.name, tbl)
               or ("`%s` stores into `%s`; nothing reads it in this file"):format(fn.name, tbl),
           }
         end
       end
     end
+  end
+  return out
+end
+
+---registry: `register*` stores into a table that outlives the call, a second function reads it.
+---@param ctx Lib.Patterns.Detect.Ctx
+---@return Lib.Patterns.Detect.Hit[]
+function M.registry(ctx)
+  local hits = {}
+  for _, w in ipairs(M.registry_writes(ctx)) do
+    hits[#hits + 1] = {
+      pattern = "registry",
+      line = line_of(w.fn.node),
+      confidence = w.read and 0.9 or 0.6,
+      symbol = w.fn.name,
+      reason = w.reason,
+    }
   end
   return hits
 end

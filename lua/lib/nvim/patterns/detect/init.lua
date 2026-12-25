@@ -35,6 +35,7 @@ local M = {}
 ---@field variant? string      # e.g. debounce: "trailing"|"generation"|"throttle"; memoize: "ttl"
 ---@field symbol? string       # the function or variable the finding keys on
 ---@field reason string        # one sentence: why this is a finding
+---@field reader? { path: string, line: integer }  # registry read in another file: where (scan, scan_steps)
 
 ---@class Lib.Patterns.Detect.Opts
 ---@field patterns? string[]        # only these patterns (default: all)
@@ -209,6 +210,23 @@ end
 
 local findings_of
 
+---@param src string
+---@return TSTree?, string?
+local function tree_of(src)
+  local okp, parser = pcall(vim.treesitter.get_string_parser, src, "lua")
+  if not okp then
+    return nil, "cannot create a lua parser"
+  end
+  local okt, trees = pcall(function()
+    return parser:parse()
+  end)
+  local tree = okt and trees and trees[1]
+  if not tree then
+    return nil, "parse failed"
+  end
+  return tree
+end
+
 ---Findings for the source text of ONE Lua file.
 ---
 ---Returns `nil, reason` when no Lua parser is available or the text does not parse into a tree; a file
@@ -224,16 +242,9 @@ function M.scan_source(src, opts)
   if not have_parser() then
     return nil, "no lua tree-sitter parser"
   end
-  local okp, parser = pcall(vim.treesitter.get_string_parser, src, "lua")
-  if not okp then
-    return nil, "cannot create a lua parser"
-  end
-  local okt, trees = pcall(function()
-    return parser:parse()
-  end)
-  local tree = okt and trees and trees[1]
+  local tree, reason = tree_of(src)
   if not tree then
-    return nil, "parse failed"
+    return nil, reason
   end
   return findings_of(src, tree, opts)
 end
@@ -367,7 +378,38 @@ local function collect(rel, found, findings, stats)
   end
 end
 
+---The options for one file of a tree: without the confidence floor, because the second pass over the tree
+---can raise a finding over it.
+---@param opts Lib.Patterns.Detect.Opts
+---@return Lib.Patterns.Detect.Opts
+local function per_file(opts)
+  return vim.tbl_extend("force", {}, opts, { min_confidence = 0 })
+end
+
+---What follows the last file of a tree: connect the files (`detect.link`), apply the confidence floor, sort.
+---@param plan Lib.Patterns.Detect.Plan
+---@param files { full: string, rel: string }[]
+---@param findings Lib.Patterns.Detect.Finding[]
+---@param opts Lib.Patterns.Detect.Opts
+---@param with_tree fun(src: string, fn: fun(root: Lib.Patterns.Detect.Node))
+---@return Lib.Patterns.Detect.Finding[]
+local function complete(plan, files, findings, opts, with_tree)
+  require("lib.nvim.patterns.detect.link").run(plan, files, findings, with_tree)
+  local min = opts.min_confidence or 0
+  local kept = {}
+  for _, f in ipairs(findings) do
+    if f.uses_lib or f.confidence >= min then
+      kept[#kept + 1] = f
+    end
+  end
+  table.sort(kept, before)
+  return kept
+end
+
 ---Walk `root` for `*.lua` files and report every finding, sorted by path and line.
+---
+---A registry that nobody reads in its own file (0.6) is looked up in the other files of the tree; with a
+---reader there it goes up to 0.9 and names the place in `reader`.
 ---
 ---Skips `.git`, `.deps`, `.claude`, `node_modules`, `TESTS`, `tests` and `target` (and `opts.exclude`):
 ---a test file builds patterns on purpose and is not a finding. Returns `nil, reason` when `root` is not a
@@ -389,13 +431,21 @@ function M.scan(root, opts)
   local findings = {}
   -- not `vim.fs.dir`: it expands `$NAME` in `root` and lists another folder
   local files = require("lib.nvim.fs.collect_recursive").files(plan.root, plan.walk)
+  local lua_files = {}
+  local file_opts = per_file(opts)
   for _, full in ipairs(files) do
     local rel = lua_rel(plan, full)
     if rel then
-      collect(rel, fits(plan, full) and M.scan_file(full, opts) or nil, findings, stats)
+      lua_files[#lua_files + 1] = { full = full, rel = rel }
+      collect(rel, fits(plan, full) and M.scan_file(full, file_opts) or nil, findings, stats)
     end
   end
-  table.sort(findings, before)
+  findings = complete(plan, lua_files, findings, opts, function(src, fn)
+    local tree = tree_of(src)
+    if tree then
+      fn(tree:root())
+    end
+  end)
   return findings, stats
 end
 
@@ -421,7 +471,8 @@ function M.scan_steps(root, opts, on_done)
     fits = fits,
     collect = collect,
     findings_of = findings_of,
-    before = before,
+    per_file = per_file,
+    complete = complete,
   })
 end
 
