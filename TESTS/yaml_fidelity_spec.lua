@@ -443,7 +443,12 @@ return function(H)
   ambiguous(edited, "another item changed")
   local holed = parsed("- '[1]'\n- x\n- y")
   holed[2] = nil
-  ambiguous(holed, "a list that became a map")
+  local function holed_at(data, needle, label)
+    local out, err = yaml.encode(data)
+    eq(out, nil, label .. ": refused")
+    ok(tostring(err):find(needle, 1, true) ~= nil, label .. ": " .. tostring(err))
+  end
+  holed_at(holed, "list at the top level: item 2 is missing", "a list with a hole")
   ambiguous({ part = added }, "inside a table built in Lua")
 
   -- without an ambiguous string the whole list is written; numbers keep their spelling
@@ -504,8 +509,8 @@ return function(H)
     "a big integer keeps its digits"
   )
   local gone = parsed("- 1.0\n- x\n- y")
-  gone[2] = nil
-  eq(yaml.encode(gone), "1: 1.0\n3: y", "also in a list that became a map")
+  gone.k = "z"
+  eq(yaml.encode(gone), "1: 1.0\n2: x\n3: y\nk: z", "also in a list that became a map")
   ambiguous(appended("- 1\n- 1.0"), "one number as integer and float")
   ambiguous(appended("- 9007199254740992\n- 9007199254740993"), "one double, two integers")
   eq(yaml.encode(appended("- 26\n- 0x1A")), "- 26\n- 26\n- new", "same type, two spellings")
@@ -559,6 +564,68 @@ return function(H)
     "- yes\n- 'yes'",
     "a bare word next to a quoted one"
   )
+
+  -- a list with a hole is refused with its place, not written as a map
+  local below = parsed("a:\n  b:\n  - x\n  - y\n  - z")
+  below.a.b[2] = nil
+  holed_at(below, "list at a.b: item 2 is missing", "a decoded list below keys")
+  local first_gone = parsed("l:\n- x\n- y\n- z")
+  first_gone.l[1] = nil
+  holed_at(first_gone, "list at l: item 1 is missing", "the first item of a decoded list")
+  holed_at({ { v = { "a", nil, "c" } } }, "list at [1].v: item 2 is missing", "a built list")
+  holed_at(
+    { l = { nil, "b", "c" } },
+    "list at l: item 1 is missing",
+    "a built list without a start"
+  )
+  holed_at({ l = { [1] = "a", [9] = "b" } }, "item 2 is missing", "it starts like a list")
+  local in_item = parsed("- a: 1\n  b:\n  - x\n  - y\n  - z")
+  in_item[1].b[2] = nil
+  holed_at(in_item, "list at [1].b: item 2 is missing", "a list in a map in a list")
+  -- maps with number keys are maps
+  local numbered = roundtrip("1: a\n3: c", "a decoded map with number keys")
+  eq(numbered["3"], "c", "its keys are strings")
+  numbered["9"] = "i"
+  eq(yaml.encode(numbered), "1: a\n3: c\n9: i", "and stays a map")
+  eq(yaml.encode({ [200] = "ok", [404] = "no" }), "200: ok\n404: no", "far-apart numbers are a map")
+  eq(yaml.encode({ [2024] = 1 }), "2024: 1", "a single year is a map")
+  eq(yaml.encode({ [1] = "a", [3] = "c", k = 1 }), "1: a\n3: c\nk: 1", "with a name it is a map")
+
+  -- a string that was read quoted stays quoted where it is moved to
+  for _, text in ipairs({ "[1]", "{a: 1}", "True", "!t x", "yes", "12:30", ".inf" }) do
+    local label = "moved " .. text
+    local quoted = "'" .. text .. "'"
+    local data = parsed("a: " .. quoted .. "\nb: 2")
+    data.b = data.a
+    eq(yaml.encode(data), "a: " .. quoted .. "\nb: " .. quoted, label .. ": to another key")
+    data.a = nil
+    eq(yaml.encode(data), "b: " .. quoted, label .. ": the old key gone")
+    data = parsed("a: " .. quoted .. "\nm:\n  k: 1")
+    data.m.new = data.a
+    data.m.list = { data.a }
+    eq(
+      yaml.encode(data),
+      "a: " .. quoted .. "\nm:\n  k: 1\n  list:\n    - " .. quoted .. "\n  new: " .. quoted,
+      label .. ": into a nested map and a built list"
+    )
+    data = parsed("- " .. quoted .. "\n- k: 1")
+    data[2].k = data[1]
+    eq(yaml.encode(data), "- " .. quoted .. "\n- k: " .. quoted, label .. ": from a list")
+  end
+  local from_double = parsed('a: "[1]"\nb: 2')
+  from_double.b = from_double.a
+  eq(yaml.encode(from_double), "a: \"[1]\"\nb: '[1]'", "double quotes count as quoted")
+  -- what was read bare stays bare
+  local flow = parsed("a: [1]\nb: {x}\nc: 3\nd: yes")
+  flow.c, flow.e, flow.f = flow.a, flow.b, flow.d
+  eq(yaml.encode(flow), "a: [1]\nb: {x}\nc: [1]\nd: yes\ne: {x}\nf: yes", "bare text moved")
+  -- read both ways: a new place cannot tell which one was meant
+  local both_ways = "a: '[1]'\nb: [1]\nc: 'on'\nd: on"
+  local mixed = roundtrip(both_ways, "both spellings stay")
+  mixed.e = mixed.c
+  eq(yaml.encode(mixed), both_ways .. "\ne: 'on'", "a YAML 1.1 word is quoted then")
+  mixed.e = mixed.a
+  holed_at(mixed, 'cannot write "[1]" at e: the document had it both bare and quoted', "mixed")
 
   -- the depth of the blocks is limited, and what is read can be written back
   local function levels_deep(levels)

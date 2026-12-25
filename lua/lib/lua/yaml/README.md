@@ -53,6 +53,16 @@ each spelling at the new position of its item, keeps them (`data.nvim`'s
 `filter --tree` does that). A spelling is used only if, read back, it is exactly
 the value at its position.
 
+## Lists with holes
+
+A list with a gap (`list[2] = nil`) is an error that names the place
+(`cannot write the list at a.b: item 2 is missing (a hole)`); use
+`table.remove`. A table counts as a list here when all its keys are whole
+numbers from 1 on and it was read as a list, has `[1]`, or fills at least half
+of `1..highest`. Anything else is a map: `{ [200] = "ok", [404] = "no" }`, a
+map with a text key next to the numbers, and every decoded map (`1: a`), whose
+keys are strings.
+
 ## Usage
 
 ```lua
@@ -112,6 +122,12 @@ yaml.encode(value, { indent = 4 })  -- 4 spaces per level instead of 2
   those stay bare (not in a list that changed, see above): there they are the
   source text of a flow collection, a tag
   or a word. YAML 1.1 words (`yes`, `no`, `on`, `off`) are written bare.
+- A decoded document notes how it wrote such strings. One it only had quoted
+  (`'[1]'`, `'True'`, `'yes'`) stays quoted where it is moved to: another key, a
+  nested map, a list built in Lua. One it had both bare and quoted is an error
+  at a new place (`[1]`, `True`), or quoted there (YAML 1.1 words). Unchanged
+  places are written as read. Two equal strings that swap places cannot be told
+  apart.
 - `lib.lua.null.NULL` (the shared sentinel — see that module) encodes as the
   bare word `null` and decodes back as the sentinel. An *empty* nested table
   (`{}`) has no inline form in this subset and is emitted as a bare `key:`/`-`

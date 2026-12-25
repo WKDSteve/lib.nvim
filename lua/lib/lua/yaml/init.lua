@@ -513,7 +513,13 @@ local function store(tbl, key, value, text)
   tbl[key] = value
   -- The encoder writes a decoded document bare where the strict form would
   -- quote, so a quoted `'[1]'` or `'True'` has to be remembered as well.
-  if encode._scalar(value) ~= text or encode._bare(value) ~= text then
+  -- A bare YAML 1.1 word is noted too: the same word quoted elsewhere must not
+  -- take it along.
+  if
+    encode._scalar(value) ~= text
+    or encode._bare(value) ~= text
+    or (type(value) == "string" and encode._yaml11(value))
+  then
     remember(tbl, "__yaml_raw", key, { value = value, text = text })
   end
 end
@@ -564,6 +570,24 @@ local function snapshot(list)
     end
   end
   meta.__yaml_read = { items = items, quoting = quoting, numbers = numbers, raws = raws }
+end
+
+---Note for every string that reads differently when bare or quoted how the
+---document wrote it: the encoder needs that where a string was moved to.
+---@internal
+---@param tbl table
+---@param found table<string, "bare"|"quoted"|"mixed">
+local function note_strings(tbl, found)
+  local meta = getmetatable(tbl)
+  local raws = meta and meta.__yaml_raw or {}
+  for k, v in pairs(tbl) do
+    if type(v) == "string" and encode._ambiguous(v) then
+      local kind = raws[k] and raws[k].text:find("^[\"']") and "quoted" or "bare"
+      found[v] = (found[v] and found[v] ~= kind) and "mixed" or kind
+    elseif type(v) == "table" and not null.is_null(v) then
+      note_strings(v, found)
+    end
+  end
 end
 
 ---@internal
@@ -804,6 +828,11 @@ function M.simple_parse(text)
     return nil, "bad indentation at line " .. lines[pos].lineno
   end
   remember(result, "__yaml_decoded")
+  local found = {}
+  note_strings(result, found)
+  if next(found) ~= nil then
+    getmetatable(result).__yaml_strings = found
+  end
   if bom ~= "" then
     remember(result, "__yaml_bom", bom)
   end

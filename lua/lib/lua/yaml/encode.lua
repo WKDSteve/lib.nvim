@@ -40,6 +40,11 @@
 ---     more-indented block; one that was read as "- a: 1" (plus lines at the
 ---     column of "a") keeps that form
 ---   * a decoded document that began with "---" is written with it
+---   * a string a decoded document only had quoted stays quoted where it was
+---     moved to; one it had both bare and quoted, and that a YAML reader takes
+---     for something else when bare, is an error at a new place
+---   * a list with a hole (`list[2] = nil`) is an error naming the place; see
+---     `hole_in` for how it is told from a map with number keys
 ---   * a list whose length or values changed since it was read is written
 ---     without the spellings of its items, which belong to positions; a string
 ---     in it that may have been a flow collection, a tag or another word
@@ -63,6 +68,8 @@ M._max_depth = MAX_DEPTH
 ---@class Lib.Yaml.Out
 ---@field [integer] string The lines written so far
 ---@field literal boolean Whether strings were not read from YAML
+---@field strings table<string, "bare"|"quoted"|"mixed">|nil How the document wrote its ambiguous strings
+---@field path (string|integer)[] Keys and indices down to the value being written
 
 ---@internal
 --- Contiguous positive integer keys starting at 1 (Lua array semantics) --
@@ -312,15 +319,89 @@ local function has_changed(list, read)
 end
 
 ---@internal
+---@param s string
+---@return boolean
+local function reads_as_list_or_other(s)
+  return reads_as_other(s) and (not M._bare_item or M._bare_item(s))
+end
+
+---@internal
+--- Where `path` points, for an error: `a.b[2]`.
+---@param path (string|integer)[]
+---@return string
+local function place(path)
+  local text = ""
+  for _, step in ipairs(path) do
+    if type(step) == "number" then
+      text = text .. "[" .. step .. "]"
+    else
+      text = text .. (text == "" and "" or ".") .. step
+    end
+  end
+  return text == "" and "the top level" or text
+end
+
+---@internal
+--- A string of a decoded document that has no spelling at this place: it is
+--- new, or it was moved here. One that was only read quoted stays quoted.
+---@param s string
+---@param out Lib.Yaml.Out
+---@return string|nil encoded
+---@return string|nil err
+local function encode_unspelled(s, out)
+  local how = out.strings and out.strings[s]
+  if how ~= "quoted" and how ~= "mixed" then
+    return encode_scalar(s, false)
+  end
+  if how == "mixed" and reads_as_list_or_other(s) then
+    return nil,
+      ("cannot write %q at %s: the document had it both bare and quoted"):format(s, place(out.path))
+  end
+  local text, err = encode_scalar(s, true)
+  if not text then
+    return nil, err
+  end
+  return "'" .. s:gsub("'", "''") .. "'", nil
+end
+
+---@internal
+--- A list by its keys, but with a gap: only whole numbers from 1 on, which start
+--- at 1, fill at least half of the slots, or were read as a list. A table with
+--- few, far-apart numbers (status codes, years) is a map.
+---@param tbl table
+---@param read_as_list boolean
+---@return integer|nil hole # the first missing index
+local function hole_in(tbl, read_as_list)
+  local count, highest = 0, 0
+  for k in pairs(tbl) do
+    if type(k) ~= "number" or k < 1 or k % 1 ~= 0 or k == math.huge then
+      return nil
+    end
+    count = count + 1
+    highest = math.max(highest, k)
+  end
+  if count == highest or not (read_as_list or tbl[1] ~= nil or highest <= 2 * count) then
+    return nil
+  end
+  local i = 1
+  while tbl[i] ~= nil do
+    i = i + 1
+  end
+  return i
+end
+
+---@internal
 --- A string in a changed list, written without any remembered spelling.
 ---@param s string
 ---@param index any
 ---@param quoting table<string, "bare"|"quoted"|"mixed"> # How the list's strings were written
+---@param strings table<string, "bare"|"quoted"|"mixed">|nil # The same for the document
 ---@return string|nil encoded
 ---@return string|nil err
-local function encode_moved(s, index, quoting)
-  local ambiguous = reads_as_other(s) and (not M._bare_item or M._bare_item(s))
-  local how = differs_in_yaml11(s) and quoting[s]
+local function encode_moved(s, index, quoting, strings)
+  local ambiguous = reads_as_list_or_other(s)
+  local how = differs_in_yaml11(s)
+    and (quoting[s] or (strings and strings[s] == "quoted" and "quoted"))
   if ambiguous or how == "mixed" then
     return nil,
       ("cannot write list item %s %q: the list changed since it was read, so it is unknown whether it was quoted"):format(
@@ -467,7 +548,12 @@ emit_value = function(v, head, width, level, seen, out, raw)
     return emit_map(v, width, level + 1, seen, out)
   end
 
-  local s, err = encode_scalar(v, out.literal)
+  local s, err
+  if type(v) == "string" and not out.literal then
+    s, err = encode_unspelled(v, out)
+  else
+    s, err = encode_scalar(v, out.literal)
+  end
   if not s then
     return err
   end
@@ -492,6 +578,15 @@ emit_map = function(tbl, width, level, seen, out)
   end
   seen[tbl] = true
 
+  local meta = getmetatable(tbl) or {}
+  local hole = hole_in(tbl, meta.__yaml_read ~= nil)
+  if hole then
+    return ("cannot write the list at %s: item %d is missing (a hole)"):format(
+      place(out.path),
+      hole
+    )
+  end
+
   local keys = {}
   for k in pairs(tbl) do
     keys[#keys + 1] = k
@@ -500,7 +595,6 @@ emit_map = function(tbl, width, level, seen, out)
     return tostring(a) < tostring(b)
   end)
 
-  local meta = getmetatable(tbl) or {}
   local spelled, raws = meta.__yaml_keys or {}, meta.__yaml_raw or {}
   -- A list that is a map by now: its spellings belong to positions.
   local was_list = meta.__yaml_read
@@ -518,7 +612,7 @@ emit_map = function(tbl, width, level, seen, out)
     end
     local raw = raws[k]
     if was_list and type(tbl[k]) == "string" then
-      local text, moved_err = encode_moved(tbl[k], k, was_list.quoting)
+      local text, moved_err = encode_moved(tbl[k], k, was_list.quoting, out.strings)
       if not text then
         return moved_err
       end
@@ -530,10 +624,12 @@ emit_map = function(tbl, width, level, seen, out)
       end
       raw = found
     end
+    out.path[#out.path + 1] = tostring(k)
     local err = emit_value(tbl[k], head, width, level, seen, out, raw)
     if err then
       return err
     end
+    out.path[#out.path] = nil
   end
 
   seen[tbl] = nil
@@ -573,6 +669,7 @@ emit_array = function(arr, width, level, seen, out)
     local item = arr[i]
     local item_meta = type(item) == "table" and getmetatable(item)
     local err
+    out.path[#out.path + 1] = i
     if item_meta and item_meta.__yaml_compact and next(item) ~= nil and not is_array_like(item) then
       err = emit_compact(item, width, level, seen, out)
     else
@@ -590,7 +687,7 @@ emit_array = function(arr, width, level, seen, out)
           -- No spelling means bare, unless the list only had it quoted.
           quoting = { [item] = quoting[item] == "quoted" and "quoted" or nil }
         end
-        local text, moved_err = encode_moved(item, i, quoting)
+        local text, moved_err = encode_moved(item, i, quoting, out.strings)
         if not text then
           return moved_err
         end
@@ -607,6 +704,7 @@ emit_array = function(arr, width, level, seen, out)
     if err then
       return err
     end
+    out.path[#out.path] = nil
   end
 
   seen[arr] = nil
@@ -648,7 +746,11 @@ function M.encode(value, opts)
 
   -- In a decoded document a flow collection or tag is a string holding its
   -- source text, and stays bare. Not in a list that changed: see `encode_moved`.
-  local out = { literal = not (meta and meta.__yaml_decoded) }
+  local out = {
+    literal = not (meta and meta.__yaml_decoded),
+    strings = meta and meta.__yaml_strings,
+    path = {},
+  }
   local seen = {}
   local err
   if is_array_like(value) then
@@ -669,6 +771,11 @@ M._scalar = function(v)
   return encode_scalar(v, true)
 end
 M._key = encode_key
+-- Which strings the decoder notes, and which it keeps the bare spelling of.
+M._yaml11 = differs_in_yaml11
+M._ambiguous = function(s)
+  return reads_as_other(s) or differs_in_yaml11(s)
+end
 M._complex = is_complex_key
 -- What a decoded document gets for a value without a remembered spelling.
 M._bare = function(v)
