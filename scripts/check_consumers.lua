@@ -40,7 +40,12 @@ opts.testing = opts.testing
     "testing.lua"
   )
 
-local tmp = vim.fn.tempname()
+-- beside the repositories, not under the temp folder of the system: testing.nvim runs the code of a consumer only
+-- below a root the person trusts (`$TESTING_TRUST_ROOTS`), and this script does not override that
+local tmp = vim.fs.joinpath(
+  vim.fs.normalize(opts.repos),
+  (".tmp-check-consumers-%d-%d"):format(vim.uv.os_getpid(), os.time())
+)
 vim.fn.mkdir(tmp, "p")
 
 local function finish(code)
@@ -97,10 +102,9 @@ local function reds(consumer, lib)
     local named = false
     for _, f in ipairs(check.findings or {}) do
       if f.level == "error" then
-        -- paths of the exports and numbers differ between two runs of the same fault
-        local message = tostring(f.message)
-          :gsub("\\", "/")
-          :gsub("[^%s'\"]*" .. vim.pesc(vim.fs.basename(tmp)), "<tmp>")
+        -- the path of the exports and numbers differ between two runs of the same fault
+        local message = tostring(f.message):gsub("\\", "/")
+        message = message:gsub(vim.pesc((tmp:gsub("\\", "/"))), "<tmp>")
         message = message:gsub("<tmp>/lib%-%a+", "<lib>"):gsub("%d+", "N")
         set[check.id .. " " .. message] = true
         named = true
