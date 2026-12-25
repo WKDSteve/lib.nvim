@@ -730,16 +730,30 @@ end
 --- How long a picked action waits for its place in the typeahead before a timer runs it instead.
 local ACTION_FALLBACK_MS = 50
 
+--- How much of an entry's name the warning about a dropped pick shows: the message must fit in one line, a longer one
+--- would ask for <CR>.
+local LABEL_CELLS = 30
+
 --- The picked actions that have not run yet, oldest first. Each is taken out before it runs, so that the call in the
 --- typeahead and the timer never both run it.
----@type { id: integer, win: integer, buf: integer, action: fun() }[]
+---@type { id: integer, win: integer, buf: integer, label: string, action: fun() }[]
 local waiting = {}
 local last_id = 0
+
+--- Say that a picked action was dropped: the menu is gone and nothing else shows that the pick had no effect.
+---@internal
+---@param label string
+local function warn_dropped(label)
+  if vim.fn.strdisplaywidth(label) > LABEL_CELLS then
+    label = vim.fn.strcharpart(label, 0, LABEL_CELLS - 1) .. "…"
+  end
+  notify.warn(("not run, the focus changed: %s"):format(label ~= "" and label or "menu entry"))
+end
 
 ---@internal
 --- Run the waiting actions up to `id`, oldest first: a second pick puts its call in FRONT of the one of the first.
 --- Does nothing when they have run already. When something else took the focus in the meantime a pick is dropped, as it
---- is when the menu loses the focus while the picked row is lit.
+--- is when the menu loses the focus while the picked row is lit, and here with a warning.
 ---@param id integer
 ---@return nil
 function M._run_waiting(id)
@@ -748,6 +762,8 @@ function M._run_waiting(id)
     local w = table.remove(waiting, 1)
     if w.win == win and w.buf == buf then
       w.action()
+    else
+      warn_dropped(w.label)
     end
   end
 end
@@ -777,7 +793,8 @@ end
 --- after the pick still comes after the action. The keys count as mapped: they are not recorded in a macro.
 ---@internal
 ---@param action fun()
-local function run_after_report(action)
+---@param label string  # the entry's name, for the warning when it is dropped
+local function run_after_report(action, label)
   if mid_command() then
     action()
     return
@@ -788,6 +805,7 @@ local function run_after_report(action)
     id = id,
     win = vim.api.nvim_get_current_win(),
     buf = vim.api.nvim_get_current_buf(),
+    label = label,
     action = action,
   }
   local call = "<Cmd>lua require('lib.nvim.ui.kit.menu')._run_waiting(%d)<CR>"
@@ -882,7 +900,7 @@ function open_level(opts, raw_items, stack, reuse)
       M.close()
       local action = action_of(it)
       if action then
-        run_after_report(action)
+        run_after_report(action, label_of(it))
       end
     end,
   })

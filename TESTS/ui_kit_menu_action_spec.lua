@@ -38,7 +38,7 @@ return function(H)
   ---Open a menu whose first entry runs `action`, pick it with `keys`, and give the log.
   ---@param action string Lua
   ---@param keys string what is typed in one go; begins with the pick
-  ---@param opts? { flash?: boolean, before?: string, on_close?: string, character?: string, more?: string }
+  ---@param opts? { flash?: boolean, before?: string, on_close?: string, on_pick?: string, character?: string, more?: string }
   ---@return string
   local function pick(action, keys, opts)
     opts = opts or {}
@@ -74,6 +74,9 @@ return function(H)
     vim.rpcrequest(chan, "nvim_input", (opts.before or "") .. "<F2>")
     wait_for("require('lib.nvim.ui.kit.menu').is_open()", "the menu is open")
     vim.rpcrequest(chan, "nvim_input", keys)
+    if opts.on_pick then -- while the row is lit
+      lua(opts.on_pick)
+    end
     if opts.character then -- a key that waits for it answers no request, so nothing can be asked before
       vim.wait(120)
       vim.rpcrequest(chan, "nvim_input", opts.character)
@@ -219,13 +222,46 @@ return function(H)
     eq(table.concat(runs, " "), "A B typed", "... and when A fails")
 
     -- ── something else took the focus between closing and action ───────────
+    lua([[
+      _G.warned = {}
+      vim.notify = function(msg, level)
+        if level == vim.log.levels.WARN then table.insert(_G.warned, msg) end
+      end
+    ]])
+    ---The warnings since the last call.
+    local function warned()
+      local list = lua("local w = _G.warned; _G.warned = {}; return w")
+      return table.concat(list, "|")
+    end
+    local STEAL = [[vim.api.nvim_create_autocmd("CursorMoved", { once = true, command = "new" })]]
+    local WARNING = "[lib.nvim.ui.kit.menu] not run, the focus changed: Go"
+    for _, flash in ipairs({ false, true }) do
+      eq(pick(NOTE, "<CR>", { on_close = STEAL, flash = flash }), "closed", "the pick is dropped")
+      eq(warned(), WARNING, "... with one warning")
+    end
+    -- the typeahead is emptied, so it is the timer that finds the other window
     eq(
       pick(NOTE, "<CR>", {
-        on_close = [[vim.api.nvim_create_autocmd("CursorMoved", { once = true, command = "new" })]],
+        on_close = [[vim.api.nvim_create_autocmd("CursorMoved", { once = true, callback = function()
+          vim.cmd.new()
+          error("x")
+        end })]],
       }),
       "closed",
-      "the pick is dropped, as when the lit menu loses the focus"
+      "dropped by the timer"
     )
+    eq(warned(), WARNING, "... with one warning, too")
+
+    eq(pick(NOTE, "<CR>"), "closed line 5 n", "an action that runs")
+    eq(warned(), "", "... warns about nothing")
+    eq(pick(NOTE, "<Esc>"), "closed", "a menu that is closed")
+    eq(warned(), "", "... warns about nothing")
+    eq(
+      pick(NOTE, "<CR>", { flash = true, on_pick = "vim.cmd('wincmd p')" }),
+      "closed",
+      "a menu that is left while the row is lit"
+    )
+    eq(warned(), "", "... warns about nothing")
   end)
   pcall(vim.fn.jobstop, chan)
   assert(done, err)
