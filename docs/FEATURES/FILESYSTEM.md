@@ -75,6 +75,14 @@ the same key.
 
 - **Module:** `lib.nvim.fs.normkey`
 
+## Key of a directory entry (`entry_key`)
+
+Two names of one entry get one key: the links of its folder are resolved, the
+entry itself never is. Finds the buffer of a file on Windows too, where a buffer
+name keeps the link the file was opened through.
+
+- **Module:** `lib.nvim.fs.entry_key`
+
 ## Display-friendly path shortening
 
 Two shortening styles for a path that's too long to show in a statusline or
