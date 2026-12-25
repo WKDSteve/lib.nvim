@@ -351,7 +351,13 @@ end
 local function encode_unspelled(s, out)
   local how = out.strings and out.strings[s]
   if how ~= "quoted" and how ~= "mixed" then
-    return encode_scalar(s, false)
+    local text, err = encode_scalar(s, false)
+    -- Flow or tag text that was read bare stays bare where the list item `- s`
+    -- reads back as exactly it, also with a `: ` or ` #` in it.
+    if text and text ~= s and how == "bare" and s:find("^[%[{!]") and M._bare_item(s) then
+      return s, nil
+    end
+    return text, err
   end
   if how == "mixed" and reads_as_list_or_other(s) then
     return nil,
@@ -606,7 +612,17 @@ emit_map = function(tbl, width, level, seen, out)
   if was_list then
     raws = {}
   end
+  local names = {}
   for _, k in ipairs(keys) do
+    -- `[1]` and `["1"]` are one key in the text: it could not be read back
+    local name = type(k) == "number" and encode_number(k) or tostring(k)
+    if names[name] then
+      return ('cannot write the map at %s: two keys are written as "%s"'):format(
+        place(out.path),
+        name
+      )
+    end
+    names[name] = true
     local head = spelled[k]
     if not head then
       local key_err

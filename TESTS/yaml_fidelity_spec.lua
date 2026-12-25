@@ -713,4 +713,34 @@ return function(H)
     "deeper than 200 levels",
     "below a list item"
   )
+
+  -- flow or tag text that was read bare stays bare at another key, also with a
+  -- ': ' or ' #' in it
+  for _, text in ipairs({ "{x: 1}", '["x # y"]', "[k: v]", "!u {x: 1}", '!!str "k: v"' }) do
+    local data = parsed("a: " .. text .. "\nb: 2")
+    data.b = data.a
+    eq(yaml.encode(data), "a: " .. text .. "\nb: " .. text, "moved bare " .. text)
+    data.a = nil
+    eq(yaml.encode(data), "b: " .. text, "moved bare, old key gone " .. text)
+    data = parsed("a: " .. text .. "\nm:\n  k: 1")
+    data.m.list = { data.a }
+    eq(
+      yaml.encode(data),
+      "a: " .. text .. "\nm:\n  k: 1\n  list:\n    - " .. text,
+      "moved bare into a built list " .. text
+    )
+  end
+  -- a quoted one that the encoder writes the same way is still a quoted one
+  local quoted_flow = parsed("a: '{x: 1}'\nb: 2")
+  quoted_flow.b = quoted_flow.a
+  eq(yaml.encode(quoted_flow), "a: '{x: 1}'\nb: '{x: 1}'", "quoted flow text stays quoted")
+  local two_ways = roundtrip("a: {x: 1}\nb: '{x: 1}'\nc: 1", "both spellings with a colon")
+  two_ways.c = two_ways.a
+  holed_at(two_ways, 'cannot write "{x: 1}" at c: the document had it both bare and quoted', "both")
+
+  -- `[1]` and `["1"]` are one key in the text: the document could not be read
+  local collided = parsed("m:\n  1: a\n  k: v")
+  collided.m[1] = "n"
+  holed_at(collided, 'the map at m: two keys are written as "1"', "number and text key")
+  holed_at({ [1] = "a", ["1"] = "b" }, 'two keys are written as "1"', "a built map")
 end
