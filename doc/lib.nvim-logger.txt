@@ -105,13 +105,17 @@ There is no global "uncaught error" hook in Neovim, so capture combines:
         vim.keymap.set("n", "<leader>x", log.guard(function() risky() end))
         M.run = log.wrap(M.run, "run")
 <
-  3. VimLeavePre flush — the ring is written to the file sink on exit. The
-     hook is registered by the first record, not by `new()`; when that record
-     comes from a fast event (a timer, a `vim.system` exit callback) it is
-     registered from the main loop right after instead of raising E5560.
+  3. VimLeavePre flush — on exit the file sink gets what of the ring it does
+     not hold yet. The hook is registered by the first record, not by `new()`;
+     when that record comes from a fast event (a timer, a `vim.system` exit
+     callback) it is registered from the main loop right after instead of
+     raising E5560.
 
-`log.flush()` writes the whole ring to the file now; `log.snapshot()` returns
-a copy; `log.clear()` empties it.
+`log.flush()` appends the records of the ring that the logger's file does not
+hold yet (a failed write, a record from a fast event or sent elsewhere with
+`to`, a file since rotated, deleted or renamed), so each record stands in the
+file once; it reads the file to know this, from its end. `log.snapshot()`
+returns a copy of the ring; `log.clear()` empties it.
 
 ==============================================================================
 6. FILE SINK                                              *lib.nvim-logger-file*
@@ -130,7 +134,7 @@ keys scrubbed).
     :LibLogger show [n]   open the n most recent records in a float
     :LibLogger on|off     global enable / disable
     :LibLogger level <l>  set the global min level
-    :LibLogger dump       flush every logger's ring to its file
+    :LibLogger dump       bring every logger's file up to its ring
     :LibLogger clear      empty every ring buffer
     :LibLogger tags       show disabled / whitelisted tags
 <

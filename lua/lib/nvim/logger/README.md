@@ -109,6 +109,13 @@ appends the whole ring to the file sink. Records are already written there one
 by one, so after a flush (also the one of `guard`, `wrap`, `assert`,
 `VimLeavePre` and `:LibLogger dump`) the file holds the ringed lines twice.
 
+`log.flush()` (also run by `guard`/`wrap`/`assert`, on `VimLeavePre` and by
+`:LibLogger dump`) appends the records of the ring that the logger's file does
+not hold yet, so a record stands in the file once: one whose write failed or
+that came from a fast event (not written there), one sent elsewhere with `to`,
+and all of the ring after the file was rotated, deleted or renamed. It reads
+the file to know this, from its end.
+
 ## Counters and extra sinks
 
 ```lua
@@ -144,7 +151,7 @@ Installed shortly after the first `logger.new()` (scheduled, so merely requiring
 :LibLogger show [n]   recent records in a float
 :LibLogger on|off     global enable / disable
 :LibLogger level <l>  set global min level
-:LibLogger dump       flush every logger to its file
+:LibLogger dump       bring every logger's file up to its ring
 :LibLogger clear      empty every ring buffer
 :LibLogger tags       show disabled / whitelisted tags
 ```
