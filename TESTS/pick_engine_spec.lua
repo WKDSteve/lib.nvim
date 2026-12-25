@@ -1,5 +1,5 @@
 -- TESTS/pick_engine_spec.lua -- `engine` of lib.nvim.pick (`list`, `select`, `serves`): who answers, what "not served"
--- means, and that a call without it stays as it was. The adapters on the real engines: pick_engine_real_spec.lua.
+-- means, and that a call without it stays as it was. The adapters on the real engines: pick_engine_real_*_spec.lua.
 
 ---@diagnostic disable: need-check-nil, missing-fields
 
