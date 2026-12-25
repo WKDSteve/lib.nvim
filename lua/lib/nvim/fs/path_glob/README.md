@@ -26,5 +26,5 @@ a broken glob without a word.
 - A glob with one broken branch of braces (`{a,[b}`, `{a*,b}*`) is not valid.
 - Read here on 0.12 too, because its `vim.glob` is off there: `?`, `[!...]`, a class
   together with braces or with characters outside ASCII, a `-` behind a class
-  (`v[0-9]-*`), more than one run of `*` (`*b*b`, `**/*.md`), and a glob that is no
-  valid UTF-8.
+  (`v[0-9]-*`), more than one run of `*` (`*b*b`, `**/*.md`), a glob that is no valid
+  UTF-8, and more than one `{` (`vim.glob` needs twice the time for each further `{a,b}`).
