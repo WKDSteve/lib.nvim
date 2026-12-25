@@ -1492,7 +1492,7 @@ local data = {
       kind = "requires",
       status = "present",
       text = "The pin chip and many views of casedesk.nvim are built on the kit of ui.nvim (`ui.kit`).",
-      evidence = { repo = "casedesk.nvim", file = "lua/casedesk/logview/integrations/case_known.lua" },
+      evidence = { repo = "casedesk.nvim", file = "lua/casedesk/ai/preview.lua" },
     },
     {
       id = "casedesk>pickers",
