@@ -1049,6 +1049,7 @@ function M.patch(parsed, patch, opts)
   end
 
   local any_set, any_remove = false, false
+  local named = {} ---@type table<string, boolean>  keys an earlier op of this patch has already touched
   for _, op in ipairs(ops) do
     if not valid_key(op.key) then
       return false, ("invalid key '%s'"):format(tostring(op.key))
@@ -1058,11 +1059,12 @@ function M.patch(parsed, patch, opts)
       return false,
         ("key '%s' has a value this module does not rewrite (%s)"):format(op.key, reason)
     end
+    local read = not named[op.key] and parsed.by_key[op.key] or nil
+    named[op.key] = true
     if op.value == REMOVE then
       any_remove = true
     else
       any_set = true
-      local read = parsed.by_key[op.key]
       local unchanged = type(op.value) == "number" and read ~= nil and read.value == op.value
       local normalized, rendered, err = prepare_value(op.value, parsed.numbers, unchanged)
       if not rendered then
