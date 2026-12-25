@@ -24,9 +24,10 @@
 --- The mode decides, first match wins: `configure(mode)`, the provider a plugin set with
 --- `set_mode_provider(fn)` (filetree.nvim hands over its option `native.fs.helper`),
 --- `vim.g.lib_fs_helper`, else `"auto"`. `"auto"` uses `default_path()` (below `stdpath("data")`, where
---- filetree's `build()` puts it) when it is there, except on a machine with
---- `NVIM_MACHINE_ROLE=workstation` (nothing native runs there until the EDR check clears it); `false`
---- never uses one; a path uses exactly that program.
+--- filetree's `build()` puts it) when it is there; `false` never uses one; a path uses exactly that
+--- program. On a machine with `NVIM_MACHINE_ROLE=workstation` no program is used, by `"auto"` or by a
+--- path (`blocked()`: nothing native runs there until the EDR check clears it). A refused path is told
+--- once and `:checkhealth` warns about it.
 ---
 --- The helper answers by having this Neovim run `require('lib.nvim.fs.helper').on(kind, gen, payload)`
 --- (it is started with `FILETREE_HELPER_SINK=lib.nvim.fs.helper`); that is the only thing it can make
@@ -80,8 +81,10 @@ local state = {
   override = nil,
   ---@type (fun(): Lib.Fs.Helper.Mode|nil)|nil
   provider = nil,
-  ---@type { key: string, exe: string|nil, why: string|nil }|nil
+  ---@type { key: string, exe: string|nil, why: string|nil, refused: boolean|nil }|nil
   found = nil,
+  ---@type boolean  the user was told that a path is refused
+  refused_told = false,
   ---@type { version: string|nil, protocol: integer|nil }|nil  what the program said to `--version`
   info = nil,
   ---@type boolean  a version check already missed its time limit once
@@ -121,6 +124,28 @@ function M.workstation()
   return (vim.env.NVIM_MACHINE_ROLE or ""):lower() == "workstation"
 end
 
+---Why no program may run on this machine, whatever names it; nil when one may. The one place of the
+---workstation rule: `find()` (and so every start) and `version_of()` ask here.
+---@return string|nil why
+function M.blocked()
+  if M.workstation() then
+    return "off on the workstation (NVIM_MACHINE_ROLE=workstation): nothing native runs there before the EDR check"
+  end
+  return nil
+end
+
+---A path somebody set is not used here: say so, once (scheduled, `find()` may be asked anywhere).
+---@param why string
+local function tell_refused(why)
+  if state.refused_told then
+    return
+  end
+  state.refused_told = true
+  vim.schedule(function()
+    vim.notify(("[lib.nvim] %s; listings use fd and Lua"):format(why), vim.log.levels.WARN)
+  end)
+end
+
 ---Let a plugin hand over its own option (nil from it: the next source decides).
 ---@param fn (fun(): Lib.Fs.Helper.Mode|nil)|nil
 function M.set_mode_provider(fn)
@@ -154,30 +179,34 @@ function M.find()
   if state.found and state.found.key == key then
     return state.found.exe, state.found.why
   end
-  local exe, why
+  local exe, why, refused
+  local named = type(mode) == "string" and mode ~= "" and mode ~= "auto"
+  local blocked = M.blocked()
   if mode == false then
     why = "off (mode false)"
+  elseif mode ~= "auto" and not named then
+    why = 'the helper mode must be "auto", false or the path of the program'
+  elseif blocked then
+    why = blocked
+    if named then
+      refused = true
+      why = ("the helper path is refused (%s): %s"):format(mode, blocked)
+      tell_refused(why)
+    end
   elseif mode == "auto" then
-    if M.workstation() then
-      why =
-        "off on the workstation (NVIM_MACHINE_ROLE=workstation): nothing native runs there before the EDR check"
-    elseif uv.fs_stat(M.default_path()) then
+    if uv.fs_stat(M.default_path()) then
       exe = M.default_path()
     else
       why = "not installed (no "
         .. M.default_path()
         .. '; require("filetree.native.fs.helper").build() puts it there)'
     end
-  elseif type(mode) == "string" and mode ~= "" then
-    if uv.fs_stat(mode) then
-      exe = mode
-    else
-      why = "the helper path names no program: " .. mode
-    end
+  elseif uv.fs_stat(mode) then
+    exe = mode
   else
-    why = 'the helper mode must be "auto", false or the path of the program'
+    why = "the helper path names no program: " .. mode
   end
-  state.found = { key = key, exe = exe, why = why }
+  state.found = { key = key, exe = exe, why = why, refused = refused }
   return exe, why
 end
 
@@ -441,6 +470,7 @@ function M.configure(mode)
   state.found = nil
   state.lost = nil
   state.told = false
+  state.refused_told = false
   state.slow = false
   state.verified, state.verified_info, state.checking = nil, nil, false
   state.check_gen = state.check_gen + 1
@@ -456,6 +486,7 @@ function M.state()
     checking = state.checking,
     pid = state.pid,
     off = why,
+    refused = state.found and state.found.refused or false,
     lost = state.lost,
     requests = vim.tbl_count(state.handlers),
     version = state.info and state.info.version,
@@ -464,11 +495,15 @@ function M.state()
 end
 
 ---What a program says about itself to `--version` (`filetree-helper 0.2.0 (protocol 3)`), without
----starting it as the helper. Blocks for at most `M.PING_TIMEOUT_MS`; for `:checkhealth`.
+---starting it as the helper. Blocks for at most `M.PING_TIMEOUT_MS`; for `:checkhealth`. Runs nothing
+---where `blocked()` says no program may run.
 ---@param exe string
 ---@return string|nil version
 ---@return integer|nil protocol
 function M.version_of(exe)
+  if M.blocked() then
+    return nil, nil
+  end
   local cmd = M._command(exe)
   cmd[#cmd + 1] = "--version"
   local ok, proc = pcall(vim.system, cmd, { text = true })
@@ -514,6 +549,8 @@ function M.health(ok, info, warn, label)
     else
       ok(line)
     end
+  elseif s.refused then
+    warn(label .. ": " .. s.off)
   else
     info(label .. ": " .. (s.off or "off"))
   end

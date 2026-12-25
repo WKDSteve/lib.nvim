@@ -355,6 +355,11 @@ Windows and WSL "workstation" (in any case) opens files and folders with
 explorer.exe; with any other value, or none, rundll32.exe does. URLs always go
 to rundll32.exe.
 
+`lib.nvim.fs.helper` reads it too: on "workstation" no helper program is started,
+neither by the mode "auto" nor by a path (vim.g.lib_fs_helper and the others).
+A refused path is reported once and by :checkhealth filetree; listings use fd, rg
+or Lua.
+
 ==============================================================================
 6. HEALTH                                                     *lib.nvim-health*
 

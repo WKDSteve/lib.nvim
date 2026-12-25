@@ -109,7 +109,8 @@ Lua walk. The options are the switches of `fd`; a helper that ends hands its wor
 - **Tab:** true
 - **Module:** `lib.nvim.fs.fast` (`list`/`list_all`/`size`/`watch`), `lib.nvim.fs.helper` (the client)
 - **Config:** `vim.g.lib_fs_helper` (`"auto"`, `false`, a path); filetree.nvim's `native.fs.helper`
-  takes precedence when filetree is loaded
+  takes precedence when filetree is loaded. With `NVIM_MACHINE_ROLE=workstation` no helper starts,
+  not from a path either
 
 ## Recursive directory walking — sync and async
 

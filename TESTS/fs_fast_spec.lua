@@ -15,54 +15,56 @@ return function(H)
   local fast = require("lib.nvim.fs.fast")
 
   -- ── which program, from which mode ─────────────────────────────────────────
-  helper.configure(false)
-  local exe, why = helper.find()
-  eq(exe, nil, "mode false: no program")
-  ok(why and why:find("off", 1, true) ~= nil, "mode false: says it is off")
-  eq(helper.request("walk", ".", function() end), nil, "mode false: a request is not taken")
+  -- as on any other machine; the workstation rule is set where it is meant (below and in
+  -- fs_helper_workstation_spec.lua)
+  H.with_patched(vim.env, "NVIM_MACHINE_ROLE", nil, function()
+    helper.configure(false)
+    local exe, why = helper.find()
+    eq(exe, nil, "mode false: no program")
+    ok(why and why:find("off", 1, true) ~= nil, "mode false: says it is off")
+    eq(helper.request("walk", ".", function() end), nil, "mode false: a request is not taken")
 
-  do
-    local lines = {}
-    local function say(kind)
-      return function(msg)
-        lines[#lines + 1] = kind .. " " .. msg
+    do
+      local lines = {}
+      local function say(kind)
+        return function(msg)
+          lines[#lines + 1] = kind .. " " .. msg
+        end
       end
+      helper.health(say("ok"), say("info"), say("warn"))
+      ok(lines[1] and lines[1]:find("^info file helper: ") ~= nil, "health: default label")
+      lines = {}
+      helper.health(say("ok"), say("info"), say("warn"), "native")
+      ok(lines[1] and lines[1]:find("^info native: ") ~= nil, "health: a caller's own label")
     end
-    helper.health(say("ok"), say("info"), say("warn"))
-    ok(lines[1] and lines[1]:find("^info file helper: ") ~= nil, "health: default label")
-    lines = {}
-    helper.health(say("ok"), say("info"), say("warn"), "native")
-    ok(lines[1] and lines[1]:find("^info native: ") ~= nil, "health: a caller's own label")
-  end
 
-  helper.configure(nil)
-  helper.set_mode_provider(function()
-    return "/no/such/filetree-helper"
+    helper.configure(nil)
+    helper.set_mode_provider(function()
+      return "/no/such/filetree-helper"
+    end)
+    local _, why_path = helper.find()
+    ok(
+      why_path and why_path:find("no program", 1, true) ~= nil,
+      "a provider's path that is not there: none"
+    )
+    helper.set_mode_provider(function()
+      return nil
+    end)
+    vim.g.lib_fs_helper = false
+    eq(helper.mode(), false, "a provider without an answer: vim.g.lib_fs_helper decides")
+    vim.g.lib_fs_helper = nil
+    eq(helper.mode(), "auto", "nothing set: auto")
+    helper.set_mode_provider(nil)
+    ok(
+      helper.default_path():find(helper.install_dir(), 1, true) == 1
+        and helper.install_dir():find("filetree%-helper$") ~= nil,
+      "auto looks below stdpath('data')/filetree-helper"
+    )
+    vim.env.NVIM_MACHINE_ROLE = "Workstation"
+    helper.configure(nil)
+    local _, why_ws = helper.find()
+    ok(why_ws and why_ws:find("workstation", 1, true) ~= nil, "auto on the workstation: never")
   end)
-  local _, why_path = helper.find()
-  ok(
-    why_path and why_path:find("no program", 1, true) ~= nil,
-    "a provider's path that is not there: none"
-  )
-  helper.set_mode_provider(function()
-    return nil
-  end)
-  vim.g.lib_fs_helper = false
-  eq(helper.mode(), false, "a provider without an answer: vim.g.lib_fs_helper decides")
-  vim.g.lib_fs_helper = nil
-  eq(helper.mode(), "auto", "nothing set: auto")
-  helper.set_mode_provider(nil)
-  ok(
-    helper.default_path():find(helper.install_dir(), 1, true) == 1
-      and helper.install_dir():find("filetree%-helper$") ~= nil,
-    "auto looks below stdpath('data')/filetree-helper"
-  )
-  local saved_role = vim.env.NVIM_MACHINE_ROLE
-  vim.env.NVIM_MACHINE_ROLE = "Workstation"
-  helper.configure(nil)
-  local _, why_ws = helper.find()
-  ok(why_ws and why_ws:find("workstation", 1, true) ~= nil, "auto on the workstation: never")
-  vim.env.NVIM_MACHINE_ROLE = saved_role
   helper.configure(false)
 
   -- ── a fixture ──────────────────────────────────────────────────────────────
@@ -427,7 +429,9 @@ return function(H)
       .. "/filetree.nvim/helper/target/release/"
       .. helper.binary_name()
   end
-  if not uv.fs_stat(program) then
+  if helper.blocked() then
+    H.skipped("the helper tier", helper.blocked())
+  elseif not uv.fs_stat(program) then
     H.skipped("the helper tier", "no program (" .. program .. ")")
   else
     helper.configure(program)

@@ -21,6 +21,10 @@ return function(H)
   local saved_retry = helper.PING_RETRY_TIMEOUT_MS
   local saved_pause = helper.PING_RETRY_PAUSE_MS
   local saved_notify = vim.notify
+  -- the program here is the Lua stand-in; on the workstation no path is used at all
+  -- (fs_helper_workstation_spec.lua)
+  local saved_role = vim.env.NVIM_MACHINE_ROLE
+  vim.env.NVIM_MACHINE_ROLE = nil
   local saved_env = { vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT, vim.env.STANDIN_DELAY_MS }
   local notes = {}
   ---@diagnostic disable-next-line: duplicate-set-field
@@ -246,6 +250,7 @@ return function(H)
   vim.notify = saved_notify
   vim.env.STANDIN_PROTOCOL, vim.env.STANDIN_SILENT = saved_env[1], saved_env[2]
   vim.env.STANDIN_DELAY_MS = saved_env[3]
+  vim.env.NVIM_MACHINE_ROLE = saved_role
   if not ok_run then
     error(err, 0)
   end

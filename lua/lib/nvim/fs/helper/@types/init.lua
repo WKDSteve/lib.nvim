@@ -19,6 +19,7 @@
 ---@field checking boolean A `--version` check of the program is under way (the start before the first request is taken).
 ---@field pid? integer
 ---@field off? string Why no helper is used, when none is.
+---@field refused boolean A path was set and the machine does not allow a program (`blocked()`).
 ---@field lost? string Why the helper of this session ended, when it did.
 ---@field requests integer Requests waiting for an answer.
 ---@field version? string What the program said to `--version` before it was started.
@@ -35,6 +36,7 @@
 ---@field install_dir fun(): string
 ---@field default_path fun(): string
 ---@field workstation fun(): boolean
+---@field blocked fun(): string|nil
 ---@field set_mode_provider fun(fn: (fun(): Lib.Fs.Helper.Mode|nil)|nil)
 ---@field mode fun(): Lib.Fs.Helper.Mode
 ---@field find fun(): string|nil, string|nil

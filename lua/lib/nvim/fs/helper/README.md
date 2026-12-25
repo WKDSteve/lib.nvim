@@ -15,9 +15,16 @@ The mode decides, first match wins:
 4. `"auto"`
 
 `"auto"` uses `default_path()`, `stdpath("data") .. "/filetree-helper/filetree-helper[.exe]"`, where
-`require("filetree.native.fs.helper").build()` puts it; never on a machine with
-`NVIM_MACHINE_ROLE=workstation` (nothing native runs there before the EDR check). `false` uses none; a
-path uses exactly that program.
+`require("filetree.native.fs.helper").build()` puts it. `false` uses none; a path uses exactly that
+program.
+
+### The workstation
+
+On a machine with `NVIM_MACHINE_ROLE=workstation` (in any case) no program is started, neither by
+`"auto"` nor by a path from `configure()`, the provider or `vim.g.lib_fs_helper`: nothing native runs
+there before the EDR check. `version_of()` runs nothing either. A refused path is told once
+(`vim.notify`), `health()` (in `:checkhealth filetree`) warns about it, `state().refused` is true, and listings go on with `fd`,
+`rg` or Lua. There is no setting that lifts this.
 
 ## Usage
 
