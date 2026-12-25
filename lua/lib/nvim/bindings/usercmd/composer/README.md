@@ -85,6 +85,24 @@ Re-registering (e.g. the autocmd firing again for the same buffer) is safe —
 `nvim_buf_create_user_command` overwrites like the global form does. The
 fluent builder has the matching `:buffer(v)` method.
 
+### Bang (`:Verb!`)
+
+A route with `bang = true` takes the `!` and finds it in `ctx.bang`:
+
+```lua
+composer.verb("Report", {
+  routes = {
+    { path = { "save" }, bang = true, run = function(ctx) save(ctx.bang) end },
+    { path = { "show" }, run = show },
+  },
+})
+-- :Report! save   → ctx.bang == true
+-- :Report! show   → does not run: "no ! allowed: :Report show"
+```
+
+An explicit `spec.bang` is for the whole verb: with `true` every route runs with the `!` and reads `ctx.bang` itself,
+with `false` Neovim refuses it. The bare `:Verb!` is no route: `spec.default` runs with it, and has it in `ctx.bang`.
+
 ### Count prefix (`:N Verb`)
 
 `spec.count = 0` (or any route's `route.count`) accepts a `:N Verb` count

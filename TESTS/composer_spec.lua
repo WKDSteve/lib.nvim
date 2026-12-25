@@ -371,6 +371,7 @@ return function(H)
   )
 
   -- ctx carries bang/range
+  spec.routes[1].bang = true
   spec.routes[1].run = function(ctx)
     return ctx.bang
   end
@@ -385,6 +386,7 @@ return function(H)
   spec.routes[1].run = function()
     return "BUFFER"
   end -- restore
+  spec.routes[1].bang = nil
 
   -- ------------------------------------------------------------------- run resolution
   eq(
