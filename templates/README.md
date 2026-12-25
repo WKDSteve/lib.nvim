@@ -184,5 +184,6 @@ module that returns [`contract.host`](../lua/lib/nvim/contract/host/README.md)'s
 `make({ api = api })`. Exit code `0` when the input ended, `2` when `lib.nvim` is
 not found (stderr names what to set, stdout stays empty). It is a copy and not a
 module for the same reason as `resolve_lib_nvim.lua`: it runs before `lib.nvim`
-can be reached. `TESTS/contract_host_spec.lua` runs this very file in a child
-Neovim.
+can be reached. Its first lines take the working directory out of the module
+search, as in `cli_script.lua` above; leave them as they are.
+`TESTS/contract_host_spec.lua` runs this very file in a child Neovim.
