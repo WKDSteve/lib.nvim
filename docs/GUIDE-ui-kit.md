@@ -124,7 +124,7 @@ vim.api.nvim_buf_set_extmark(buf, ns, row, 0, { line_hl_group = "KitDim" }) -- a
 | `input`    | single-line insert-mode prompt (`<CR>` submit, `<Esc>` cancel) | |
 | `live_input` | `input` plus debounced `on_change(query)` as the user types | |
 | `form`     | sequential multi-field prompt, chained into one keyed result table | |
-| `select`   | native themed list chooser (`j`/`k`, `<CR>`, `<Tab>` marks in multi) | |
+| `select`   | native themed list chooser (`j`/`k`, `<CR>`, `<Tab>` marks in multi); one answer always comes, never in the call that picked it | |
 | `prompt`   | ask: `answer_type = "confirm"` (yes/no → boolean) or `"text"` | |
 | `confirm`  | horizontal-button dialog (`h`/`l` move, `<CR>` confirm, click confirms) | ↓ |
 | `menu`     | cursor-anchored action list (`{ label, action }`); the action runs after the menu closed, never in the call that picked it | |
