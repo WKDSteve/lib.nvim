@@ -26,6 +26,13 @@ local function now_ms()
   return vim.uv.hrtime() / 1e6
 end
 
+---Whether the running coroutine can give way here; a Lua that cannot tell (PUC 5.1) counts as yes.
+---@return boolean
+local function may_yield()
+  local isyieldable = coroutine.isyieldable
+  return isyieldable == nil or isyieldable()
+end
+
 ---@param what string
 ---@param err any
 local function report(what, err)
@@ -256,8 +263,9 @@ function M.start(plan, opts, on_done, scan)
     local deadline = now_ms() + budget
     local function pause()
       -- only the scan's own coroutine gives way: an autocommand that fires for the scratch buffer may run
-      -- the detector too, and there is nothing to yield to from there
-      if now_ms() >= deadline and coroutine.running() == co then
+      -- the detector too, and there is nothing to yield to from there. Neovim 0.13 runs it in this very coroutine,
+      -- behind a C call that cannot be left: `isyieldable` (LuaJIT) knows that one.
+      if now_ms() >= deadline and coroutine.running() == co and may_yield() then
         coroutine.yield("pause")
       end
     end
