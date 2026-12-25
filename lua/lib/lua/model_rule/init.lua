@@ -31,6 +31,9 @@ M.FAMILIES = { "fable", "opus", "sonnet", "haiku", "gpt", "gemini", "local" }
 
 local CLAUDE = { "fable", "opus", "sonnet", "haiku" }
 
+-- What the word "cloud" names. A model of no known family runs there as well, see `M.decide`.
+local CLOUD = { "fable", "opus", "sonnet", "haiku", "gpt", "gemini" }
+
 -- What `choose` takes when nothing else names a family that is allowed.
 local FALLBACK = { "opus", "sonnet", "haiku", "fable" }
 
@@ -63,6 +66,12 @@ local function add(words, value, into)
     into[word] = value
   end
 end
+add(
+  "cloud cloud-modell cloud-modelle cloud-modellen cloudmodell cloudmodelle cloudmodellen",
+  CLOUD,
+  MODELS
+)
+add("cloud-model cloud-models", CLOUD, MODELS)
 
 ---@type table<string, "off"|"only"|"prefer">
 local DIRECTIVES = {}
@@ -72,6 +81,7 @@ add(
   DIRECTIVES
 )
 add("no without not never off neither banned forbidden", "off", DIRECTIVES)
+add("nichts nothing", "off", DIRECTIVES)
 add(
   "nur alles alle ausschließlich ausschliesslich only everything all exclusively",
   "only",
@@ -84,6 +94,9 @@ add("prefer preferred preferably", "prefer", DIRECTIVES)
 ---@type table<string, "off"|"only"|"prefer">
 local PHRASES = {
   ["am liebsten"] = "prefer",
+  ["nichts außer"] = "only",
+  ["nichts ausser"] = "only",
+  ["nothing except"] = "only",
   ["alles außer"] = "off",
   ["alles ausser"] = "off",
   ["alles ohne"] = "off",
@@ -100,7 +113,7 @@ local PHRASES = {
 ---@type table<string, true>
 local FILLER = {}
 add(
-  "momentan gerade aktuell derzeit zurzeit jetzt vorerst erstmal im moment bitte mal ab",
+  "momentan gerade aktuell derzeit zurzeit jetzt vorerst erstmal im in moment bitte mal ab",
   true,
   FILLER
 )
@@ -223,11 +236,17 @@ end
 
 ---The family of a model id, or nil when it is none this module knows ("claude-code" alone names no family: Claude Code
 ---then takes the model of its own settings). An alias is an id as well (`opus`, `claude-code:sonnet`).
+---
+---Ollama also passes requests on to its own cloud: a name with the tag `cloud` or one that ends in `-cloud`
+---(`gpt-oss:120b-cloud`) is never `local`. A model of the cloud that was given another name does not show it: only
+---Ollama knows, `remote_host` in its answer to `/api/tags` and `/api/show`. A caller asks there before it says `is_local`.
 ---@param id string|nil
 ---@param is_local boolean? the model runs on this machine: `local`, whatever it is called
 ---@return Lib.ModelRule.Family|nil
 function M.family(id, is_local)
-  if is_local then
+  local tag = type(id) == "string" and lower(id):match(":([^:/]-)%s*$") or ""
+  local hosted = tag:find("^%s*cloud$") ~= nil or tag:find("%-cloud$") ~= nil
+  if is_local and not hosted then
     return "local"
   end
   if type(id) ~= "string" then
@@ -253,7 +272,7 @@ function M.family(id, is_local)
   if seen.gemini then
     return "gemini"
   end
-  if first == "local" then
+  if first == "local" and not hosted then
     return "local"
   end
   return nil
@@ -395,6 +414,8 @@ end
 ---@class Lib.ModelRule.Clause
 ---@field directive "off"|"only"|"prefer"|nil
 ---@field strict boolean it wants something off or alone
+---@field alone boolean it wants something alone, in words that may name what is not known here
+---@field cloud boolean it speaks of the cloud as a whole
 ---@field families Lib.ModelRule.Family[] in the order of the text
 ---@field reason Lib.ModelRule.UnreadReason|nil why it is unread
 ---@field word string|nil the word that is not known
@@ -404,8 +425,8 @@ end
 ---@param items Lib.ModelRule.Item[]
 ---@return Lib.ModelRule.Clause|nil  # nil for a part without a word that counts
 local function read_clause(items)
-  local clause = { strict = false, families = {}, from = 0, to = 0 } ---@type Lib.ModelRule.Clause
-  local named, offs = {}, 0
+  local clause = { strict = false, alone = false, cloud = false, families = {}, from = 0, to = 0 } ---@type Lib.ModelRule.Clause
+  local named, offs, models = {}, 0, 0
   local mixed, unlisted, joined_and, off_first = false, false, false, false
   local after_model, between = false, false -- an instruction with a model on both sides: "Fable aus Opus an"
   local previous ---@type string|nil the last item that is no filler
@@ -422,12 +443,15 @@ local function read_clause(items)
       off_first = off_first or (item.value == "off" and #clause.families == 0)
       after_model = after_model or #clause.families > 0
       clause.strict = clause.strict or item.value ~= "prefer"
+      clause.alone = clause.alone or item.value == "only"
       clause.directive = clause.directive or item.value
     elseif item.kind == "join" then
       joined_and = joined_and or item.value == "and"
     elseif item.kind == "model" then
       unlisted = unlisted or previous == "model"
       between = between or after_model
+      models = models + 1
+      clause.cloud = clause.cloud or item.value == CLOUD
       for _, family in ipairs(item.value) do
         if not named[family] then
           named[family] = true
@@ -457,8 +481,17 @@ local function read_clause(items)
     then
       -- "kein Fable und Opus": is Opus off as well, or wanted?
       clause.reason = "unclear"
+    elseif clause.cloud and clause.directive ~= "off" then
+      if clause.directive == "only" and models == 1 then
+        -- "only the cloud" says nothing about which model there, but it does say: none of this machine
+        clause.directive, clause.families = "off", { "local" }
+      else
+        clause.reason = "unclear"
+      end
     end
   end
+  -- "avoid the cloud", "Cloud?": no instruction that is known here, and too much to pass over
+  clause.strict = clause.strict or (clause.cloud and clause.directive == nil)
   return clause
 end
 
@@ -489,7 +522,12 @@ function M.parse(text)
       local clause = read_clause(items)
       if clause then
         -- "nur Opus, Sonnet": the list goes on. After an "off" it could be either, so it stays unread there.
-        if clause.reason == "no_directive" and last and last.directive ~= "off" then
+        if
+          clause.reason == "no_directive"
+          and not clause.cloud
+          and last
+          and last.directive ~= "off"
+        then
           clause.directive, clause.reason = last.directive, nil
         end
         if clause.reason then
@@ -497,6 +535,12 @@ function M.parse(text)
             { text = text:sub(clause.from, clause.to), reason = clause.reason, word = clause.word }
           if clause.strict then
             for _, family in ipairs(clause.families) do
+              ask[family] = true
+            end
+          end
+          if clause.alone then
+            -- "only ..." with a word that is not known: whatever it names, every model of the cloud may be meant
+            for _, family in ipairs(CLOUD) do
               ask[family] = true
             end
           end
@@ -571,9 +615,26 @@ local function contains(list, value)
   return false
 end
 
+---Whether a list of a rule speaks about a family; for one nobody knows: about the whole cloud.
+---@param list string[]|nil
+---@param family Lib.ModelRule.Family|nil
+---@return boolean
+local function covers(list, family)
+  if family then
+    return contains(list, family)
+  end
+  for _, name in ipairs(CLOUD) do
+    if not contains(list, name) then
+      return false
+    end
+  end
+  return true
+end
+
 ---What the rule says about a family: `ok`, `off` (not started by a program, and a person confirms it for one run) or
 ---`ask` (not started without asking). `only` speaks about models in the cloud: a local one is off only when named.
----A family nobody knows (nil) is off under `only`, ok under `off`.
+---A family nobody knows (nil) is a model of the cloud: off under `only`, and off (or asked about) when every family of
+---the cloud is ("no cloud").
 ---@param rule Lib.ModelRule.Rule|nil
 ---@param family Lib.ModelRule.Family|nil
 ---@return "ok"|"off"|"ask" verdict
@@ -582,7 +643,7 @@ function M.decide(rule, family)
   if not rule then
     return "ok", nil
   end
-  if family and contains(rule.off, family) then
+  if covers(rule.off, family) then
     return "off", "off"
   end
   if rule.only and family ~= "local" and not contains(rule.only, family) then
@@ -591,7 +652,7 @@ function M.decide(rule, family)
   if rule.unreadable and family ~= "local" then
     return "ask", "unreadable"
   end
-  if family and contains(rule.ask, family) then
+  if covers(rule.ask, family) then
     return "ask", "unread"
   end
   return "ok", nil
