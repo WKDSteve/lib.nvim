@@ -118,6 +118,20 @@ function M.to_fname(uri)
   return to_fname_old(uri)
 end
 
+--- The `file:` URI in a text, as the handler of a system reads it: blanks and control characters in front are dropped,
+--- and so is every `url:`, which Windows takes off. The scheme comes back in lower case, the rest as it is. nil for any
+--- other text.
+---@param text string
+---@return string|nil uri
+function M.as_file(text)
+  local rest = text:match("^[%s%c]*(.*)$")
+  while rest:find("^[Uu][Rr][Ll]:") do
+    rest = rest:sub(5)
+  end
+  rest = rest:match("^[Ff][Ii][Ll][Ee]:(.*)$")
+  return rest and "file:" .. rest or nil
+end
+
 --- The URI of a buffer's name.
 ---@param buf integer
 ---@return string uri

@@ -11,7 +11,8 @@
 --- Which computer counts as the user's own (that of the project) is up to the caller, and so is
 --- whether a text is a path at all: `// a comment` is answered like a path.
 
-local decode = require("lib.nvim.uri").decode
+local uris = require("lib.nvim.uri")
+local decode = uris.decode
 
 ---@param text string
 ---@return string
@@ -73,11 +74,11 @@ end
 ---@param path string  a path or a `file:` URI, with either kind of separator
 ---@return string|nil host  # lower case; `""`: another computer, but which one is not clear; nil: this one
 return function(path)
-  local text = slashes(path)
-  local uri = text:match("^[Ff][Ii][Ll][Ee]:(.*)$")
+  local uri = uris.as_file(path)
   if not uri then
-    return host_of(text)
+    return host_of(slashes(path))
   end
+  uri = slashes(uri:sub(#"file:" + 1))
   -- split before decoding: an escaped slash is no end of the computer's name
   local authority, rest = uri:match("^//([^/]*)(.*)$")
   local name = slashes(decode(authority or ""))

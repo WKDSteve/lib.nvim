@@ -13,6 +13,7 @@
 
 local literal = require("lib.nvim.fs.literal")
 
+local as_file = require("lib.nvim.uri").as_file
 local uv = vim.uv or vim.loop
 
 ---@param path string
@@ -39,20 +40,20 @@ end
 
 ---Whether a look at `path`, or the opener that gets it, can reach the computer it names.
 ---@param path string
+---@param address string|nil  The `file:` address in it
 ---@param system "windows"|"wsl"|"other"
 ---@return boolean
-local function leaves(path, system)
+local function leaves(path, address, system)
   if system == "windows" then
     return true
   end
-  local uri = path:match("^[Ff][Ii][Ll][Ee]:(.*)$")
   if system == "wsl" then
     -- An address goes to Windows as it is. A path is one of Linux, and `cross.open_default` has `wslpath` rewrite it.
     -- One that is not there cannot be: `xdg-open` gets the text as it is, and may be a way to a program of Windows.
-    return uri ~= nil or not uv.fs_stat(path)
+    return address ~= nil or not uv.fs_stat(path)
   end
   -- `//x/y` is an ordinary path, also behind `file:`; only the place for a computer names one
-  return uri ~= nil and uri:find("^[/\\][/\\][^/\\]") ~= nil
+  return address ~= nil and address:find("^file:[/\\][/\\][^/\\]") ~= nil
 end
 
 ---The computer `path` is on when it is none the user works on or said yes to.
@@ -66,7 +67,7 @@ local function other_computer(path, opts, system)
   end
   local foreign_host = require("lib.nvim.fs.foreign_host")
   local host = foreign_host(path)
-  if not host or not leaves(path, system) then
+  if not host or not leaves(path, as_file(path), system) then
     return nil
   end
   -- an unclear one is nobody's own
@@ -102,7 +103,7 @@ local function ask(question, label, names, title, warn, yes)
 end
 
 ---The program a `file:` address names, as a path; the address itself when no path says it.
----@param address string
+---@param address string  From `as_file`
 ---@param system "windows"|"wsl"|"other"
 ---@return string|nil program
 ---@return boolean|nil unclear  It cannot be said what the address names
@@ -152,13 +153,14 @@ local agreed = {}
 ---@return boolean|nil
 local function ask_program(path, open, warn, system)
   local stat = uv.fs_stat(path)
+  local address = not stat and as_file(path) or nil
   local program, unclear = path, nil
-  if not stat and path:match("^[Ff][Ii][Ll][Ee]:") then
-    program, unclear = program_in(path, system)
+  if address then
+    program, unclear = program_in(address, system)
     if not program then
       return open()
     end
-    stat = program ~= path and uv.fs_stat(program) or nil
+    stat = program ~= address and uv.fs_stat(program) or nil
   elseif not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
     -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
     return open()
@@ -170,8 +172,7 @@ local function ask_program(path, open, warn, system)
     return open()
   end
 
-  local is_address = program == path and not stat and path:match("^[Ff][Ii][Ll][Ee]:") ~= nil
-  local full = is_address and path or absolute(program)
+  local full = program == address and program or absolute(program)
   local names = vim.fn.strtrans(full)
   local real = stat and uv.fs_realpath(program)
   if real and literal.normalize(real) ~= literal.normalize(full) then

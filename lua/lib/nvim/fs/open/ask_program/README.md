@@ -41,7 +41,7 @@ question above follows. The computers the user works on are not asked about.
 | `nil` | the question is on screen; `open` is called after a yes |
 | `false` | no user interface: not opened, `warn` got the message |
 
-A `file:` address, however it is spelled, is asked about like the path it stands
+A `file:` address, however it is spelled (`url:file:` too, which Windows takes), is asked about like the path it stands
 for: first the computer, then the program, each at most once. That goes for a
 name behind a `#` or `?` and for one that is escaped twice
 ([`is_program.link`](../is_program/README.md)), too. When it cannot be said what

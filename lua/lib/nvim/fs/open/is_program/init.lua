@@ -171,14 +171,11 @@ end
 ---@param system? "windows"|"wsl"|"other"  Default: the one Neovim runs on
 ---@return string|nil why  # "names a program", "names another computer", "contains a control character"
 function M.link(target, system)
-  local rest = target:gsub("^[%s%c]+", "")
-  while rest:match("^[Uu][Rr][Ll]:") do
-    rest = rest:sub(5)
-  end
-  rest = rest:match("^[Ff][Ii][Ll][Ee]:(.*)$")
-  if not rest then
+  local address = require("lib.nvim.uri").as_file(target)
+  if not address then
     return nil
   end
+  local rest = address:sub(#"file:" + 1)
   local native, wsl = windows(system)
   -- As it stands and decoded, with and without what follows a `#` or `?`: handlers differ in what
   -- they take for the name.

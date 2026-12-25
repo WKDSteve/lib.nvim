@@ -28,7 +28,7 @@ computer of a project, so compare names only when they are not empty.
 
 - `/` and `\`, also mixed, and any number of them from two on.
 - `file:` URIs: the computer in the authority or in the path, percent-escapes decoded once,
-  the scheme in any case. `file://C:/x` is the drive, as in [`lib.nvim.uri`](../../uri/README.md).
+  the scheme in any case, also behind blanks and `url:`, which Windows drops. `file://C:/x` is the drive, as in [`lib.nvim.uri`](../../uri/README.md).
 - `\\?\UNC\server\…`, `\\.\UNC\…` and `\??\UNC\…` name the computer. `\\?\C:\…` and
   `\\?\Volume{…}\…` are on this one; every other device path answers `""`.
 - `..` that leads above the share answers `""`, and so does any `..` in a device path.
