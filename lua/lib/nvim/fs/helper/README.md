@@ -20,7 +20,7 @@ program.
 
 ### The workstation
 
-On a machine with `NVIM_MACHINE_ROLE=workstation` (in any case) no program is started, neither by
+On a machine with `NVIM_MACHINE_ROLE=workstation` (in any case, blanks around it ignored) no program is started, neither by
 `"auto"` nor by a path from `configure()`, the provider or `vim.g.lib_fs_helper`: nothing native runs
 there before the EDR check. `version_of()` runs nothing either. A refused path is told once
 (`vim.notify`), `health()` (in `:checkhealth filetree`) warns about it, `state().refused` is true, and listings go on with `fd`,

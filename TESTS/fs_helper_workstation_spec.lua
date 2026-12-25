@@ -112,6 +112,25 @@ return function(H)
       eq((helper.find()), standin, name .. ": off the workstation the path is used")
     end
 
+    -- the value as machine.lua reads it: any case, blanks around it ignored
+    helper.set_mode_provider(nil)
+    vim.g.lib_fs_helper = nil
+    for _, role in ipairs({ "workstation ", " WorkStation", "\tWORKSTATION\r\n" }) do
+      vim.env.NVIM_MACHINE_ROLE = role
+      helper.configure(standin)
+      started = 0
+      eq((helper.find()), nil, vim.inspect(role) .. ": the workstation")
+      eq(helper.request("size", ".", function() end), nil, vim.inspect(role) .. ": not taken")
+      eq((helper.version_of(standin)), nil, vim.inspect(role) .. ": version_of asks nothing")
+      eq(started, 0, vim.inspect(role) .. ": no program was started")
+    end
+    for _, role in ipairs({ "", "  ", "default", "workstations", "work station" }) do
+      vim.env.NVIM_MACHINE_ROLE = role
+      helper.configure(standin)
+      eq((helper.find()), standin, vim.inspect(role) .. ": not the workstation")
+    end
+    vim.wait(50) -- the refusals above are told scheduled; keep them out of the next count
+
     -- "auto" and false stay quiet there: nobody named a program
     vim.env.NVIM_MACHINE_ROLE = "workstation"
     helper.set_mode_provider(nil)
