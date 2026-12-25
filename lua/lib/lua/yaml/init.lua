@@ -4,7 +4,9 @@
 --- This is NOT a spec-complete YAML parser. Unsupported on purpose:
 ---   * anchors/aliases (`&foo`, `*foo`), also in flow collections and after a
 ---     tag -- refused
----   * block scalars (`|`, `>`) -- refused
+---   * block scalars (`|`, `>`), also behind a tag -- refused
+---   * flow collections over several lines -- refused
+---   * a carriage return that no line feed follows -- refused
 ---   * nested sequences on one line (`- - a`) -- refused
 ---   * multi-document streams (`---` / `...` at column 0) -- refused
 ---   * flow style (`{a: 1}`, `[1, 2, 3]`) and tags (`!!str`) -- the value is
@@ -31,8 +33,10 @@
 --- for the encoder: the source spelling of a key or scalar it would write
 --- differently (`1.10`, `0x1A`, `'quoted'`, `~`), and, on the root, the fact
 --- that the text had comments. The root also says that it was decoded, so the
---- encoder leaves flow collections and tags bare. Comments themselves are not kept, so the
---- encoder refuses such a document unless told `drop_comments = true`. A table
+--- encoder leaves flow collections and tags bare. A byte order mark in front
+--- of the text is not part of the first key; the encoder writes it back first.
+--- Comments themselves are not kept, so the encoder refuses such a document
+--- unless told `drop_comments = true`. A table
 --- built by copying values into new tables loses both.
 
 local strings = require("lib.lua.strings.core")
@@ -40,6 +44,7 @@ local null = require("lib.lua.null")
 local encode = require("lib.lua.yaml.encode")
 
 local NULL = null.NULL
+local BOM = "\239\187\191"
 
 local M = {}
 
@@ -144,24 +149,35 @@ local function read_quoted(s)
 end
 
 ---Cut the comment off a flow collection; a `#` inside one of its quoted
----strings is not a comment. Also tells whether a node in the collection starts
----with `&` or `*`: written back with sorted keys, an alias could end up in
----front of its anchor.
+---strings is not a comment. Also tells whether an alias or anchor starts a node
+---in the collection (written back with sorted keys, an alias could end up in
+---front of its anchor), and whether the collection closes on this line (the
+---continuation lines of one that does not would be read, and sorted, as keys).
 ---@internal
----@param s string
+---@param s string Starts with `[` or `{`
 ---@return string value
 ---@return boolean had_comment
 ---@return boolean has_anchor
+---@return boolean closed
 local function cut_flow_comment(s)
   local quote = nil
-  -- the last character outside quotes that was not a blank
+  -- the last character outside quotes that was not a blank or part of a tag
   local last, spaced = "", false
-  -- whether `last` is a ':' right behind a quoted key (`{"k":*x}`)
+  -- whether `last` is a ':' right behind a quoted key or a collection
   local json_colon = false
+  local depth, closed = 0, false
   local i = 1
   while i <= #s do
     local c = s:sub(i, i)
     local before = s:sub(i - 1, i - 1)
+    -- whether a node may start here: only there do quotes, tags, anchors and
+    -- aliases mean something
+    local node_start = last == ""
+      or last == "["
+      or last == "{"
+      or last == ","
+      or (last == "?" and spaced)
+      or (last == ":" and (spaced or json_colon))
     if quote then
       -- `\"` and `''` are a quote character inside the string, not its end.
       if (quote == '"' and c == "\\") or (quote == "'" and s:sub(i, i + 1) == "''") then
@@ -170,25 +186,56 @@ local function cut_flow_comment(s)
         quote = nil
         last, spaced = c, false
       end
-    elseif (c == '"' or c == "'") and before:find("^[%[{,:%s]") then
+    elseif (c == '"' or c == "'") and node_start then
       quote = c
     elseif c == "#" and before:find("^%s") then
-      return trim(s:sub(1, i - 1)), true, false
+      return trim(s:sub(1, i - 1)), true, false, closed
     elseif c:find("^%s") then
       spaced = true
+    elseif c == "!" and node_start then
+      -- a tag does not end the node start: `!t &a` is still an anchor
+      local stop = s:find("[%s,%[%]{}]", i + 1) or (#s + 1)
+      i = stop - 1
+      spaced = true
     else
-      if c == "&" or c == "*" then
-        local after_colon = last == ":" and (spaced or json_colon)
-        if last == "[" or last == "{" or last == "," or after_colon then
-          return s, false, true
-        end
+      if (c == "&" or c == "*") and node_start then
+        return s, false, true, true
       end
-      json_colon = c == ":" and (last == '"' or last == "'")
-      last, spaced = c, false
+      if not closed and (c == "[" or c == "{") then
+        depth = depth + 1
+      elseif not closed and (c == "]" or c == "}") then
+        depth = depth - 1
+        closed = depth == 0
+      end
+      json_colon = c == ":" and (last == '"' or last == "'" or last == "]" or last == "}")
+      -- `?` opens a complex key only where a node starts; elsewhere it is text
+      if c ~= "?" or node_start then
+        last = c
+      else
+        last = "a"
+      end
+      spaced = false
     end
     i = i + 1
   end
-  return s, false, false
+  return s, false, false, closed
+end
+
+---The part of `content` behind its tags and `? ` indicators, and how long
+---that prefix is.
+---@internal
+---@param content string
+---@return string node
+---@return integer skipped
+local function behind_tags(content)
+  local at = 1
+  while true do
+    local stop = content:match("^!%S*%s+()", at) or content:match("^%?%s+()", at)
+    if not stop then
+      return content:sub(at), at - 1
+    end
+    at = stop
+  end
 end
 
 ---Parse the text after `key:` or `- ` (or a whole list item).
@@ -216,10 +263,10 @@ local function parse_scalar(s)
     return value, s:sub(1, last), after ~= "", nil
   end
 
-  -- A tag stays part of the text, but what follows it is read by its own
-  -- rules: a `#` in a quoted string there is not a comment.
-  local tag, node = s:match("^(!%S*%s+)(.*)$")
-  tag, node = tag or "", node or s
+  -- A tag (or `? `) stays part of the text, but what follows it is read by its
+  -- own rules: a `#` in a quoted string there is not a comment.
+  local node, skipped = behind_tags(s)
+  local tag = s:sub(1, skipped)
   local head = node:sub(1, 1)
 
   local text, had_comment = s, false
@@ -234,9 +281,12 @@ local function parse_scalar(s)
     end
     text, had_comment = tag .. node:sub(1, last), after ~= ""
   elseif head == "[" or head == "{" then
-    local flow, cut, anchored = cut_flow_comment(node)
+    local flow, cut, anchored, closed = cut_flow_comment(node)
     if anchored then
       return nil, s, false, "anchors and aliases are not supported"
+    end
+    if not closed then
+      return nil, s, false, "flow collections over several lines are not supported"
     end
     text, had_comment = tag .. flow, cut
   else
@@ -249,7 +299,8 @@ local function parse_scalar(s)
   if text:find("^[&*]") or (tag ~= "" and head:find("^[&*]")) then
     return nil, text, had_comment, "anchors and aliases are not supported"
   end
-  if text:find("^[|>][-+%d]*$") then
+  -- also behind a tag: its `#` lines are content, not comments
+  if text:sub(#tag + 1):find("^[|>][-+%d]*$") then
     return nil, text, had_comment, "block scalars are not supported"
   end
 
@@ -285,16 +336,26 @@ local function split_key(content)
     return nil
   end
 
-  if first == '"' or first == "'" then
-    local key, last = read_quoted(content)
+  local node, skipped = behind_tags(content)
+  -- an alias or anchor is one also behind a tag or `? `
+  if node:find("^[&*]") then
+    return nil, nil, nil, "anchors and aliases are not supported"
+  end
+
+  local head = node:sub(1, 1)
+  if head == '"' or head == "'" then
+    local key, last = read_quoted(node)
     if key == nil then
       return nil, nil, nil, tostring(last)
     end
+    last = skipped + last
     local rest = content:sub(last + 1):match("^%s*:(.*)$")
     if not rest or not (rest == "" or rest:find("^%s")) then
       return nil
     end
-    return content:sub(1, last), key, trim(rest)
+    local source = content:sub(1, last)
+    -- a tag stays part of the key, as it does of a value
+    return source, skipped > 0 and source or key, trim(rest)
   end
 
   local from = 1
@@ -309,10 +370,12 @@ local function split_key(content)
       if key == "" or key:find("%s#") then
         return nil
       end
-      if key:find("^[&*]") then
-        return nil, nil, nil, "anchors and aliases are not supported"
+      local source = key
+      -- `!t : v` without the blank would be the tag `!t:`
+      if key == "?" or behind_tags(key .. " "):find("^%s*$") then
+        source = content:sub(1, at - 1)
       end
-      return key, key, trim(content:sub(at + 1))
+      return source, key, trim(content:sub(at + 1))
     end
     from = at + 1
   end
@@ -343,10 +406,32 @@ local function tokenize(text)
     lineno = lineno + 1
     local line = raw_line:gsub("\r$", "")
     local content = trim(line)
+    -- a lone CR ends a line in YAML; read as text, it would hide what follows
+    -- behind a comment or inside a value
+    if line:find("\r", 1, true) then
+      return nil, "carriage return without a line feed at line " .. lineno
+    end
     -- `---` and `...` at column 0 split or end a document; `--- a: 1` would
     -- otherwise become the key `--- a`.
     local marker = line:sub(1, 3)
     if (marker == "---" or marker == "...") and (#line == 3 or line:find("^%s", 4)) then
+      return nil,
+        "multiple documents and document markers ('"
+          .. marker
+          .. "') are not supported at line "
+          .. lineno
+    end
+    -- Written without the lines and blanks in front of it, either would open
+    -- the document: a mark would be taken off the key, a marker end it.
+    if content:sub(1, 3) == BOM or content:find("^%-%s+" .. BOM) then
+      return nil, "byte order mark inside the document at line " .. lineno
+    end
+    marker = content:sub(1, 3)
+    if
+      (marker == "---" or marker == "...")
+      and content:find("^%s", 4)
+      and (not lines[1] or leading_spaces(line) <= lines[1].indent)
+    then
       return nil,
         "multiple documents and document markers ('"
           .. marker
@@ -368,7 +453,7 @@ end
 ---Remember on `tbl` what a plain Lua table cannot say about its source.
 ---@internal
 ---@param tbl table
----@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_comment_line"|"__yaml_decoded"
+---@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_comment_line"|"__yaml_decoded"|"__yaml_bom"
 ---@param key any
 ---@param value any
 local function remember(tbl, field, key, value)
@@ -381,7 +466,7 @@ local function remember(tbl, field, key, value)
     meta[field] = true
     return
   end
-  if field == "__yaml_comment_line" then
+  if field == "__yaml_comment_line" or field == "__yaml_bom" then
     meta[field] = key
     return
   end
@@ -397,7 +482,9 @@ end
 ---@param text string
 local function store(tbl, key, value, text)
   tbl[key] = value
-  if encode._scalar(value) ~= text then
+  -- The encoder writes a decoded document bare where the strict form would
+  -- quote, so a quoted `'[1]'` or `'True'` has to be remembered as well.
+  if encode._scalar(value) ~= text or encode._bare(value) ~= text then
     remember(tbl, "__yaml_raw", key, { value = value, text = text })
   end
 end
@@ -422,7 +509,14 @@ function M.simple_parse(text)
     return nil, "invalid input: expected string"
   end
 
-  local lines, first_comment = tokenize(text)
+  -- A byte order mark is not part of the first key: sorted keys would move it
+  -- into the middle of the document. It is put back in front by the encoder.
+  local bom = ""
+  while text:sub(#bom + 1, #bom + 3) == BOM do
+    bom = bom .. BOM
+  end
+
+  local lines, first_comment = tokenize(text:sub(#bom + 1))
   if not lines then
     return nil, tostring(first_comment)
   end
@@ -509,7 +603,11 @@ function M.simple_parse(text)
         elseif is_list_item(rest) then
           return fail("nested sequences on one line are not supported")
         else
-          local key_text, key, val, key_err = split_key(rest)
+          -- `- !t {a: b}` is a tagged flow collection, not the key `!t {a`
+          local key_text, key, val, key_err
+          if not behind_tags(rest):find("^[%[{]") then
+            key_text, key, val, key_err = split_key(rest)
+          end
           if key_err then
             return fail(key_err)
           end
@@ -587,6 +685,9 @@ function M.simple_parse(text)
     return nil, "bad indentation at line " .. lines[pos].lineno
   end
   remember(result, "__yaml_decoded")
+  if bom ~= "" then
+    remember(result, "__yaml_bom", bom)
+  end
   if comment_line then
     -- `__yaml_comments` stays a plain `true`: consumers compare it.
     remember(result, "__yaml_comments")

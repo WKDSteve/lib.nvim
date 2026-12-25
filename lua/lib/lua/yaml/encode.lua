@@ -241,6 +241,8 @@ local function encode_key(k)
     or s:find(":%s")
     or s:sub(-1) == ":"
     or s:find("%s#")
+    or s:find("^%-%-%-%s")
+    or s:find("^%.%.%.%s")
   then
     return "'" .. s:gsub("'", "''") .. "'", nil
   end
@@ -403,9 +405,10 @@ function M.encode(value, opts)
         .. ", which cannot be written back (opts.drop_comments writes without them)"
   end
 
+  local bom = meta and meta.__yaml_bom or ""
   if next(value) == nil then
     -- Mirrors simple_parse("") == {} -- the empty document round-trips.
-    return "", nil
+    return bom, nil
   end
 
   -- In a decoded document a flow collection or tag is a string holding its
@@ -421,7 +424,7 @@ function M.encode(value, opts)
   if err then
     return nil, err
   end
-  return table.concat(out, "\n"), nil
+  return bom .. table.concat(out, "\n"), nil
 end
 
 -- The decoder asks how the encoder would write a key or scalar. The strict
@@ -431,6 +434,10 @@ M._scalar = function(v)
   return encode_scalar(v, true)
 end
 M._key = encode_key
+-- What a decoded document gets for a value without a remembered spelling.
+M._bare = function(v)
+  return encode_scalar(v, false)
+end
 
 --- Convenience alias: `indent` is already this encoder's only style knob
 --- (unlike JSON, there is no compact-vs-pretty distinction -- YAML has no
