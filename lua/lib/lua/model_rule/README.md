@@ -76,7 +76,18 @@ local model by itself. nil with `nothing_left` means: start nothing and say why.
 | `default` | the model id taken today; leave it out when the program behind it picks one itself |
 | `default_local` | the default runs on this machine |
 | `default_named` | the default is a real model even if its family is unknown |
-| `can` | the families the caller can start at all |
+| `can` | the families the caller may start at all; with private data this has to be without every family of the cloud |
+
+**With private data, always pass `can`.** Without it `choose` moves a local default to
+the cloud: "prefer Opus" with `default_local` gives `opus`, and so does "no local
+model". With `can = { "local" }` the default stays, or nothing is left:
+
+```lua
+local opts = { default = "llama3.1:8b", default_local = true }
+model_rule.choose(rule, opts)            --> "opus", "prefer"
+opts.can = { "local" }
+model_rule.choose(rule, opts)            --> "llama3.1:8b", "default"
+```
 
 A person who picks a model that is off sees the contradiction and confirms it for
 that one run; `choose` is not asked then.

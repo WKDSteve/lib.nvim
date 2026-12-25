@@ -188,6 +188,13 @@ return function(H)
       eq(bad.state, "unreadable", "read: unreadable, " .. label)
       ok(bad.err ~= nil and bad.err ~= "", "read: says why, " .. label)
       eq(core.decide(bad.rule, "opus"), "ask", "read: the cloud is asked about, " .. label)
+      for _, new in ipairs({ "kein Opus", "" }) do
+        local done, message, refusal = file.write(new)
+        eq(done, false, "write: is not replaced blindly, " .. label)
+        eq(refusal, "refused", "write: refused, " .. label)
+        ok(message:find(bad.err, 1, true) ~= nil, "write: says why, " .. label)
+      end
+      eq(file.read().etag, bad.etag, "write: the file is as it was, " .. label)
     end
     eq(
       file.write("kein Fable", { expect = file.read().etag }),
@@ -217,6 +224,7 @@ return function(H)
     vim.fn.delete(path)
     vim.fn.mkdir(path, "p")
     eq(file.read().state, "unreadable", "read: a folder in its place")
+    eq((select(3, file.write("kein Fable", { expect = "" }))), "refused", "write: not over it")
   end)
   vim.env.AI_MODEL_RULE_FILE = before
   vim.fn.delete(dir, "rf")
