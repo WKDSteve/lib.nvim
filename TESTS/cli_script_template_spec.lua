@@ -2,6 +2,7 @@
 --
 -- The rule it holds: the script is a thin wrapper. The arguments reach MODULE.run unchanged, its number is the exit
 -- code, and only the two things the module cannot answer itself become exit 3: lib.nvim not found, the module raised.
+-- It loads no module from the working directory.
 
 return function(H)
   local ok = H.ok
@@ -34,6 +35,9 @@ function M.run(argv)
   if argv[1] == "raise" then
     error("boom from the module")
   end
+  if argv[1] == "optional" then
+    return pcall(require, "spec_cli_optional") and 1 or 0
+  end
   io.stdout:write(vim.json.encode(argv), "\n")
   io.stderr:write("a message\n")
   return tonumber(argv[1]) or 0
@@ -64,7 +68,8 @@ return M
   ---editor's data folder is moved under the spec's, so the machine's own lib.nvim is never found by accident.
   ---@param args string[]
   ---@param env table
-  local function run(args, env)
+  ---@param cwd? string
+  local function run(args, env, cwd)
     local data = dir .. "/data"
     vim.fn.mkdir(data, "p")
     local base = {
@@ -78,7 +83,9 @@ return M
     }
     local cmd = { vim.v.progpath, "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l", script }
     vim.list_extend(cmd, args)
-    return vim.system(cmd, { text = true, env = vim.tbl_extend("force", base, env) }):wait(60000)
+    return vim
+      .system(cmd, { text = true, cwd = cwd, env = vim.tbl_extend("force", base, env) })
+      :wait(60000)
   end
 
   -- the arguments reach the module unchanged, its stdout stays clean, the code is the module's
@@ -111,4 +118,18 @@ return M
   eq(no_lib.code, 3, "no lib.nvim is exit 3; stderr: " .. tostring(no_lib.stderr))
   ok(no_lib.stderr:find("lib.nvim not found for spec.nvim", 1, true), no_lib.stderr)
   eq(no_lib.stdout, "", "nothing on stdout")
+
+  -- a plugin that is not installed is not taken from the folder the script starts in
+  local work = dir .. "/work"
+  write(work .. "/spec_cli_optional.lua", "return {}\n")
+  write(dir .. "/plain.lua", 'os.exit(pcall(require, "spec_cli_optional") and 1 or 0)\n')
+  local plain = { vim.v.progpath, "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l" }
+  plain[#plain + 1] = dir .. "/plain.lua"
+  eq(
+    vim.system(plain, { cwd = work, env = { LUA_PATH = ";;" } }):wait(60000).code,
+    1,
+    "Neovim finds the file in the working directory by itself"
+  )
+  local optional = run({ "optional" }, { LIB_NVIM_DIR = lib_dir, LUA_PATH = ";;" }, work)
+  eq(optional.code, 0, "the script does not; stderr: " .. tostring(optional.stderr))
 end

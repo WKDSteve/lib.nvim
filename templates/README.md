@@ -158,6 +158,12 @@ hook: it puts the plugin and `lib.nvim` on the runtimepath (the same six places,
 `scripts/<plugin>.lua` and replace the two names at its top (`MODULE`, `PLUGIN`); every rule stays in the plugin's
 `lua/` (the CLI module parses the arguments and does the work), the script holds none.
 
+The script starts in any folder, and Lua's own search for a module begins there (`./?.lua`), so its first lines take the
+relative entries out of the search paths. Leave them as they are: they are those of `testing.nvim`
+(`lua/testing/scaffold/templates/module_path.lua.tpl`), whose conformance rule MODPATH-01 warns about a copy that
+differs. Where the formatter of the plugin would rewrite them, put `-- stylua: ignore start` and `-- stylua: ignore end`
+around them.
+
 The exit codes of the fleet's command lines: `0` done, `1` the work found or hit a failure (a red check, a failed
 fetch), `2` usage or configuration, `3` the environment. The module returns `0`–`2` (or `3` for what it detects itself,
 a missing program, a timeout); the script adds `3` for `lib.nvim` not found and for an error the module raised (printed
