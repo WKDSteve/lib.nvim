@@ -125,7 +125,7 @@ return function(H)
       "list: idea finds the connections an idea built"
     )
     ok(
-      #cf.list({ task = "ALL/verwaiste-events-anschliessen", status = "planned" }) >= 5,
+      #cf.list({ task = "ALL/verwaiste-events-anschliessen", status = "present" }) >= 5,
       "list: task finds what a task builds"
     )
     local private = cf.list({ visibility = "private" })

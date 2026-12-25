@@ -12,7 +12,7 @@ of the cross-feature analysis of 2026-11-17 (`1`..`10`, `K-n`).
 
 25 connections with a private repo are not listed here.
 
-## Present (216)
+## Present (222)
 
 Connections that exist.
 
@@ -55,7 +55,7 @@ Connections that exist.
 | `tasks>ai` | tasks | ai | optional | `:Tasks sheet-ai ask` sends the hand-over to ai.nvim (`ai.ask`) and puts the answer back into the buffer. | `tasks.nvim/lua/tasks_nvim/ui/cmd.lua` | - | - |
 | `ui>filetree` | ui | filetree | optional | The right-click menu of ui.nvim offers one row from filetree.nvim: open or close the tree, revealing this file (`filetree.integrations.menu`). | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.filetree_window` | - |
 | `ui>sessions` | ui | sessions | optional | ui.nvim has a slot for the marks of sessions.nvim (`sessions.marks`) and says so when sessions.nvim is missing. | `ui.nvim/lua/ui/slots/kinds/mark.lua` | - | - |
-| `images>pdfport` | images | pdfport | requires | images.nvim renders a page of a PDF through pdfport.nvim (`render_page`). | `images.nvim/lua/images/pdf.lua` | - | - |
+| `images>pdfport` | images | pdfport | optional | images.nvim renders a page of a PDF through pdfport.nvim (`render_page`). | `images.nvim/lua/images/pdf.lua` | - | - |
 | `mdview>color_my_ascii` | mdview | color_my_ascii | optional | mdview.nvim asks color_my_ascii.nvim which fences to color in the preview (`color_my_ascii.fences`). | `mdview.nvim/lua/mdview/core/fence_spans.lua` | - | - |
 | `media>images` | media | images | optional | media.nvim reads the text of an image with the OCR of images.nvim (`images.ocr`). | `media.nvim/lua/media/hub/text.lua` | - | - |
 | `media>pdfport` | media | pdfport | optional | media.nvim uses pdfport.nvim as its PDF tool when it is installed. | `media.nvim/lua/media/hub/text.lua` | - | - |
@@ -127,7 +127,6 @@ Connections that exist.
 | `debugging>gitsuite` | debugging | gitsuite | optional | The reports of debugging.nvim ask gitsuite.nvim whether a buffer has merge conflicts (`gitsuite.features.conflict`). | `debugging.nvim/lua/debugging/actions/reports.lua` | - | - |
 | `debugging>ui` | debugging | ui | optional | The message popup of debugging.nvim is live and paginated with `ui.kit.message_log` of ui.nvim; without it the popup shows a static dump. | `debugging.nvim/lua/debugging/health.lua` | - | - |
 | `diff>ui` | diff | ui | requires | diff.nvim asks for the file or the buffer to compare with `ui.kit.input` of ui.nvim. | `diff.nvim/lua/diff/core/init.lua` | - | - |
-| `diff>pickers` | diff | pickers | optional | diff.nvim picks its sources through `lib.nvim.pick`, which pickers.nvim answers when it is installed. | `diff.nvim/lua/diff/core/pickers_bridge.lua` | - | - |
 | `diff>images` | diff | images | optional | The image compare of diff.nvim uses images.nvim (`features.image_compare`). | `diff.nvim/lua/diff/features/image_compare.lua` | - | - |
 | `lsp>gopath` | lsp | gopath | optional | lsp.nvim resolves an environment reference in a path to the real path with gopath.nvim (`gopath.resolve_text`). | `lsp.nvim/lua/lsp/core/env_links.lua` | - | - |
 | `lsp>ui` | lsp | ui | requires | The root-scope and workspace pickers of lsp.nvim are built on `ui.kit.select` of ui.nvim. | `lsp.nvim/lua/lsp/core/root_scope_picker.lua` | `ui.integration_lsp` | - |
@@ -157,7 +156,6 @@ Connections that exist.
 | `gitsuite>ui` | gitsuite | ui | requires | The dashboard and the plugin report window of gitsuite.nvim are built on the kit of ui.nvim (`ui.kit`). | `gitsuite.nvim/lua/gitsuite/features/dashboard/empty.lua` | `ui.git_actions` | - |
 | `gitsuite>filetree` | gitsuite | filetree | optional | The status relink of gitsuite.nvim uses `filetree.refs` of filetree.nvim when it is installed, and the dashboard shows a repository in the tree (`T`, "Show in Filetree" in its row menu). | `gitsuite.nvim/lua/gitsuite/features/status/relink.lua` | `filetree.git_diff`, `filetree.git_blame`, `gitsuite.show_in_filetree` | - |
 | `gitsuite>terminal` | gitsuite | terminal | optional | gitsuite.nvim runs lazygit through the facade of terminal.nvim (`terminal.run`) when that is new enough; its own float is the fallback. | `gitsuite.nvim/lua/gitsuite/features/ui/lazygit/facade.lua` | `gitsuite.lazygit` | - |
-| `gitsuite>pickers` | gitsuite | pickers | optional | gitsuite.nvim picks through the engines of pickers.nvim (`integrations.pickers_nvim`) when it is installed. | `gitsuite.nvim/lua/gitsuite/integrations/pickers_nvim.lua` | `pickers.blame_line` | - |
 | `ui>emojis` | ui | emojis | optional | The menu of ui.nvim opens the unicode table of emojis.nvim (`emojis.unicode`). | `ui.nvim/lua/ui/menu/sections.lua` | `ui.unicode_table` | - |
 | `ui>gitsuite` | ui | gitsuite | optional | The right-click menu of ui.nvim has a 'Git Actions' row from gitsuite.nvim (`gitsuite.integrations.menu`). | `ui.nvim/lua/ui/menu/sections.lua` | `ui.git_actions` | - |
 | `ui>hover` | ui | hover | optional | The url slot of ui.nvim previews a link with hover.nvim when it is installed. | `ui.nvim/lua/ui/slots/kinds/url.lua` | - | - |
@@ -212,6 +210,8 @@ Connections that exist.
 | `tasks-desktop>tasks-web` | tasks-desktop | tasks-web | publishes | The web workflow of tasks-desktop builds the page as one HTML file, tests it and publishes it to the repository tasks-web. | `tasks-desktop/.github/workflows/web.yml` | - | - |
 | `testing-desktop>testing-web` | testing-desktop | testing-web | publishes | The web workflow of testing-desktop builds the page as one HTML file, tests it and publishes it to the repository testing-web. | `testing-desktop/.github/workflows/web.yml` | - | - |
 | `takt>streamtap` | takt | streamtap | sources | takt documents a protocol for external sources (`docs/SOURCES.md`) that providers such as streamtap are to deliver through. | `takt/docs/SOURCES.md` | - | - |
+| `diff>pickers` | diff | pickers | optional | diff.nvim picks its target and its source through `lib.nvim.pick`, which pickers.nvim answers with its engine when it is installed. | `diff.nvim/lua/diff/core/pickers_bridge.lua` | - | - |
+| `gitsuite>pickers` | gitsuite | pickers | optional | gitsuite.nvim picks the branch to switch to through `lib.nvim.pick`, which pickers.nvim answers with its engine when it is installed. | `gitsuite.nvim/lua/gitsuite/integrations/pickers_nvim.lua` | `pickers.blame_line` | - |
 | `docmap-desktop>ai-desktop` | docmap-desktop | ai-desktop | talks-to | The agent of docmap-desktop asks a local ai-desktop server (`GET /health`, `POST /ask`). | `docmap-desktop/src-tauri/src/agent/client.rs` | - | - |
 | `docmap-desktop>runtime-analysis` | docmap-desktop | runtime-analysis | reads | docmap-desktop shows the telemetry runtime-analysis.nvim collects inside Neovim and can switch collection on for a project; it never measures itself. | `docmap-desktop/src-tauri/src/telemetry.rs` | - | - |
 | `docmap-desktop>github_stats` | docmap-desktop | github_stats | reads | The traffic view of docmap-desktop reads the traffic digest github_stats.nvim writes. | `docmap-desktop/src-tauri/src/traffic.rs` | - | - |
@@ -234,8 +234,14 @@ Connections that exist.
 | `ui>gopath` | ui | gopath | optional | The right-click menu of ui.nvim shows a Paths fly-out with the entries of gopath.nvim (`gopath.integrations.menu`) when it is installed. | `ui.nvim/lua/ui/menu/contributors.lua` | `ui.integration_gopath` | - |
 | `gitsuite>reposcope` | gitsuite | reposcope | event | An open dashboard of gitsuite.nvim takes in a repository that reposcope.nvim has just cloned (`User ReposcopeCloned`). | `gitsuite.nvim/lua/gitsuite/bindings/autocmds.lua` | - | K-4 |
 | `terminal>reposcope` | terminal | reposcope | event | A repository that reposcope.nvim has just cloned joins the repository status panel of terminal.nvim (`User ReposcopeCloned`). | `terminal.nvim/lua/terminal/bindings/autocmds.lua` | - | K-4 |
+| `language>media` | language | media | event | language.nvim offers to translate a transcript that media.nvim has just written (`User MediaTranscriptWritten`). | `language.nvim/lua/language/integrations/media.lua` | - | 9 |
+| `filetree>replacer` | filetree | replacer | event | filetree.nvim reads its trees again after a run of replacer.nvim that wrote files (`User ReplacerDone`). | `filetree.nvim/lua/filetree/integrations/replacer.lua` | - | 9 |
+| `gitsuite>replacer` | gitsuite | replacer | event | The status panel of gitsuite.nvim reloads after a run of replacer.nvim that wrote files (`User ReplacerDone`). | `gitsuite.nvim/lua/gitsuite/features/ui/panel/init.lua` | - | 9 |
+| `docmap>replacer` | docmap | replacer | event | docmap.nvim scans again after a run of replacer.nvim that wrote files (`User ReplacerDone`). | `docmap.nvim/lua/docmap/editor/registry.lua` | - | 9 |
+| `docmap>fileops` | docmap | fileops | event | docmap.nvim scans again after fileops.nvim changed a path below its source roots (`User FileopsChanged`). | `docmap.nvim/lua/docmap/editor/registry.lua` | - | 9 |
+| `insights>fileops` | insights | fileops | event | insights.nvim reads its import index afresh after a file operation of fileops.nvim (`User FileopsChanged`). | `insights.nvim/lua/insights/imports/index.lua` | - | 9 |
 
-## Planned (15)
+## Planned (9)
 
 Connections an open task builds (the tasks of the workshop vault).
 
@@ -244,12 +250,6 @@ Connections an open task builds (the tasks of the workshop vault).
 | `hover>tasks#3` | hover | tasks | optional | hover.nvim shows the title and state of a task id under the cursor, resolved by tasks.nvim. | 3 | `hover.nvim/tasks-ziele-im-hover` |
 | `ui>testing#5` | ui | testing | optional | A statusline module of ui.nvim (`testing_verdict`) shows the verdict of the last testing.nvim run and redraws on `User TestingRunDone`. | 5 | `ALL/user-events-tasks-testing-rules-und-testing-statusline` |
 | `filetree>tasks#5` | filetree | tasks | event | filetree.nvim refreshes its task counters on `User TasksChanged` of tasks.nvim instead of polling. | 5 | `ALL/user-events-tasks-testing-rules-und-testing-statusline` |
-| `language>media#9` | language | media | event | language.nvim offers to translate a transcript when media.nvim fires `User MediaTranscriptWritten`. | 9 | `ALL/verwaiste-events-anschliessen` |
-| `filetree>replacer#9` | filetree | replacer | event | filetree.nvim refreshes the changed files on `User ReplacerDone` of replacer.nvim. | 9 | `ALL/verwaiste-events-anschliessen` |
-| `gitsuite>replacer#9` | gitsuite | replacer | event | gitsuite.nvim refreshes its status on `User ReplacerDone` of replacer.nvim. | 9 | `ALL/verwaiste-events-anschliessen` |
-| `docmap>replacer#9` | docmap | replacer | event | docmap.nvim rescans the changed files on `User ReplacerDone` of replacer.nvim. | 9 | `ALL/verwaiste-events-anschliessen` |
-| `docmap>fileops#9` | docmap | fileops | event | docmap.nvim rescans after a file operation of fileops.nvim (`User FileopsChanged`). | 9 | `ALL/verwaiste-events-anschliessen` |
-| `insights>fileops#9` | insights | fileops | event | insights.nvim updates its metrics after a file operation of fileops.nvim (`User FileopsChanged`). | 9 | `ALL/verwaiste-events-anschliessen` |
 | `hub-desktop>rules#K-11` | hub-desktop | rules | reads | A tile of hub-desktop shows the gate of rules.nvim as a light. | K-11 | `ALL/hub-apps-verschraenken` |
 | `hub-desktop>docmap#K-11` | hub-desktop | docmap | reads | A tile of hub-desktop shows the findings of docmap.nvim as a light. | K-11 | `ALL/hub-apps-verschraenken` |
 | `tasks>ui#K-14` | tasks | ui | menu | tasks.nvim adds "Task from selection" to the context menu of ui.nvim. | K-14 | `ALL/kontextmenue-beitraege-tasks-und-testing` |
