@@ -15,7 +15,7 @@ return function(H)
 
     -- hidden stays hidden, also when its window had been lost before
     child.type(":tabnew<CR>")
-    child.wait("#chip.active() == 1")
+    H.eq(child.wait("#chip.active() == 1"), true, "it follows once more")
     child.lua([[vim.cmd("only!") visible = false chip.refresh("a")]])
     child.type(":tabclose<CR>")
     H.eq(child.lua("return #chip.active()"), 0, "a hidden chip does not come back")
