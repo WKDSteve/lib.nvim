@@ -28,6 +28,8 @@
 ---                       array-like), except one the host marks as an object
 ---                       (Neovim: `vim.empty_dict()`, which is what
 ---                       `vim.json.decode` returns for `{}`), which is "{}".
+---                       A list with a hole and two keys with one text
+---                       (`[1]`, `["1"]`) are an error.
 ---   * cycles, functions, userdata, threads -> nil + error message
 ---
 --- Errors are reported as `nil, err` — the encoder never throws.
@@ -154,6 +156,47 @@ local function is_empty_dict(t)
   return type(host) == "table" and mt == rawget(host, "_empty_dict_mt")
 end
 
+--- Where `path` points, for an error: `a.b[2]`.
+---@internal
+---@param path (string|number)[]
+---@return string
+local function place(path)
+  local text = ""
+  for _, step in ipairs(path) do
+    if type(step) == "number" then
+      text = text .. "[" .. step .. "]"
+    else
+      text = text .. (text == "" and "" or ".") .. step
+    end
+  end
+  return text == "" and "the top level" or text
+end
+
+--- A list with a gap: only whole numbers from 1 on as keys, which start at 1 or
+--- fill at least half of the slots. A table with few, far-apart numbers (status
+--- codes, years) is a map. The rule of `lib.lua.yaml.encode`.
+---@internal
+---@param t table
+---@param keys (string|number)[] # all keys of `t`
+---@return integer|nil hole # the first missing index
+local function hole_in(t, keys)
+  local highest = 0
+  for _, k in ipairs(keys) do
+    if type(k) ~= "number" or k < 1 or k % 1 ~= 0 or k == math.huge then
+      return nil
+    end
+    highest = math.max(highest, k)
+  end
+  if highest == #keys or not (t[1] ~= nil or highest <= 2 * #keys) then
+    return nil
+  end
+  local i = 1
+  while t[i] ~= nil do
+    i = i + 1
+  end
+  return i
+end
+
 -- =========================================================
 -- Core encoder
 -- =========================================================
@@ -164,9 +207,10 @@ end
 ---@param indent string|nil # resolved indent unit, nil = compact
 ---@param level integer
 ---@param seen table # identity set for cycle detection
+---@param path (string|number)[] # keys and indices down to `value`, for errors
 ---@return string|nil encoded
 ---@return string|nil err
-local function encode_value(value, opts, indent, level, seen)
+local function encode_value(value, opts, indent, level, seen, path)
   if null.is_null(value) then
     return "null", nil
   end
@@ -204,10 +248,12 @@ local function encode_value(value, opts, indent, level, seen)
   if is_array_like(value) then
     local parts = {}
     for i = 1, #value do
-      local enc, err = encode_value(value[i], opts, indent, level + 1, seen)
+      path[#path + 1] = i
+      local enc, err = encode_value(value[i], opts, indent, level + 1, seen, path)
       if not enc then
         return nil, err
       end
+      path[#path] = nil
       parts[i] = enc
     end
     if #parts == 0 then
@@ -226,6 +272,15 @@ local function encode_value(value, opts, indent, level, seen)
       end
       keys[#keys + 1] = k
     end
+    -- A marked object (`vim.empty_dict()`) that was filled is a map on purpose.
+    local hole = not is_empty_dict(value) and hole_in(value, keys)
+    if hole then
+      return nil,
+        ('cannot encode the list at %s: item %d is missing (a hole); if this is a map with number keys, give the keys as text (["1"])'):format(
+          place(path),
+          hole
+        )
+    end
     if opts.sort_keys ~= false then
       table.sort(keys, function(a, b)
         return tostring(a) < tostring(b)
@@ -233,16 +288,24 @@ local function encode_value(value, opts, indent, level, seen)
     end
 
     local colon = indent and ": " or ":"
-    local parts = {}
+    local parts, names = {}, {}
     for i, k in ipairs(keys) do
-      local enc, err = encode_value(value[k], opts, indent, level + 1, seen)
+      path[#path + 1] = type(k) == "number" and k or tostring(k)
+      local enc, err = encode_value(value[k], opts, indent, level + 1, seen, path)
       if not enc then
         return nil, err
       end
+      path[#path] = nil
       local name, key_err = key_name(k)
       if not name then
         return nil, key_err
       end
+      -- `[1]` and `["1"]` are one key in the text: a reader would drop a value
+      if names[name] then
+        return nil,
+          ('cannot encode the table at %s: two keys are written as "%s"'):format(place(path), name)
+      end
+      names[name] = true
       parts[i] = encode_string(name) .. colon .. enc
     end
     out = "{" .. open_pad .. table.concat(parts, "," .. item_pad) .. close_pad .. "}"
@@ -271,7 +334,7 @@ function M.encode(value, opts)
     indent = nil
   end
 
-  return encode_value(value, opts, indent, 0, {})
+  return encode_value(value, opts, indent, 0, {}, {})
 end
 
 --- Convenience wrapper: multi-line output with 2-space indentation.

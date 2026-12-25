@@ -261,6 +261,7 @@ local specs = {
   "lua_helpers_spec.lua",
   "yaml_fidelity_spec.lua",
   "encode_numbers_spec.lua",
+  "json_encode_shape_spec.lua",
   "time_parse_spec.lua",
   "logview_spec.lua",
   "logview_docker_spec.lua",
