@@ -45,7 +45,7 @@ function M.open(call)
     actions[fzf_key(key.key)] = chooser(key.run)
   end
 
-  local created = false
+  local created, window = false, nil
   local co = require("fzf-lua").fzf_exec(lines, {
     prompt = call.title .. "> ",
     query = call.query,
@@ -58,6 +58,8 @@ function M.open(call)
     winopts = {
       on_create = function()
         created = true
+        local winobj = require("fzf-lua.utils").fzf_winobj
+        window = winobj and winobj() or nil
       end,
       on_close = call.closed,
     },
@@ -70,7 +72,14 @@ function M.open(call)
 
   return {
     close = function()
-      require("fzf-lua").win.close()
+      if not window then
+        return require("fzf-lua").win.close()
+      end
+      -- not `win.close()`: that closes the list fzf-lua knows as the open one, and it can have forgotten this one
+      window:close()
+      -- it does so when the fzf of a closed list ends, a moment later: it closes that window once more and forgets
+      -- the one that is open by then. Marked as closing, the second time does nothing.
+      window.closing = true
     end,
   }
 end
