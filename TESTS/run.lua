@@ -11,6 +11,11 @@
 -- One spec, or a few (only with `-l`, which hands the names over):
 --   nvim -n -i NONE --headless -u NONE -l TESTS/run.lua tree_spec.lua tree_gaps
 
+-- What the metrics line at the end needs, taken before a spec can change it. A run started by a spec of this
+-- run is part of it: its own line is switched off the way testing.nvim does it for what a run starts.
+local started, outer_env = vim.uv.hrtime(), vim.fn.environ()
+vim.env.TESTING_METRICS = "off"
+
 -- Make the repo importable whether invoked via -l (cwd) or luafile.
 vim.opt.rtp:append(vim.fn.getcwd())
 
@@ -543,6 +548,52 @@ if #asked > 0 then
   specs = chosen
 end
 
+---One line for `testing stats` and the history of the machine (`testing record` of testing.nvim), which know only the
+---runs of their own command line. Without testing.nvim beside this repository, with one that has no `record` yet,
+---on CI and with `TESTING_METRICS=off` nothing happens; it says nothing and never changes the result of the run.
+---@param verdict "green"|"red"
+local function record(verdict)
+  local env = outer_env
+  if (env.CI or "") ~= "" or env.TESTING_METRICS == "off" then
+    return
+  end
+  local roots = { vim.fs.dirname(vim.fn.getcwd()) }
+  if (env.REPOS_DIR or "") ~= "" then
+    table.insert(roots, 1, env.REPOS_DIR)
+  end
+  for _, root in ipairs(roots) do
+    local testing = root .. "/testing.nvim"
+    if vim.uv.fs_stat(testing .. "/lua/testing/record.lua") then
+      pcall(function()
+        local head = vim.system({ "git", "rev-parse", "HEAD" }, { text = true }):wait(10000)
+        local sha = vim.trim(head.stdout or "")
+        local cmd = {
+          vim.v.progpath,
+          "-n",
+          "-i",
+          "NONE",
+          "--headless",
+          "-u",
+          "NONE",
+          "-l",
+          testing .. "/scripts/testing.lua",
+          "record",
+          "--verdict=" .. verdict,
+          ("--duration=%.3f"):format((vim.uv.hrtime() - started) / 1e9),
+        }
+        if head.code == 0 and sha:match("^%x+$") then
+          cmd[#cmd + 1] = "--sha=" .. sha
+        end
+        if #specs < total then
+          cmd[#cmd + 1] = "--partial"
+        end
+        vim.system(cmd, { env = env, clear_env = true, text = true }):wait(20000)
+      end)
+      return
+    end
+  end
+end
+
 local failed = {}
 for _, name in ipairs(specs) do
   local run = dofile(dir .. name)
@@ -555,6 +606,8 @@ for _, name in ipairs(specs) do
     say(("FAIL  %s\n      %s"):format(name, tostring(err)))
   end
 end
+
+record(#failed > 0 and "red" or "green")
 
 if #failed > 0 then
   say("\n" .. H.summary(failed))
