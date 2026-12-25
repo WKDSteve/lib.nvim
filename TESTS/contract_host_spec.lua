@@ -523,7 +523,8 @@ return M
   ---@param stdin string
   ---@param env table
   ---@param which? string   # The script, default the host of `HOST_MODULE`.
-  local function run_child(stdin, env, which)
+  ---@param cwd? string
+  local function run_child(stdin, env, which, cwd)
     local base = {
       NVIM = "",
       NVIM_LISTEN_ADDRESS = "",
@@ -534,7 +535,7 @@ return M
     return vim
       .system(
         { vim.v.progpath, "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l", which or script },
-        { text = true, stdin = stdin, env = vim.tbl_extend("force", base, env) }
+        { text = true, stdin = stdin, cwd = cwd, env = vim.tbl_extend("force", base, env) }
       )
       :wait(60000)
   end
@@ -663,6 +664,26 @@ return M
   local comma_found = run_child("", { LIB_NVIM_DIR = comma_lib }, comma_probe)
   eq(comma_found.code, 0, "a comma in the folder of lib.nvim: " .. tostring(comma_found.stderr))
   eq(vim.trim(comma_found.stdout), "comma", "lib.nvim is found in a folder with a comma")
+
+  -- a module that is not installed is not taken from the folder the client started in
+  local work = dir .. "/work"
+  write(work .. "/spec_host_optional.lua", "return {}\n")
+  local OPTIONAL_MODULE = [=[
+return {
+  serve = function(_, out)
+    out:write(pcall(require, "spec_host_optional") and "loaded" or "absent", "\n")
+  end,
+}
+]=]
+  local plain = dir .. "/plain.lua"
+  write(plain, 'io.stdout:write(pcall(require, "spec_host_optional") and "loaded" or "absent")\n')
+  local search = { LIB_NVIM_DIR = lib_dir, LUA_PATH = ";;" }
+  local by_itself = run_child("", search, plain, work)
+  eq(by_itself.stdout, "loaded", "Neovim finds the file in the working directory by itself")
+  local optional = install(dir .. "/optional", "spec_host_plugin.optional", OPTIONAL_MODULE)
+  local there = run_child("", search, optional, work)
+  eq(there.code, 0, "the host ran: " .. tostring(there.stderr))
+  eq(vim.trim(there.stdout), "absent", "the script does not")
 
   -- lib.nvim nowhere: exit code 2 and a message that names what to set; the editor's data folder is moved away too
   local empty = dir .. "/empty-data"
