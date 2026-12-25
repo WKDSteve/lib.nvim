@@ -302,8 +302,15 @@ function M.files(opts)
   local matcher
   if opts.glob and opts.glob ~= "" then
     local glob = opts.glob:find("/", 1, true) and opts.glob or ("**/" .. opts.glob)
-    local ok, lpeg = pcall(vim.glob.to_lpeg, glob)
-    matcher = ok and lpeg or nil
+    matcher = require("lib.nvim.fs.path_glob").compile(glob)
+    if not matcher then
+      -- neither an empty nor an unfiltered list: no picker, and why
+      vim.notify("lib.nvim.pick: invalid glob: " .. opts.glob, vim.log.levels.WARN)
+      if opts.on_cancel then
+        vim.schedule(opts.on_cancel)
+      end
+      return
+    end
   end
   local cancels = {}
   open_found(opts, {
@@ -315,7 +322,7 @@ function M.files(opts)
           local batch = {}
           for _, path in ipairs(paths) do
             local rel = relative(norm_root, path)
-            if not matcher or matcher:match(rel) then
+            if not matcher or matcher(rel) then
               batch[#batch + 1] = { file = path, text = #roots == 1 and rel or path }
             end
           end

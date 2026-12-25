@@ -271,6 +271,13 @@ M.files_async(root: string, opts?, on_done): fun() cancel   -- shorthand, kind =
 M.dirs_async(root: string, opts?, on_done): fun() cancel    -- shorthand, kind = "dirs"
 ```
 
+### `lib.nvim.fs.path_glob` (see README)
+Globs of LSP 3.17 on whole `/`-separated paths, the same on Neovim 0.11 and 0.12.
+
+```
+M.compile(glob: string): (fun(path: string): boolean)|nil
+```
+
 ### `lib.nvim.fs.fast` (see README)
 Deep list, folder size and recursive watch with the fastest tier there is: the file helper, `fd`,
 `rg --files`, a Lua walk (size: helper, Lua; watch: helper, libuv recursive, libuv per folder).
