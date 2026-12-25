@@ -24,15 +24,19 @@ local DEFAULT_CFG = {
 }
 
 ---@param cfg RootResolverCfg|nil
----@return fun(arg:string|integer, cb?:fun(root:string)):string
+---@return fun(arg:string|integer, cb?:fun(root:string), walk?:Lib.Fs.FindUpwardDir.Walk):string
 return function(cfg)
   cfg = vim.tbl_deep_extend("force", {}, DEFAULT_CFG, cfg or {})
 
   --- Polymorphic resolver function
   ---@param arg string|integer  Filename or buffer number
   ---@param cb fun(root:string)|nil Optional callback
+  ---@param walk? Lib.Fs.FindUpwardDir.Walk  `matcher.walk()`; `walk.incomplete` afterwards: the root is a guess, a slow folder has not been listed yet
   ---@return string  Resolved root directory
-  return function(arg, cb)
+  return function(arg, cb, walk)
+    -- one budget for slow folders, not one per marker
+    walk = type(walk) == "table" and walk or matcher.walk()
+
     ---@type string
     local fname
     if type(arg) == "number" then
@@ -54,11 +58,10 @@ return function(cfg)
     ---@type string|nil
     local root
     if type(cfg.resolve) == "function" then
-      local ok, resolved = pcall(cfg.resolve, dir, cfg)
+      local ok, resolved = pcall(cfg.resolve, dir, cfg, walk)
       root = ok and resolved or nil
     else
       -- in the order of the markers, like `vim.fs.root`, which would expand a `$NAME` in `dir`
-      local walk = matcher.walk() -- one budget for slow folders, not one per marker
       for _, marker in ipairs(cfg.markers) do
         local names = type(marker) == "table" and marker or { marker }
         root = find_upward_dir(names, dir, { walk = walk })

@@ -8,6 +8,7 @@
 ---@field root?   string  Directory to use for both the cwd and the tree root (nil: nothing pinned).
 ---@field chdir   boolean May the cwd be changed to `root`?
 ---@field reveal  boolean May the tree be re-rooted / the file revealed?
+---@field incomplete? boolean The root of the file is not known yet (a folder is slow to list): nothing moves, ask again.
 
 ---@class Lib.Fs.RootPolicy.State
 ---@field mode   Lib.Fs.RootPolicy.Mode
@@ -16,7 +17,7 @@
 ---@class Lib.Fs.RootPolicy.Opts
 ---@field mode? Lib.Fs.RootPolicy.Mode Starting mode (default "follow", inert).
 ---@field scope? Lib.Fs.Chdir.Scope Directory scope for every chdir and the guard: "global" (default), "tab", "win".
----@field find_root? fun(file: string, kind: "project"|"nearest"): string|nil Root finder for the project and nearest modes (VCS root versus package boundary).
+---@field find_root? fun(file: string, kind: "project"|"nearest", walk: Lib.Fs.FindUpwardDir.Walk): string|nil Root finder for the project and nearest modes (VCS root versus package boundary). Hand `walk` to `finder.find(file, walk)`, or set `walk.incomplete` when the root is a guess: it is not pinned then.
 ---@field seed? fun(mode: Lib.Fs.RootPolicy.Mode): string|nil Where a new project/nearest/tree_leads pin starts (default: the current buffer, else the cwd).
 ---@field sticky? boolean A file with no root of its own keeps the current root (default true).
 ---@field reveal_outside? "skip"|"reveal" What `reveal` is for a file outside a held root (default "skip").

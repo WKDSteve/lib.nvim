@@ -12,5 +12,5 @@
 
 ---A constructed root finder.
 ---@class Lib.Fs.FindRoot
----@field find  fun(path: string): string|nil  Nearest ancestor dir containing a marker, or nil.
+---@field find  fun(path: string, walk?: Lib.Fs.FindUpwardDir.Walk): string|nil  Nearest ancestor dir containing a marker, or nil. `walk.incomplete` says afterwards that it is a guess.
 ---@field clear fun()                            Drop all cached lookups.

@@ -39,6 +39,7 @@ local chdir = require("lib.nvim.fs.chdir")
 local normkey = require("lib.nvim.fs.normkey")
 local is_subpath = require("lib.nvim.fs.is_subpath")
 local dir_guard = require("lib.nvim.fs.dir_guard")
+local matcher = require("lib.nvim.fs.find_upward_dir.matcher")
 
 local M = {}
 
@@ -158,16 +159,18 @@ function M.new(opts)
 
   ---@param file string
   ---@param kind "project"|"nearest"
-  ---@return string|nil
+  ---@return string|nil root
+  ---@return boolean guess  A slow folder has not been listed yet: not to be pinned.
   local function root_of(file, kind)
     if not opts.find_root then
-      return nil
+      return nil, false
     end
-    local ok, root = pcall(opts.find_root, file, kind)
+    local walk = matcher.walk()
+    local ok, root = pcall(opts.find_root, file, kind, walk)
     if not ok then
-      return nil
+      return nil, false
     end
-    return canon(root)
+    return canon(root), walk.incomplete == true
   end
 
   ---@type Lib.Fs.RootPolicy.Handle
@@ -211,7 +214,11 @@ function M.new(opts)
     if inside(file, pinned) then
       return { root = pinned, chdir = true, reveal = true }
     end
-    local root = root_of(file, mode --[[@as "project"|"nearest"]])
+    local root, guess = root_of(file, mode --[[@as "project"|"nearest"]])
+    if guess then
+      -- Pinned, a guess would hold for every file below it, and the real root would never be asked for.
+      return { root = pinned, chdir = false, reveal = false, incomplete = true }
+    end
     if root then
       pinned = root
       announce()
@@ -262,7 +269,11 @@ function M.new(opts)
         local name = vim.api.nvim_buf_get_name(0)
         seed = name ~= "" and name or vim.fn.getcwd()
       end
-      pinned = root_of(seed, new_mode) or canon(dir_of(seed))
+      local root, guess = root_of(seed, new_mode)
+      pinned = root or canon(dir_of(seed))
+      if guess then
+        pinned = nil -- the next `decide` asks again
+      end
       if pinned then
         local ok, e = move_cwd(pinned)
         err = (not ok) and e or nil

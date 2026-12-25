@@ -11,6 +11,7 @@
 ---
 --- A folder that is slow to list for a glob does not hold the caller up: until
 --- it has answered, `find` gives what is known without it and caches nothing.
+--- A caller that keeps the root passes a walk and looks at `walk.incomplete`.
 ---
 --- With `cache_chain = true` the walk is performed here instead of being
 --- delegated to `vim.fs.find`, which lets *every* directory passed on the way
@@ -160,6 +161,15 @@ return function(opts)
   end
 
   ---@internal
+  ---Whether an answer may be cached: a guess made without a slow folder is asked for again, and so is
+  ---one from an old listing.
+  ---@param walk Lib.Fs.FindUpwardDir.Walk
+  ---@return boolean
+  local function is_final(walk)
+    return not (walk.incomplete or walk.stale)
+  end
+
+  ---@internal
   ---Walk upward from `dir`, caching the root for every directory passed.
   ---
   ---With `max_depth` an answer is about the directory it was asked for: a folder further up may look
@@ -211,8 +221,7 @@ return function(opts)
     end
 
     matcher.finish(walk)
-    -- a guess made without a slow folder is asked for again
-    if cache and not walk.incomplete then
+    if cache and is_final(walk) then
       local value = root or false
       for i, seen in ipairs(visited) do
         if not cut or i == 1 then
@@ -226,8 +235,9 @@ return function(opts)
 
   ---@internal
   ---@param path string
+  ---@param walk? Lib.Fs.FindUpwardDir.Walk
   ---@return string|nil
-  local function find(path)
+  local function find(path, walk)
     if type(path) ~= "string" or path == "" then
       return nil
     end
@@ -246,13 +256,14 @@ return function(opts)
     end
 
     local from = start_at(dir)
-    local walk = matcher.walk()
+    -- (a second value that came along, as in `find(path:gsub(...))`, is no walk)
+    walk = type(walk) == "table" and walk or matcher.walk()
 
     if cache_chain then
       local root = find_chain(from, walk)
       -- The chain caches what it walked; when skip_dirs moved the start, the
       -- queried directory itself was never visited and still needs its entry.
-      if cache and from ~= dir and not walk.incomplete then
+      if cache and from ~= dir and is_final(walk) then
         cache:put(dir, root or false)
       end
       return root
@@ -260,7 +271,7 @@ return function(opts)
 
     local root = find_upward_dir(markers, from, { stop = stop_dir(from), walk = walk })
 
-    if cache and not walk.incomplete then
+    if cache and is_final(walk) then
       cache:put(dir, root or false)
     end
     return root

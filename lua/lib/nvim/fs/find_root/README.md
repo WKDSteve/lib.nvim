@@ -44,6 +44,23 @@ missing ones: `nil`, or a root further up. A plain name in the same set is still
 found there. Such an answer is not cached, the listing goes on in the background,
 and a later `find` gives the real root.
 
+A caller that keeps the root (pins it, starts a server in it) has to know that it
+is a guess. It passes a walk:
+
+```lua
+local walk = require("lib.nvim.fs.find_upward_dir.matcher").walk()
+local root = finder.find(path, walk)
+if walk.incomplete then
+  -- a slow directory has not answered yet: do not keep `root`, ask again later
+end
+```
+
+The listing of a slow directory (50 ms or more) is kept, and counts as current for
+30 s: a marker added meanwhile is not seen before that, unless `clear()` is called.
+An older one still answers at once, while a new one is fetched in the background.
+At most two listings run at a time; a directory whose turn has not come is unknown,
+like one that has not answered.
+
 ## Chain caching
 
 By default only the *queried* directory is cached. With `cache_chain = true`
@@ -107,7 +124,7 @@ local finder = find_root({ markers = { ".git" }, max_depth = 6 })
 
 | Field   | Type                             | Meaning                                          |
 |---------|----------------------------------|--------------------------------------------------|
-| `find`  | `fun(path: string): string?`     | Nearest ancestor dir containing a marker, or nil.|
+| `find`  | `fun(path: string, walk?): string?` | Nearest ancestor dir containing a marker, or nil.|
 | `clear` | `fun()`                          | Drop all cached lookups (e.g. after adding a marker).|
 
 Negative results (no root found) are cached too, so repeated misses on the same

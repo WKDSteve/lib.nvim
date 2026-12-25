@@ -126,6 +126,41 @@ return function(H)
       eq(asked, 2, name .. ": clear() drops the kept listing as well")
     end
 
+    -- ── clear() while the folder is being listed ────────────────────────
+    reset()
+    local cleared = find_root({ markers = { "*.rockspec" }, max_depth = 2 })
+    cleared.find(sub)
+    cleared.clear()
+    eq(cleared.find(sub), outer, "cleared under way: still a guess")
+    eq(asked, 1, "cleared under way: no second listing beside the first")
+    release()
+    walk = matcher.walk()
+    cleared.find(sub, walk)
+    eq(asked, 2, "cleared under way: the old answer does not count, the folder is listed again")
+    eq(walk.incomplete, true, "find_root: the walk says that the root is a guess")
+    release()
+    eq(cleared.find(sub), slow, "cleared under way: the new answer does")
+    eq(cleared.find(sub:gsub("%%", "%%")), slow, "find_root: a second value that is no walk")
+
+    -- ── root_policy: the real root is pinned, not the guess ─────────────
+    reset()
+    local nearest = find_root({ markers = { "*.rockspec" }, max_depth = 2, cache_chain = true })
+    local policy = require("lib.nvim.fs.root_policy").new({
+      mode = "nearest",
+      chdir = false,
+      find_root = function(file, _, given)
+        return nearest.find(file, given)
+      end,
+    })
+    timed("root_policy", function()
+      policy.decide(sub)
+    end)
+    policy.decide(sub)
+    eq(policy.pinned(), nil, "root_policy: a guess is not pinned")
+    release()
+    eq((policy.decide(sub) or {}).root, slow, "root_policy: the late answer arrives")
+    eq(policy.pinned(), slow, "root_policy: ... and is pinned")
+
     -- ── plain names need no listing ─────────────────────────────────────
     reset()
     local mixed = find_root({ markers = { "*.nothing", "plain.toml" }, max_depth = 2 })
@@ -145,9 +180,11 @@ return function(H)
       include_stdpath_config = false,
       markers = { "*.nothing", "plain.toml" },
     })
+    walk = matcher.walk()
     root = timed("polymorphic_rootresolver", function()
-      return resolve(sub .. "/x.lua")
+      return resolve(sub .. "/x.lua", nil, walk)
     end)
+    eq(walk.incomplete, true, "polymorphic_rootresolver: hands the walk on")
     eq(root, slow, "polymorphic_rootresolver: the next marker decides")
 
     -- ── in a fast event, where vim.wait() is not allowed ────────────────
@@ -168,5 +205,32 @@ return function(H)
   H.with_patched(matcher, "BUDGET_MS", 500, function()
     H.with_patched(uv, "fs_scandir", scandir, checks)
   end)
+
+  -- ── folders that never answer: libuv's worker threads are not used up ──
+  local dirs, waiting = {}, {}
+  H.with_patched(matcher, "BUDGET_MS", 20, function()
+    H.with_patched(uv, "fs_scandir", function(dir, callback)
+      dirs[#dirs + 1] = dir
+      waiting[#waiting + 1] = callback
+      return true
+    end, function()
+      local matches = matcher.build({ "*.rockspec" })
+      for _, dir in ipairs({ "relative-one", base .. "/two", base .. "/three" }) do
+        local walk = matcher.walk()
+        matcher.holds(matches, dir, walk)
+        eq(walk.incomplete, true, "no answer: " .. dir)
+      end
+    end)
+  end)
+  for _, callback in ipairs(waiting) do
+    callback("ENOENT", nil)
+  end
+  matcher.forget()
+  eq(#dirs, 2, "no answer: two listings at a time")
+  eq(
+    dirs[1],
+    vim.fs.joinpath(uv.cwd(), "relative-one"),
+    "a relative folder is listed by its absolute path"
+  )
   vim.fn.delete(base, "rf")
 end
