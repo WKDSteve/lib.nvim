@@ -55,7 +55,7 @@ marker matching shared with `find_root`:
 M.has_glob(names: string[]): boolean
 M.build(names: string[]): fun(name: string, path?: string): boolean
 M.holds(matches: fun(name: string): boolean, dir: string, walk?: Lib.Fs.FindUpwardDir.Walk, names?: string[]): boolean
-M.walk(): Lib.Fs.FindUpwardDir.Walk   -- one search; `.incomplete` when a slow folder had not answered
+M.walk(): Lib.Fs.FindUpwardDir.Walk   -- one search; `.incomplete`: a slow folder had not answered, the result is a guess
 M.finish(walk: Lib.Fs.FindUpwardDir.Walk)
 M.forget()                            -- drop the kept listings of slow folders
 ```
@@ -67,6 +67,7 @@ directory (or per full chain with `cache_chain`), with `skip_dirs`/
 
 ```
 return function(opts?: Lib.Fs.FindRoot.Opts): Lib.Fs.FindRoot
+finder.find(path: string, walk?: Lib.Fs.FindUpwardDir.Walk): string|nil
 ```
 `opts`: `markers: string[]` (default `{".git"}`), `capacity`, `cache`,
 `cache_chain`, `skip_dirs`, `max_depth`.

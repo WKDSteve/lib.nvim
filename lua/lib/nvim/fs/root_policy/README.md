@@ -35,6 +35,23 @@ policy.unlock()                    -- back to the mode before the lock
 `sticky` (default true): a file with no root of its own (a scratch file in
 `/tmp`) keeps the current root instead of re-pinning to its parent.
 
+## A root that is not known yet
+
+A finder with a glob marker does not wait for a folder that is slow to list, and its
+answer is a guess until then ([`find_root`](../find_root/README.md#glob-markers)). A
+pinned guess would stay. So `find_root` gets a walk as its third argument, to be
+handed on:
+
+```lua
+find_root = function(file, kind, walk)
+  return finders[kind].find(file, walk)
+end
+```
+
+While the root is a guess, `decide` moves nothing and pins nothing: `{ root = pinned,
+chdir = false, reveal = false, incomplete = true }`. Call it again later, for the same
+file too. `set_mode` pins nothing either in that case, and the next `decide` does it.
+
 ## Diff-based updates
 
 `on_change({ mode, pinned })` runs only when mode or pinned root differ from what

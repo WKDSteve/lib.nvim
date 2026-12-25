@@ -22,7 +22,7 @@ local uv = vim.uv or vim.loop
 
 ---@param names string[] Marker basenames; `*` and `?` globs are supported
 ---@param from string Directory to start the upward walk at
----@param opts { stop?: string, walk?: Lib.Fs.FindUpwardDir.Walk }? `stop` is an ancestor at which to give up; it is not itself searched (`vim.fs.find`'s own `stop` semantics). `walk` (`matcher.walk()`) says afterwards whether the result is `incomplete`, and lets several searches share one budget.
+---@param opts { stop?: string, walk?: Lib.Fs.FindUpwardDir.Walk }? `stop` is an ancestor at which to give up; it is not itself searched (`vim.fs.find`'s own `stop` semantics). `walk` (`matcher.walk()`) says afterwards whether the result is a guess (`incomplete`), and lets several searches share one budget.
 ---@return string|nil
 return function(names, from, opts)
   local matches = matcher.has_glob(names) and matcher.build(names) or nil

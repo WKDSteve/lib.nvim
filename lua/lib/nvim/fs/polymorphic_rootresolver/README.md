@@ -57,6 +57,22 @@ local root_buf = resolve_root(1, function(res)
 end)
 ```
 
+With a glob among the markers (`*.rockspec`) the root can be a guess: a folder that
+is slow to list, a large one on a network path, is not waited for (see
+[`find_root`](../find_root/README.md#glob-markers)). A server started there keeps
+the wrong root. Pass a walk as the third argument to find out:
+
+```lua
+local walk = require("lib.nvim.fs.find_upward_dir.matcher").walk()
+local root = resolve_root(fname, nil, walk)
+if walk.incomplete then
+  -- ask again later instead of starting a server in `root`
+end
+```
+
+The default markers are plain names and never lead to a guess. A `resolve` hook gets
+the walk as its third argument and can hand it to `finder.find(dir, walk)`.
+
 ---
 
 ## Configuration

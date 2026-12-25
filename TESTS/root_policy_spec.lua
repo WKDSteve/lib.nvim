@@ -97,6 +97,29 @@ return function(H)
   nr.decide(fb)
   eq(kinds[#kinds], "nearest", "nearest: the finder is asked for the nearest kind")
 
+  -- a guess of the finder is not pinned, and the root is asked for again
+  local guess = true
+  local g = new({
+    find_root = function(f, _, walk)
+      walk.incomplete = guess or nil
+      return guess and base or finder(f)
+    end,
+  })
+  g.set_mode("project")
+  eq(g.pinned(), nil, "guess: set_mode does not pin it")
+  d = g.decide(fa)
+  ok(d and d.incomplete and not d.chdir and not d.reveal, "guess: nothing moves")
+  eq(g.pinned(), nil, "guess: decide does not pin it")
+  guess = false
+  d = g.decide(fa)
+  eq(d and d.root, a, "guess: the late answer is used")
+  eq(d and d.incomplete, nil, "guess: ... and is none")
+  eq(g.pinned(), a, "guess: ... and pinned")
+  guess = true
+  d = g.decide(fb)
+  eq(d and d.root, a, "guess: an earlier pin stays")
+  eq(d and d.chdir, false, "guess: ... without moving the cwd back to it")
+
   -- lock: pinned, files outside do not move it; unlock returns to the previous mode
   local l = new()
   l.set_mode("project")

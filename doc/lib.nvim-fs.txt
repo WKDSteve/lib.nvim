@@ -354,7 +354,10 @@ holding one of `names` (basenames, or `*`/`?` globs). >lua
 A folder that is slow to list for a glob holds the caller up for 200 ms at
 most, here and in |lib.nvim-fs-find_root|. Until it has answered in the
 background it counts as one without a glob marker, and the result (`nil`, or a
-folder further up) is not cached.
+folder further up) is not cached. Pass `matcher.walk()` as the second argument
+of `finder.find` or as `opts.walk` of `find_upward_dir`: `walk.incomplete` tells
+such a guess from an answer. The listing of a slow folder counts as current for
+30 s; `finder.clear()` drops it.
 
 ------------------------------------------------------------------------------
 stdpath_config_root({dir})              *lib.nvim-fs-stdpath_config_root*

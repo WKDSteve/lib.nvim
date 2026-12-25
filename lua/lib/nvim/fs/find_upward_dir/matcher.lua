@@ -84,13 +84,24 @@ local FRESH_NS = 30000 * 1e6
 ---A listing that took less than this is not kept once a walk has seen everything.
 local QUICK_NS = 50 * 1e6
 
+---@internal
+---How many listings may be under way at once. libuv has four worker threads for the whole editor; a
+---network drive that is gone must not take them all.
+local MAX_OPEN = 2
+
+---@internal
+---How many listings are kept. More than the folders of one search, so that it always gets on.
+local MAX_KEPT = 64
+
 ---@class Lib.Fs.FindUpwardDir.Walk
 ---@field left integer                    Nanoseconds this walk may still wait.
 ---@field listed table<string, string[]>  The listings this walk has used.
----@field incomplete? boolean             A folder has not answered, or with an old listing only: the result is a guess, not to be cached.
+---@field incomplete? boolean             A folder has not answered: the result is a guess, not to be cached or pinned.
+---@field stale? boolean                  A listing older than 30 s was used, a new one is on its way: good to use, not to be cached.
 
 ---@class Lib.Fs.FindUpwardDir.Listing
 ---@field pending boolean
+---@field outdated? boolean   `forget()` came while it was under way: its answer does not count.
 ---@field asked integer
 ---@field took? integer
 ---@field at? integer         When the last answer came.
@@ -100,18 +111,22 @@ local QUICK_NS = 50 * 1e6
 ---@type table<string, Lib.Fs.FindUpwardDir.Listing>
 local listings = {}
 
+---How many of them are under way.
+local open = 0
+
 ---A new walk, with the whole budget.
 ---@return Lib.Fs.FindUpwardDir.Walk
 function M.walk()
   return { left = M.BUDGET_MS * 1e6, listed = {} }
 end
 
----Drop what is kept of slow folders. A listing under way stays: asking for it once more would only
----occupy another of libuv's few worker threads.
+---Drop what is kept of slow folders. A listing under way may have passed the entry that is new by now,
+---so its answer will not be used either; the folder is listed again once it has come, not beside it.
 function M.forget()
   for dir, listing in pairs(listings) do
     if listing.pending then
       listing.names = nil
+      listing.outdated = true
     else
       listings[dir] = nil
     end
@@ -152,9 +167,11 @@ end
 ---@param dir string
 ---@param listing Lib.Fs.FindUpwardDir.Listing
 local function ask(dir, listing)
+  open = open + 1
   listing.pending = true
   listing.asked = uv.hrtime()
   local function answer(handle)
+    open = open - 1
     listing.handle = handle
     listing.names = not handle and {} or nil
     listing.at = uv.hrtime()
@@ -171,11 +188,39 @@ local function ask(dir, listing)
 end
 
 ---@internal
+---Make room for one more listing: the one answered longest ago goes.
+local function trim()
+  local count, oldest = 0, nil
+  for dir, listing in pairs(listings) do
+    count = count + 1
+    if not listing.pending and (not oldest or listing.at < listings[oldest].at) then
+      oldest = dir
+    end
+  end
+  if count >= MAX_KEPT and oldest then
+    listings[oldest] = nil
+  end
+end
+
+---@internal
+---`dir` as an absolute path: the listing of a relative one is wrong after the next `:cd`.
+---@param dir string
+---@return string
+local function absolute(dir)
+  if dir:find("^[/\\]") or dir:find("^%a:") then
+    return dir
+  end
+  local cwd = uv.cwd()
+  return cwd and vim.fs.joinpath(cwd, dir) or dir
+end
+
+---@internal
 ---The entries of `dir`, none for one that cannot be read; nil when it has not answered yet.
 ---@param dir string
 ---@param walk Lib.Fs.FindUpwardDir.Walk
 ---@return string[]?
 local function list(dir, walk)
+  dir = absolute(dir)
   if walk.listed[dir] then
     return walk.listed[dir]
   end
@@ -184,10 +229,14 @@ local function list(dir, walk)
   end
 
   local listing = listings[dir]
+  if listing and listing.outdated and not listing.pending then
+    listing = nil
+  end
   if not listing then
-    if walk.left <= 0 then
+    if walk.left <= 0 or open >= MAX_OPEN then
       return nil
     end
+    trim()
     listing = { pending = true, asked = 0 }
     listings[dir] = listing
     ask(dir, listing)
@@ -203,12 +252,13 @@ local function list(dir, walk)
     listing.names, listing.handle = read(listing.handle), nil
   end
   local names = listing.names
-  if not listing.pending and uv.hrtime() - listing.at > FRESH_NS then
+  local old = listing.pending or uv.hrtime() - listing.at > FRESH_NS
+  if old and not listing.pending and open < MAX_OPEN then
     ask(dir, listing)
     listing.names = listing.names or names -- the old entries serve until the new ones are there
   end
-  if names and listing.pending then
-    walk.incomplete = true
+  if names and old then
+    walk.stale = true
   end
   walk.listed[dir] = names
   return names
