@@ -299,6 +299,7 @@ function M.open(opts)
   -- sheet must leave Insert mode on (see `input.mark_opened`).
   input.mark_opened()
   local bufnr, winid = surf.bufnr, surf.winid
+  input.note_origin(winid)
   if any_secret then
     -- Marked, and closed to buffer-word completion, as a whole: the buffer is one for
     -- every row, so the keys of a row that is not secret are left out of a keystroke HUD
@@ -518,26 +519,22 @@ function M.open(opts)
     local values = ok and collect() or nil
     views[winid] = nil
     local had_focus = api.nvim_get_current_win() == winid
-    local opened_before = input.opened_count()
-    surf:close()
-    local back_to = api.nvim_get_current_win()
     local cb = ok and opts.on_submit or opts.on_cancel
-    local called, err = pcall(function()
-      if cb then
+    -- closed from elsewhere (`had_focus` is false): the mode is that of the window the user is typing in
+    local called, err = input.finish_typing(
+      had_focus,
+      function()
+        surf:close()
+      end,
+      cb and function()
         cb(values)
+      end,
+      function()
+        local cur = api.nvim_get_current_win()
+        return api.nvim_win_get_config(cur).relative ~= ""
+          and vim.bo[api.nvim_win_get_buf(cur)].modifiable
       end
-    end)
-    local cur = api.nvim_get_current_win()
-    local prompt_open = input.opened_count() ~= opened_before
-      or (
-        cur ~= back_to
-        and api.nvim_win_get_config(cur).relative ~= ""
-        and vim.bo[api.nvim_win_get_buf(cur)].modifiable
-      )
-    -- closed from elsewhere: the mode is that of the window the user is typing in
-    if had_focus and not prompt_open then
-      pcall(vim.cmd, "stopinsert")
-    end
+    )
     if any_secret then
       input.scrub_insert_traces()
     end

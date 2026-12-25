@@ -16,6 +16,7 @@ return function(H)
       local cb = function() got[#got + 1] = "closed"; if callback then callback() end end
       handle = kit[component]({
         items = { "abc", "abd" },
+        fields = { { name = "a", label = "A" } }, -- of a sheet
         render = function(item, surf) surf:set_lines({ item }) end,
         on_submit = component ~= "compare" and cb or nil,
         on_cancel = component ~= "compare" and cb or nil,
@@ -31,13 +32,14 @@ return function(H)
     end
   ]]
 
-  local components = { "input", "live_input", "picker", "compare" }
+  local components = { "input", "live_input", "picker", "compare", "sheet" }
   -- what closes each one; `<CR>` of a compare marks an item instead
   local keys_of = {
     input = { "a<CR>", "<CR>", "<Esc>" },
     live_input = { "a<CR>", "<CR>", "<Esc>" },
     picker = { "a<CR>", "<CR>", "<Esc>" },
     compare = { "a<Esc>", "<Esc>" },
+    sheet = { "a<CR>", "<CR>", "a<Esc>", "<Esc>" },
   }
 
   for _, component in ipairs(components) do
@@ -402,6 +404,35 @@ return function(H)
       eq(child.lua("return at()"), "1,5+0 n", component .. ": two in one go")
     end)
   end
+
+  -- a sheet starts Insert mode again on every text row: where it was opened from is what counts
+  typed.with(function(child)
+    child.lua(setup .. [[
+      function rows(first)
+        kit.sheet({ fields = {
+          { name = "a", label = "A" },
+          { name = "b", label = "B", kind = "select", choices = { "x", "y" } },
+          { name = "c", label = "C" },
+        } }):focus_field(first)
+      end
+      vim.keymap.set("i", "<F5>", function() rows("a") end)]])
+    for _, keys in ipairs({
+      "<Esc>",
+      "<Tab><Esc>",
+      "<Tab><Tab><Esc>",
+      "<Tab>x<S-Tab><Esc>",
+    }) do
+      child.lua("vim.api.nvim_win_set_cursor(0, { 1, 5 }); rows('a')")
+      child.type(keys)
+      eq(child.lua("return at()"), "1,5+0 n", "sheet, several rows: " .. keys)
+      child.lua("vim.api.nvim_win_set_cursor(0, { 1, 5 }); rows('b')")
+      child.type(keys)
+      eq(child.lua("return at()"), "1,5+0 n", "sheet, from the select: " .. keys)
+    end
+    child.type("i<F5>")
+    child.type("<Tab><Tab><Esc>")
+    eq(child.lua("return at()"), "1,4+0 n", "sheet, opened from Insert mode, on its third row")
+  end)
 
   -- a chain from a picker's `on_close`, which runs while its window still closes
   typed.with(function(child)
