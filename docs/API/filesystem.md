@@ -47,13 +47,17 @@ ancestor holding one of a set of marker names (plain names or `*`/`?`
 globs). Underneath `find_root`.
 
 ```
-return function(names: string[], from: string, opts?: { stop?: string }): string|nil
+return function(names: string[], from: string, opts?: { stop?: string, walk?: Lib.Fs.FindUpwardDir.Walk }): string|nil
 ```
 Sibling `lib.nvim.fs.find_upward_dir.matcher` (no README) — glob-aware
 marker matching shared with `find_root`:
 ```
 M.has_glob(names: string[]): boolean
 M.build(names: string[]): fun(name: string, path?: string): boolean
+M.holds(matches: fun(name: string): boolean, dir: string, walk?: Lib.Fs.FindUpwardDir.Walk, names?: string[]): boolean
+M.walk(): Lib.Fs.FindUpwardDir.Walk   -- one search; `.incomplete` when a slow folder had not answered
+M.finish(walk: Lib.Fs.FindUpwardDir.Walk)
+M.forget()                            -- drop the kept listings of slow folders
 ```
 
 ### `lib.nvim.fs.find_root` (see README)

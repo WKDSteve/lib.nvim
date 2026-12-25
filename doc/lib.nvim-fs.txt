@@ -351,6 +351,11 @@ holding one of `names` (basenames, or `*`/`?` globs). >lua
     local find_upward_dir = require("lib.nvim.fs.find_upward_dir")
     local root = find_upward_dir({ ".git", "*.rockspec" }, vim.fn.expand("%:p:h"))
 <
+A folder that is slow to list for a glob holds the caller up for 200 ms at
+most, here and in |lib.nvim-fs-find_root|. Until it has answered in the
+background it counts as one without a glob marker, and the result (`nil`, or a
+folder further up) is not cached.
+
 ------------------------------------------------------------------------------
 stdpath_config_root({dir})              *lib.nvim-fs-stdpath_config_root*
 

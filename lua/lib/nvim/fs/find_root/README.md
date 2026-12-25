@@ -35,8 +35,14 @@ local finder = find_root({
 })
 ```
 
-Plain (glob-free) marker sets keep taking the cheaper `vim.fs.find` name-list
-path; a set containing a glob is compiled into a predicate instead.
+Plain (glob-free) marker sets cost one `stat` per name and directory; only a set
+containing a glob lists the directories.
+
+A large directory on a network path can take seconds to list. `find` waits 200 ms
+per lookup for listings, all directories together, and then answers without the
+missing ones: `nil`, or a root further up. A plain name in the same set is still
+found there. Such an answer is not cached, the listing goes on in the background,
+and a later `find` gives the real root.
 
 ## Chain caching
 

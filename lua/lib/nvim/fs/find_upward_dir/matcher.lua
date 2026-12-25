@@ -67,17 +67,188 @@ function M.build(names)
   end
 end
 
----Whether `dir` directly holds an entry `matches` accepts. False for a directory that cannot be read.
----@param matches fun(name: string): boolean
----@param dir string
----@return boolean
-function M.holds(matches, dir)
-  local handle = uv.fs_scandir(dir)
+-- ── Listings ──────────────────────────────────────────────────────────────────
+--
+-- A glob needs the entries of a folder, and a large one on a network path takes seconds to list. So
+-- the listing runs on a worker thread and a walk waits for it only so long. A folder that has not
+-- answered by then is unknown to this walk; its answer is kept for the ones after it.
+
+---How long one walk waits for folder listings, all of them together.
+M.BUDGET_MS = 200
+
+---@internal
+---How old a kept listing may be before it is asked for again.
+local FRESH_NS = 30000 * 1e6
+
+---@internal
+---A listing that took less than this is not kept once a walk has seen everything.
+local QUICK_NS = 50 * 1e6
+
+---@class Lib.Fs.FindUpwardDir.Walk
+---@field left integer                    Nanoseconds this walk may still wait.
+---@field listed table<string, string[]>  The listings this walk has used.
+---@field incomplete? boolean             A folder has not answered, or with an old listing only: the result is a guess, not to be cached.
+
+---@class Lib.Fs.FindUpwardDir.Listing
+---@field pending boolean
+---@field asked integer
+---@field took? integer
+---@field at? integer         When the last answer came.
+---@field handle? uv.uv_fs_t  An answer whose entries have not been read yet.
+---@field names? string[]     The last answer.
+
+---@type table<string, Lib.Fs.FindUpwardDir.Listing>
+local listings = {}
+
+---A new walk, with the whole budget.
+---@return Lib.Fs.FindUpwardDir.Walk
+function M.walk()
+  return { left = M.BUDGET_MS * 1e6, listed = {} }
+end
+
+---Drop what is kept of slow folders. A listing under way stays: asking for it once more would only
+---occupy another of libuv's few worker threads.
+function M.forget()
+  for dir, listing in pairs(listings) do
+    if listing.pending then
+      listing.names = nil
+    else
+      listings[dir] = nil
+    end
+  end
+end
+
+---To be called when a walk is over. Once it has seen every folder, only the slow listings are kept.
+---@param walk Lib.Fs.FindUpwardDir.Walk
+function M.finish(walk)
+  if walk.incomplete then
+    return -- the next walk goes on from here: its budget is for the folders this one did not see
+  end
+  for dir in pairs(walk.listed) do
+    local listing = listings[dir]
+    if listing and not listing.pending and listing.took < QUICK_NS then
+      listings[dir] = nil
+    end
+  end
+end
+
+---@internal
+---@param handle uv.uv_fs_t?  nil for a directory that cannot be read
+---@return string[]
+local function read(handle)
+  local names = {}
   while handle do
     local name = uv.fs_scandir_next(handle)
     if not name then
       break
     end
+    names[#names + 1] = name
+  end
+  return names
+end
+
+---@internal
+---Start listing `dir`; `listing` has the answer once it is no longer pending.
+---@param dir string
+---@param listing Lib.Fs.FindUpwardDir.Listing
+local function ask(dir, listing)
+  listing.pending = true
+  listing.asked = uv.hrtime()
+  local function answer(handle)
+    listing.handle = handle
+    listing.names = not handle and {} or nil
+    listing.at = uv.hrtime()
+    listing.took = listing.at - listing.asked
+    listing.pending = false
+  end
+  local taken = uv.fs_scandir(dir, function(_, handle)
+    answer(handle)
+  end)
+  -- A request libuv refuses never calls back (on Windows: a name that is not valid UTF-8).
+  if not taken then
+    answer(nil)
+  end
+end
+
+---@internal
+---The entries of `dir`, none for one that cannot be read; nil when it has not answered yet.
+---@param dir string
+---@param walk Lib.Fs.FindUpwardDir.Walk
+---@return string[]?
+local function list(dir, walk)
+  if walk.listed[dir] then
+    return walk.listed[dir]
+  end
+  if vim.in_fast_event() then
+    return read(uv.fs_scandir(dir)) -- vim.wait() is not allowed here
+  end
+
+  local listing = listings[dir]
+  if not listing then
+    if walk.left <= 0 then
+      return nil
+    end
+    listing = { pending = true, asked = 0 }
+    listings[dir] = listing
+    ask(dir, listing)
+    -- `fast_only`: nothing that was scheduled runs in the middle of the caller.
+    vim.wait(math.ceil(walk.left / 1e6), function()
+      return not listing.pending
+    end, 1, true)
+    -- Still pending: the budget is spent, or Ctrl-C ended the wait. Later walks do not wait for it.
+    walk.left = listing.pending and 0 or walk.left - listing.took
+  end
+
+  if listing.handle then
+    listing.names, listing.handle = read(listing.handle), nil
+  end
+  local names = listing.names
+  if not listing.pending and uv.hrtime() - listing.at > FRESH_NS then
+    ask(dir, listing)
+    listing.names = listing.names or names -- the old entries serve until the new ones are there
+  end
+  if names and listing.pending then
+    walk.incomplete = true
+  end
+  walk.listed[dir] = names
+  return names
+end
+
+---@internal
+---Whether `dir` holds one of the markers that are plain names.
+---@param names string[]
+---@param dir string
+---@return boolean
+local function holds_exact(names, dir)
+  for _, name in ipairs(names) do
+    if not name:find("[%*%?]") and uv.fs_stat(vim.fs.joinpath(dir, name)) then
+      return true
+    end
+  end
+  return false
+end
+
+---Whether `dir` directly holds an entry `matches` accepts. False for a directory that cannot be read,
+---and for one that has not been listed in time: then `walk.incomplete` is set.
+---@param matches fun(name: string): boolean
+---@param dir string
+---@param walk? Lib.Fs.FindUpwardDir.Walk  Shared by the folders of one search; default a new one
+---@param names? string[]  What `matches` was built from: the plain names among them need no listing
+---@return boolean
+function M.holds(matches, dir, walk, names)
+  if names and not M.has_glob(names) then
+    return holds_exact(names, dir)
+  end
+  walk = walk or M.walk()
+  local entries = list(dir, walk)
+  if not entries then
+    if names and holds_exact(names, dir) then
+      return true
+    end
+    walk.incomplete = true
+    return false
+  end
+  for _, name in ipairs(entries) do
     if matches(name) then
       return true
     end

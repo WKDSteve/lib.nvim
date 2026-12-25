@@ -12,6 +12,7 @@ local uv = vim.uv or vim.loop
 local fs = vim.fs
 
 local find_upward_dir = require("lib.nvim.fs.find_upward_dir")
+local matcher = require("lib.nvim.fs.find_upward_dir.matcher")
 local literal = require("lib.nvim.fs.literal")
 local stdpath_config_root = require("lib.nvim.fs.stdpath_config_root")
 
@@ -57,8 +58,10 @@ return function(cfg)
       root = ok and resolved or nil
     else
       -- in the order of the markers, like `vim.fs.root`, which would expand a `$NAME` in `dir`
+      local walk = matcher.walk() -- one budget for slow folders, not one per marker
       for _, marker in ipairs(cfg.markers) do
-        root = find_upward_dir(type(marker) == "table" and marker or { marker }, dir)
+        local names = type(marker) == "table" and marker or { marker }
+        root = find_upward_dir(names, dir, { walk = walk })
         if root then
           break
         end
