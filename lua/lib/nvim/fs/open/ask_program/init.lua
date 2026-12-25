@@ -113,6 +113,11 @@ local function program_in(address, system)
   local host = foreign_host(address)
   local why = is_program.link(address, system)
   if why == "names another computer" then
+    -- a system may get to it by a way `foreign_host` does not take: escaped twice, or behind `localhost`
+    local behind = address:lower():match("^file:[/\\][/\\]localhost([/\\].*)$")
+    if not host or (behind and foreign_host("file:" .. behind)) then
+      return address, true
+    end
     -- the user has agreed to that one: only the rest is judged here
     why = is_program.link((address:gsub("^(%a+:)[/\\]*[^/\\]*", "%1//", 1)), system)
   end

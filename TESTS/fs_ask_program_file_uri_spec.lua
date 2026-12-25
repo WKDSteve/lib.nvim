@@ -110,6 +110,14 @@ return function(H)
           eq(kinds(address, "other", {}), "program", "an ordinary path: " .. address)
         end
 
+        -- another computer that only the system may find in it: escaped twice, or behind `localhost`
+        for _, system in ipairs({ "windows", "wsl" }) do
+          eq(kinds("file:///%252Ffar/s/a.png", system, { false }), "unclear", system)
+          eq(#given, 0)
+          eq(kinds("file://localhost//far/s/a.png", system, {}), "computer unclear", system)
+        end
+        eq(kinds("file:///%252Ffar/s/a.png", "other", {}), "", "an ordinary path")
+
         -- on this one
         for _, system in ipairs({ "windows", "wsl", "other" }) do
           for _, address in ipairs({
