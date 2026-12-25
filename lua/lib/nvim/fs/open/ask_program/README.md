@@ -29,6 +29,11 @@ question above follows. The computers the user works on are not asked about.
 | WSL | such an address; `//server/x` only when Linux has no such file, as the text then reaches `xdg-open` as it is |
 | Linux, macOS | `file://server/x`; `//server/x` is an ordinary path there |
 
+`file://localhost/x` is on this computer: handlers take the name off. It is not
+asked about as another one, a program there still is. Everything that is not
+exactly that is: `//localhost/c$`, `file:////localhost/c$`, `localhost:80`, and
+`file://localhost//server/x`, which can lead on to a share.
+
 | Option | Meaning |
 | --- | --- |
 | `own` | paths on the computers the user works on; default: the current file and the working directory. One that is not clearly named never counts |
