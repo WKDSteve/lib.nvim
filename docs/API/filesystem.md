@@ -105,6 +105,16 @@ separators (UNC-safe).
 return function(p: string, opts?: { realpath?: boolean }): string   -- realpath default true
 ```
 
+### `lib.nvim.fs.entry_key` (see README)
+The key of a directory entry: the folder with every link resolved, the entry's
+own name as it is. For comparing a buffer name with another path: Windows keeps
+the link a file was opened through. A path on another computer, a name with a
+scheme and a relative name come back unchanged, without a look at the disk.
+
+```
+return function(path: string, folders?: table<string, string>): string   -- folders: the caller's memo, one look per folder
+```
+
 ### `lib.nvim.fs.relpath` (see README)
 Compute `path` relative to `base` (both made absolute + forward-slash
 normalized); `..`-climbs POSIX-style from the common ancestor; returns the

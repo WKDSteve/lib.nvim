@@ -394,6 +394,7 @@ local specs = {
   "collapse_dots_spec.lua",
   "fs_literal_spec.lua",
   "fs_foreign_host_spec.lua",
+  "fs_entry_key_spec.lua",
   "fs_real_names_spec.lua",
   "normkey_spec.lua",
   "small_helpers_spec.lua",

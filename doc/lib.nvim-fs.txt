@@ -29,6 +29,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
        glob_escape .............................. |lib.nvim-fs-glob_escape|
        complete_path .......................... |lib.nvim-fs-complete_path|
        foreign_host ............................ |lib.nvim-fs-foreign_host|
+       entry_key .................................. |lib.nvim-fs-entry_key|
   5. Root discovery .................................. |lib.nvim-fs-roots|
        find_root ................................ |lib.nvim-fs-find_root|
        find_upward_dir ....................... |lib.nvim-fs-find_upward_dir|
@@ -276,6 +277,23 @@ computer, so code that looks by itself asks here first. >lua
     foreign_host("file://server/x.md")    -- "server"
     foreign_host("//./pipe/x")            -- ""
     foreign_host("/home/me/x.md")         -- nil
+<
+------------------------------------------------------------------------------
+entry_key({path}, {folders})                         *lib.nvim-fs-entry_key*
+
+Function. The key of a directory entry: its folder with every link resolved,
+its own name as it is. Two names of one entry have one key. For comparing a
+buffer name with another path: Windows keeps the link a file was opened
+through. |lib.nvim-fs-normkey| resolves the entry as well.
+
+{folders} is an optional table of the caller: each folder is looked up once
+for as long as the caller keeps it. A path on another computer, a name with a
+scheme and a relative name come back unchanged, without a look at the disk.
+Make the key before the entry is renamed. >lua
+
+    local entry_key = require("lib.nvim.fs.entry_key")
+    entry_key("/link/a.md")               -- "/real/a.md"
+    entry_key("oil:///link/a.md")         -- unchanged
 <
 ==============================================================================
 5. ROOT DISCOVERY                                       *lib.nvim-fs-roots*
