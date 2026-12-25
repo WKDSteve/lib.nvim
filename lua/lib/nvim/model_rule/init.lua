@@ -135,7 +135,8 @@ function M.read(path)
 end
 
 ---Keep a new text; an empty one takes the rule away (and the file with it). With `expect` (the `etag` of a `read`)
----nothing is written when the file changed since: the caller shows the new state and asks again.
+---nothing is written when the file changed since: the caller shows the new state and asks again. A file that is there
+---and cannot be read (broken, or of a newer program) is replaced only with its `expect`, never blindly.
 ---@param text string
 ---@param opts? { by?: string, expect?: string, path?: string }
 ---@return boolean ok
@@ -154,6 +155,10 @@ function M.write(text, opts)
   local now = M.read(path)
   if opts.expect ~= nil and opts.expect ~= now.etag then
     return false, "the rule was changed meanwhile", "changed"
+  end
+  -- No tag: not even the bytes could be read, so nobody can have seen what would be lost.
+  if now.state == "unreadable" and (opts.expect == nil or now.etag == "") then
+    return false, "the rule there cannot be read: " .. tostring(now.err), "refused"
   end
   text = vim.trim(text)
   if text == "" then

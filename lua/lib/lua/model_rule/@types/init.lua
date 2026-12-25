@@ -32,7 +32,7 @@
 ---@field default? string the model id taken today; nil when the program behind it picks one itself
 ---@field default_local? boolean the default runs on this machine
 ---@field default_named? boolean the default is a real model even where its family is not known
----@field can? Lib.ModelRule.Family[] the families the caller can start at all; nil: every one
+---@field can? Lib.ModelRule.Family[] the families the caller may start at all; nil: every one. Private data: none of the cloud
 
 ---@class Lib.ModelRule
 ---@field FAMILIES Lib.ModelRule.Family[]

@@ -602,6 +602,10 @@ end
 ---count, as if this module were not there.
 ---
 ---Gives back the default as it was handed in (a model id) or a family (`source` says which); nil when nothing is left.
+---
+---A preference moves a local default to the cloud ("prefer Opus" with a local default is `opus`), and so does a
+---default that is off. A caller whose text may not leave this machine says so in `can`: only `{ "local" }`, or no
+---family of the cloud. The rule itself knows nothing about privacy.
 ---@param rule Lib.ModelRule.Rule|nil
 ---@param opts Lib.ModelRule.ChooseOpts
 ---@return string|nil model

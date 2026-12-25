@@ -43,7 +43,9 @@ file.write("")                          -- no rule any more
 
 - `expect`: the `etag` of the `read` the person looked at. If the file changed since,
   nothing is written and `reason` is `changed`. It is a check, not a lock.
-- `refused`: longer than 2000 bytes, a control character, or not UTF-8.
+- `refused`: longer than 2000 bytes, a control character, or not UTF-8. Also a file
+  that is there and `unreadable` (broken, or with the `schema` of a newer program):
+  it is replaced or removed only with the `expect` of its `read`.
 - `failed`: the file could not be written or removed.
 
 The text comes from a person. A program that hands it to an AI passes it on as what
