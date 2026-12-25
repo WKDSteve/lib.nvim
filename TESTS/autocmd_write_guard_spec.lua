@@ -38,14 +38,16 @@ return function(H)
       vim.rpcrequest(chan, "nvim_input", keys)
       -- typed input is worked off before the next request that has to wait for the main loop;
       -- a hit-enter prompt blocks such a request, get_mode does not
-      local is_alive = true
-      vim.wait(10000, function()
+      local is_alive, last = true, "?"
+      local done = vim.wait(10000, function()
         local answered, mode = pcall(vim.rpcrequest, chan, "nvim_get_mode")
         if not answered then
           is_alive = false
           return true
         end
-        if mode.blocking then
+        last = mode.mode
+        -- since Neovim 0.13 the hit-enter prompt ("r") is not reported as blocking
+        if mode.blocking or mode.mode:sub(1, 1) == "r" then
           vim.rpcrequest(chan, "nvim_input", "<CR>")
           return false
         end
@@ -59,6 +61,7 @@ return function(H)
         vim.rpcrequest(chan, "nvim_input", ":let g:typed_done = 1<CR>")
         return false
       end, 20)
+      ok(done, keys .. " was not worked off, the child is still in mode " .. last)
       local text = is_alive
           and vim.rpcrequest(chan, "nvim_exec2", "messages", { output = true }).output
         or ""
