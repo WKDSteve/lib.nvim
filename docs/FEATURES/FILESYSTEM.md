@@ -83,6 +83,14 @@ name keeps the link the file was opened through.
 
 - **Module:** `lib.nvim.fs.entry_key`
 
+## Buffers of a renamed file (`moved_buffers`)
+
+The open buffers of a file or folder that is renamed get the new name, also when
+they were opened through a link. Unsaved changes stay, and a buffer that cannot
+follow is handed back to the caller.
+
+- **Module:** `lib.nvim.fs.moved_buffers`
+
 ## Display-friendly path shortening
 
 Two shortening styles for a path that's too long to show in a statusline or

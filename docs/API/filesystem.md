@@ -115,6 +115,16 @@ scheme and a relative name come back unchanged, without a look at the disk.
 return function(path: string, folders?: table<string, string>): string   -- folders: the caller's memo, one look per folder
 ```
 
+### `lib.nvim.fs.moved_buffers` (see README)
+The open buffers of a file or folder that is renamed. `plan` before the rename,
+`follow` after it. Finds a buffer that was opened through a link, keeps unsaved
+changes, and answers what could not follow instead of saying it.
+
+```
+M.plan(from: string, to: string, folders?: table<string, string>): { buf, name, to }[]
+M.follow(plan, settle?: fun(buf: integer)): { buf, name, to, modified, text }[], integer   -- left behind, number moved
+```
+
 ### `lib.nvim.fs.relpath` (see README)
 Compute `path` relative to `base` (both made absolute + forward-slash
 normalized); `..`-climbs POSIX-style from the common ancestor; returns the

@@ -1,0 +1,283 @@
+-- TESTS/fs_moved_buffers_spec.lua — lib.nvim.fs.moved_buffers
+--
+-- Windows leaves the link in the name of a buffer. Elsewhere Neovim resolves it, unless the link was not there yet when
+-- the buffer got its name: so the buffers are made first and the link afterwards, and no name is made up here.
+
+return function(H)
+  local eq, ok = H.eq, H.ok
+  local entry_key = require("lib.nvim.fs.entry_key")
+  local moved = require("lib.nvim.fs.moved_buffers")
+  local api, uv = vim.api, vim.uv or vim.loop
+  local cwd = vim.fn.getcwd()
+
+  local root, real, link, made
+  local as_link = { dir = true, junction = true }
+
+  local function entry(buf)
+    return entry_key(api.nvim_buf_get_name(buf))
+  end
+  local function text(buf)
+    return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  end
+  local function edit(buf, line)
+    api.nvim_buf_set_lines(buf, 0, -1, false, { line })
+  end
+
+  ---Buffers for these paths below `root`, those through the link with the link in their name.
+  ---@return integer[]|nil  nil when no link can be made here
+  local function open(tails)
+    local bufs = {}
+    for i, tail in ipairs(tails) do
+      bufs[i] = vim.fn.bufadd(root .. tail)
+      vim.bo[bufs[i]].buflisted = true
+      made[#made + 1] = bufs[i]
+    end
+    if not uv.fs_lstat(link) then
+      local linked, why = uv.fs_symlink(real, link, as_link)
+      if not linked then
+        print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
+        return nil
+      end
+    end
+    for _, buf in ipairs(bufs) do
+      vim.fn.bufload(buf)
+    end
+    return bufs
+  end
+
+  ---Plan, rename on the disk, follow.
+  ---@return Lib.Fs.LeftBuffer[] left
+  ---@return integer count
+  ---@return table<integer, string> planned  the name each buffer was to get
+  local function rename(from, to, settle)
+    local plan = moved.plan(from, to)
+    local planned = {}
+    for _, item in ipairs(plan) do
+      planned[item.buf] = item.to:gsub("\\", "/")
+    end
+    assert(uv.fs_rename(from, to))
+    local left, count = moved.follow(plan, settle)
+    return left, count, planned
+  end
+
+  ---Every case has a project of its own.
+  local function case(fn)
+    root = vim.fn.tempname()
+    vim.fn.mkdir(root .. "/real/old/sub", "p")
+    root = vim.fs.normalize(assert(uv.fs_realpath(root)), { expand_env = false })
+    real, link, made = root .. "/real", root .. "/link", {}
+    vim.fn.writefile({ "disk" }, real .. "/a.txt")
+    vim.fn.writefile({ "deep" }, real .. "/old/sub/d.txt")
+    local ran, err = pcall(fn)
+    -- Windows deletes no folder a process works in
+    vim.cmd.cd(vim.fn.fnameescape(cwd))
+    for _, buf in ipairs(made) do
+      pcall(api.nvim_buf_delete, buf, { force = true })
+    end
+    if not uv.fs_unlink(link) then
+      uv.fs_rmdir(link)
+    end
+    vim.fn.delete(root, "rf")
+    if not ran then
+      error(err, 0)
+    end
+  end
+
+  for _, by in ipairs({ "/real", "/link" }) do
+    case(function()
+      local bufs = open({ "/link/a.txt", "/link/old/sub/d.txt" })
+      if not bufs then
+        return
+      end
+      local left, count, planned = rename(root .. by .. "/a.txt", root .. by .. "/b.txt")
+      eq(#left, 0, "file by " .. by .. ": nothing is left")
+      eq(count, 1, "file by " .. by .. ": one buffer")
+      eq(planned[bufs[1]], link .. "/b.txt", "file by " .. by .. ": it keeps the way it was opened")
+      eq(entry(bufs[1]), real .. "/b.txt", "file by " .. by .. ": it follows")
+      edit(bufs[1], "saved")
+      api.nvim_buf_call(bufs[1], function()
+        vim.cmd("silent write")
+      end)
+      eq(
+        vim.fn.readfile(real .. "/b.txt")[1],
+        "saved",
+        "file by " .. by .. ": :w writes the new file"
+      )
+      eq(uv.fs_lstat(real .. "/a.txt"), nil, "file by " .. by .. ": and not the old one again")
+
+      left, count, planned = rename(root .. by .. "/old", root .. by .. "/new")
+      eq(#left + count, 1, "folder by " .. by .. ": one buffer")
+      eq(planned[bufs[2]], link .. "/new/sub/d.txt", "folder by " .. by .. ": the same way")
+      eq(entry(bufs[2]), real .. "/new/sub/d.txt", "folder by " .. by .. ": it follows")
+    end)
+  end
+
+  -- into another folder: there is no way through the link to keep
+  case(function()
+    local bufs = open({ "/link/a.txt" })
+    if not bufs then
+      return
+    end
+    rename(real .. "/a.txt", real .. "/old/sub/a.txt")
+    eq(entry(bufs[1]), real .. "/old/sub/a.txt", "moved to another folder")
+  end)
+
+  -- a plan alone changes nothing: that is all there is when the rename fails
+  case(function()
+    local bufs = open({ "/link/a.txt", "/link/old/sub/d.txt" })
+    if not bufs then
+      return
+    end
+    local before = { api.nvim_buf_get_name(bufs[1]), api.nvim_buf_get_name(bufs[2]) }
+    eq(#moved.plan(real .. "/a.txt", real .. "/b.txt"), 1, "plan: the file")
+    eq(#moved.plan(real .. "/old", real .. "/new"), 1, "plan: the folder")
+    eq(#moved.plan(real .. "/ol", real .. "/new"), 0, "plan: a name that only begins alike")
+    eq(#moved.plan(real .. "/sub", real .. "/new"), 0, "plan: a folder of that name elsewhere")
+    eq(api.nvim_buf_get_name(bufs[1]), before[1], "plan: no buffer is renamed")
+    eq(api.nvim_buf_get_name(bufs[2]), before[2], "plan: nor one below the folder")
+  end)
+
+  -- unsaved changes
+  case(function()
+    local bufs = open({ "/link/a.txt" })
+    if not bufs then
+      return
+    end
+    edit(bufs[1], "unsaved")
+    local settled = 0
+    rename(real .. "/a.txt", real .. "/b.txt", function()
+      settled = settled + 1
+    end)
+    eq(entry(bufs[1]), real .. "/b.txt", "unsaved: the new name")
+    eq(text(bufs[1]), "unsaved", "unsaved: the text stays")
+    ok(vim.bo[bufs[1]].modified, "unsaved: and stays unsaved")
+    eq(settled, 0, "unsaved: such a buffer is not settled")
+    eq(vim.fn.readfile(real .. "/b.txt")[1], "disk", "unsaved: nothing was written")
+    local wrote, err = pcall(api.nvim_buf_call, bufs[1], function()
+      vim.cmd("silent write")
+    end)
+    ok(not wrote and tostring(err):find("E13", 1, true) ~= nil, "unsaved: :w asks for the !")
+  end)
+
+  -- two buffers of one file: Neovim refuses the second one the new name (E95); where it does not, both have followed
+  for _, dirty in ipairs({ 0, 1, 2, 3 }) do
+    case(function()
+      local bufs = open({ "/real/a.txt", "/link/a.txt" })
+      if not bufs then
+        return
+      end
+      if bufs[1] == bufs[2] then
+        print("n/a  Neovim made one buffer of the two names")
+        return
+      end
+      for i, buf in ipairs(bufs) do
+        if dirty == i or dirty == 3 then
+          edit(buf, "unsaved " .. i)
+        end
+      end
+      local left, count = rename(real .. "/a.txt", real .. "/b.txt")
+      local what = ("two buffers, unsaved is %d: "):format(dirty)
+      eq(#left + count, 2, what .. "each one has followed or is named")
+      for i, buf in ipairs(bufs) do
+        local unsaved = dirty == i or dirty == 3
+        eq(text(buf), unsaved and "unsaved " .. i or "disk", what .. "no text is lost")
+        eq(vim.bo[buf].modified, unsaved, what .. "nor is its state")
+      end
+      if dirty == 1 or dirty == 2 then
+        eq(entry(bufs[dirty]), real .. "/b.txt", what .. "that one has the new name")
+      end
+      for _, item in ipairs(left) do
+        eq(entry(item.buf), real .. "/a.txt", what .. "the other one has the old one")
+        eq(item.modified, dirty == 3, what .. "it is known whether it has unsaved changes")
+        eq(entry_key(item.name), real .. "/a.txt", what .. "its name")
+        eq(entry_key(item.to), real .. "/b.txt", what .. "the name it could not get")
+        ok(
+          item.text:find("buffer " .. item.buf .. " keeps the old name", 1, true),
+          what .. "a line"
+        )
+        eq(item.text:find("unsaved", 1, true) ~= nil, dirty == 3, what .. "that says so")
+      end
+    end)
+  end
+
+  -- several renames in one run: a -> b -> c, and two files that change places over a third name
+  case(function()
+    vim.fn.writefile({ "other" }, real .. "/z.txt")
+    local bufs = open({ "/link/a.txt", "/link/z.txt" })
+    if not bufs then
+      return
+    end
+    rename(real .. "/a.txt", real .. "/b.txt")
+    rename(real .. "/b.txt", real .. "/c.txt")
+    eq(entry(bufs[1]), real .. "/c.txt", "chain: the buffer goes all the way")
+    rename(real .. "/c.txt", real .. "/parked")
+    rename(real .. "/z.txt", real .. "/c.txt")
+    rename(real .. "/parked", real .. "/z.txt")
+    eq(entry(bufs[1]), real .. "/z.txt", "swap: the first")
+    eq(entry(bufs[2]), real .. "/c.txt", "swap: the second")
+    eq(text(bufs[1]) .. "," .. text(bufs[2]), "disk,other", "swap: each with its text")
+  end)
+
+  -- the caller's way to settle a buffer, and its choice of buffers
+  case(function()
+    local bufs = open({ "/link/a.txt", "/link/old/sub/d.txt" })
+    if not bufs then
+      return
+    end
+    local settled, current = {}, nil
+    rename(real .. "/a.txt", real .. "/b.txt", function(buf)
+      settled[#settled + 1] = buf
+      current = api.nvim_get_current_buf()
+    end)
+    eq(#settled, 1, "settle: once")
+    eq(settled[1], bufs[1], "settle: for the renamed one")
+    eq(current, bufs[1], "settle: it runs in the buffer")
+
+    vim.cmd.bunload(bufs[2])
+    local plan = moved.plan(real .. "/old", real .. "/new")
+    eq(#plan, 1, "filter: an unloaded buffer is in the plan")
+    plan = vim.tbl_filter(function(item)
+      return api.nvim_buf_is_loaded(item.buf)
+    end, plan)
+    local left, count = moved.follow(plan)
+    eq(#left + count, 0, "filter: the caller took it out")
+  end)
+
+  -- a link that is renamed is not the file it leads to
+  case(function()
+    local bufs = open({ "/real/a.txt", "/link/old/sub/d.txt" })
+    if not bufs then
+      return
+    end
+    if uv.fs_symlink(real .. "/a.txt", real .. "/ln.txt") then
+      local _, count = rename(real .. "/ln.txt", real .. "/ln2.txt")
+      eq(count, 0, "a renamed link: the buffer of its target is left alone")
+      eq(entry(bufs[1]), real .. "/a.txt", "a renamed link: with its name")
+    else
+      print("n/a  this system lets the account make no link to a file")
+    end
+    local _, _, planned = rename(link, root .. "/link2")
+    link = root .. "/link2"
+    eq(
+      planned[bufs[2]],
+      link .. "/old/sub/d.txt",
+      "a renamed link: what was opened through it follows"
+    )
+    eq(planned[bufs[1]], nil, "a renamed link: what was not does not")
+  end)
+
+  -- a path on another computer is compared by its text
+  case(function()
+    local looks, realpath = {}, uv.fs_realpath
+    uv.fs_realpath = function(path, ...)
+      looks[#looks + 1] = path
+      return realpath(path, ...)
+    end
+    local ran, err = pcall(moved.plan, "//lib-spec.invalid/share/a", "//lib-spec.invalid/share/b")
+    uv.fs_realpath = realpath
+    ok(ran, "a share: " .. tostring(err))
+    for _, path in ipairs(looks) do
+      eq(path:find("lib-spec.invalid", 1, true), nil, "a share: it is not looked at")
+    end
+  end)
+end
