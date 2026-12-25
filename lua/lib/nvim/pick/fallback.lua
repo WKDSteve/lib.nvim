@@ -20,32 +20,46 @@ M.once = once
 
 ---@param opts table
 ---@param on_choice fun(item: any|nil, idx: integer|nil)
+---@return boolean opened  `false`, and why, only for a call that names its engine; `on_choice` counts for nothing then.
+---@return string|nil reason
 function M.select(items, opts, on_choice)
   local done = once(on_choice)
   if type(items) ~= "table" or #items == 0 then
     vim.schedule(function()
       done(nil, nil)
     end)
-    return
+    return true
   end
-  local ok, err = pcall(require("lib.nvim.ui.kit.select").open, {
+  local dismissed = false
+  local ok, surface = pcall(require("lib.nvim.ui.kit.select").open, {
     items = items,
     title = opts.prompt,
     format_item = opts.format_item,
     initial_index = opts.initial_index,
+    respect_override = opts.respect_override,
+    relative = opts.relative,
     on_select = function(item, idx)
       done(item, idx)
     end,
     on_cancel = function()
+      dismissed = true
       done(nil, nil)
     end,
   })
+  if opts.engine and not ok then
+    error(surface, 0)
+  end
+  -- its float did not open: it says so with a dismissal. A `vim.ui.select` it hands over to may answer at once, too.
+  if opts.engine and not surface and dismissed and not opts.respect_override then
+    return false, "the chooser did not open"
+  end
   if not ok then
     vim.schedule(function()
       done(nil, nil)
     end)
-    vim.notify("lib.nvim.pick: select failed: " .. tostring(err), vim.log.levels.WARN)
+    vim.notify("lib.nvim.pick: select failed: " .. tostring(surface), vim.log.levels.WARN)
   end
+  return true
 end
 
 ---A description of a preview (`file`/`line`, `lines`/`ft`) drawn into a kit surface.
