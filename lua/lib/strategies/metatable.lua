@@ -55,6 +55,7 @@ local MODULE_MAP = {
 
   -- AUTOCMD/KEYMAP
   autocmd = "lib.nvim.bindings.autocmd",
+  augroup = "lib.nvim.bindings.autocmd.augroup",
   map = "lib.nvim.bindings.keymap",
   usercmd = "lib.nvim.bindings.usercmd",
   composer = "lib.nvim.bindings.usercmd.composer",
@@ -68,6 +69,9 @@ local MODULE_MAP = {
 
   -- DEPS
   deps = "lib.nvim.deps",
+
+  -- JSON
+  json = "lib.lua.json",
 
   -- LAZY/MEMO (eager - used internally)
   lazy = "lib.lua.lazy",
@@ -172,7 +176,27 @@ local SPECIAL_HANDLERS = {
   surround = { mod = "lib.lua.strings", key = "surround" },
   count_lines = { mod = "lib.lua.strings", key = "count_lines" },
 
+  augroup_create_clear = {
+    mod = "lib.nvim.bindings.autocmd.augroup",
+    key = "create",
+    subkey = "clear",
+  },
+
+  -- flattened shortcuts into unique_table
+  unique = { mod = "lib.lua.tables.unique_table", key = "unique" },
+  unique_by = { mod = "lib.lua.tables.unique_table", key = "unique_by" },
+  is_unique = { mod = "lib.lua.tables.unique_table", key = "is_unique" },
+
   -- json decode
+  json_is_array_like = { mod = "lib.lua.json.decode.to_string_array", key = "is_array_like" },
+  json_ensure_string_array = {
+    mod = "lib.lua.json.decode.to_string_array",
+    key = "ensure_string_array",
+  },
+  json_table_to_string_array = {
+    mod = "lib.lua.json.decode.to_string_array",
+    key = "table_to_string_array",
+  },
   json_decode_to_string_array = {
     mod = "lib.lua.json.decode.to_string_array",
     key = "ensure_string_array",
@@ -208,6 +232,9 @@ setmetatable(LIB, {
         return mod
       elseif handler.key then
         local value = mod[handler.key]
+        if handler.subkey then
+          value = value[handler.subkey]
+        end
         loaded[key] = value
         return value
       end

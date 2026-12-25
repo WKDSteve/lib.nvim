@@ -19,6 +19,12 @@ M.decode.is_array_like = decode_to_str_arr_module.is_array_like
 M.decode.ensure_string_array = decode_to_str_arr_module.ensure_string_array
 M.decode.table_to_string_array = decode_to_str_arr_module.table_to_string_array
 
+-- The same three helpers directly on `json`, so `require("lib").json` has one
+-- surface whichever aggregator strategy resolved it.
+M.is_array_like = M.decode.is_array_like
+M.ensure_string_array = M.decode.ensure_string_array
+M.table_to_string_array = M.decode.table_to_string_array
+
 -- =========================================================
 -- Encode
 -- =========================================================

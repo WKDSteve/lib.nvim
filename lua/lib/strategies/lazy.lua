@@ -25,7 +25,9 @@ local function lazy_module(module_path)
       if not loaded then
         loaded = require(module_path)
       end
-      if type(loaded) == "function" then
+      -- Some modules are tables with a `__call` (`map`, for one).
+      local mt = getmetatable(loaded)
+      if type(loaded) == "function" or (mt and mt.__call) then
         return loaded(...)
       end
       error(string.format("Module '%s' is not callable", module_path))
@@ -170,13 +172,13 @@ LIB.is_unique = function(...)
 end
 
 -- === JSON ===
+LIB.json = lazy_module("lib.lua.json")
 LIB.json_is_array_like = lazy_module("lib.lua.json.decode.to_string_array").is_array_like
 LIB.json_ensure_string_array =
   lazy_module("lib.lua.json.decode.to_string_array").ensure_string_array
 LIB.json_table_to_string_array =
   lazy_module("lib.lua.json.decode.to_string_array").table_to_string_array
--- Common `Lib` surface key (see @types/all_functions.lua): the canonical name
--- for `ensure_string_array`, also exported flat by the metatable/eager strategies.
+-- The canonical name for `ensure_string_array`.
 LIB.json_decode_to_string_array =
   lazy_module("lib.lua.json.decode.to_string_array").ensure_string_array
 LIB.json_encode = lazy_module("lib.lua.json.encode").encode
@@ -345,5 +347,5 @@ LIB.system_info = lazy_module("lib.nvim.system.info")
 -- resolved-key cache to invalidate (each proxy memoizes its own module).
 require("lib.strategies.control").register({ name = "lazy", table = LIB })
 
----@type Lib.Strategy.Lazy
+---@type Lib
 return LIB
