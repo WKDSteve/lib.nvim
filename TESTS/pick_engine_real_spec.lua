@@ -481,6 +481,68 @@ return function(H)
       wait("the place after close()", "return place() == '4 n'")
       lua("_G.BEHIND = false")
 
+      -- the engine brings a list back that is over: a second answer is told, once, and only that
+      lua([[
+        _G.NOTES = {}
+        vim.notify = function(m) table.insert(_G.NOTES, m) end
+        function _G.resume()
+          if _G.ENGINE == "telescope" then
+            require("telescope.builtin").resume()
+          elseif _G.ENGINE == "snacks" then
+            require("snacks.picker").resume()
+          else
+            require("fzf-lua").resume()
+          end
+        end
+      ]])
+      ---@param op "list"|"select"
+      ---@param first string
+      ---@param want string
+      ---@param second string
+      ---@param notes integer
+      local function brought_back(op, first, want, second, notes)
+        local row = op == "list" and "cedar row" or "other"
+        lua("_G.NOTES = {}")
+        open(
+          op == "list"
+              and "{ cursor_key = 1, actions = { go = { key = '<M-d>', fn = function() log('action') end } } }"
+            or "{}",
+          op
+        )
+        visible(row)
+        vim.wait(150)
+        keys(first)
+        ended({ want }, op .. ": the first answer")
+        eq(lua("return _G.NOTES"), {}, name .. ": nothing is said about it")
+        lua("_G.resume()")
+        visible(row)
+        vim.wait(300)
+        keys(second)
+        ended({ want }, op .. ": a list that is over answers no more")
+        local said = lua("return _G.NOTES")
+        eq(#said, notes, ("%s: %s, then %s: %s"):format(name, first, second, vim.inspect(said)))
+        ok(notes == 0 or said[1]:find("answered already", 1, true), tostring(said[1]))
+      end
+      brought_back("list", "<CR>", "select 1  1", "<CR>", 1)
+      brought_back("list", "<M-d>", "action", "<M-d>", 1)
+      brought_back("list", "<C-c>", "cancel", "<CR>", 1)
+      brought_back("list", "<CR>", "select 1  1", "<C-c>", 0)
+      brought_back("select", "<CR>", "choice same 1", "<CR>", 1)
+      lua("_G.NOTES = {}")
+      open()
+      visible("cedar row")
+      lua("H.set_items({ { id = 9, name = 'nine row' } })")
+      visible("nine row")
+      vim.wait(300)
+      keys("<CR>")
+      ended({ "select 9  9" }, "the answer after set_items")
+      open()
+      visible("cedar row")
+      vim.wait(150)
+      lua("H.close()")
+      ended({}, "closed by the caller")
+      eq(lua("return _G.NOTES"), {}, name .. ": set_items and close() are no second answer")
+
       -- what the small adapters do not have
       open("{ preview = function() return { lines = { 'x' } } end }")
       eq(lua("return _G.OPENED"), false, name .. ": no preview")

@@ -114,6 +114,12 @@ there goes on. A provider with adapters of its own finds both parts in
 `lib.nvim.pick.engines.closing`: `keep_cursor()` right before a prompt in Insert
 mode is closed, `after_terminal(fn)` for a list in a terminal.
 
+A list that is over can be brought back by its engine (`:Telescope resume`,
+`Snacks.picker.resume()`, `:FzfLua resume`). It has had its end: a second choice
+or key reaches no callback, and the user is told to open the list anew. A
+provider that ends its calls itself says it with
+`require("lib.nvim.pick.engines.closing").answered_before()`.
+
 ### Without a provider
 
 | call | answered by |

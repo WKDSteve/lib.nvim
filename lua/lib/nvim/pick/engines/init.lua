@@ -312,6 +312,7 @@ function M.own_list(name)
   return function(opts)
     local items = opts.items --[[@as any[] ]]
     local over = false
+    local told = false -- over by an answer or a dismissal, not by the caller
     ---@type Lib.Pick.EngineCall
     local call = {
       title = opts.title or "Pick",
@@ -345,10 +346,16 @@ function M.own_list(name)
     end
 
     function call.choose(index, marked, run)
-      if over or index == nil then
+      if index == nil then
         return
       end
-      over = true
+      if over then
+        if told then
+          closing.answered_before()
+        end
+        return
+      end
+      over, told = true, true
       local sel = selection(index, marked)
       -- once the engine has closed its window and left its mode
       vim.schedule(function()
@@ -365,7 +372,7 @@ function M.own_list(name)
     function call.closed()
       vim.schedule(function()
         if not over then
-          over = true
+          over, told = true, true
           if opts.on_cancel then
             closing.after_terminal(opts.on_cancel)
           end
