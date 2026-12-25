@@ -30,6 +30,7 @@ What counts as a program:
   every file has the bit. The list of programs comes first.
 
 A link is read as it stands and decoded, with and without what follows a `#` or
-`?`. A file on another computer is not touched to answer.
+`?`. A file on another computer is not touched to answer. On Windows and WSL a
+device path (`\\?\`, `\\.\`, `\??\`) counts as one, since it can lead there.
 
 A path the user chose is no link: `cross.open_default` does not ask this module.

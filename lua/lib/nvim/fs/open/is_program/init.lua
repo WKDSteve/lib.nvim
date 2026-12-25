@@ -148,11 +148,11 @@ local function refuse(rest, on_windows)
   elseif host ~= "" and host:lower() ~= "localhost" then
     return "names another computer"
   end
-  -- "/C:/x" is the drive; two separators at the start are a share
+  -- "/C:/x" is the drive; two separators at the start are a share or a device path, "/??/" is one too
   if on_windows then
     if path:match("^/+%a:") then
       path = path:gsub("^/+", "")
-    elseif path:match("^//") then
+    elseif path:match("^//") or path:match("^/%?%?/") then
       return "names another computer"
     end
   end
