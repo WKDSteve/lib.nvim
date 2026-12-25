@@ -70,6 +70,7 @@ the marked items, else the current one.
 | `select` | `kit.select` |
 | `list` | `kit.picker` (item mode: marks, `set_items` keeps cursor and marks, preview) |
 | `files`, `smart` | `fs.fast` into a `kit.picker` list (`smart` is `files`: ranking by use needs an engine) |
+| `files` with `glob` | the syntax of [`fs.path_glob`](../fs/path_glob/README.md), without `/` at any depth; an invalid one warns, opens nothing and calls `on_cancel` |
 | `grep` | `rg --vimgrep` (argv) into a list; the typed words filter the hits; without `query` it asks first |
 | `builtin` | `buffers`, `recent`, `command_history`, `colorschemes`; any other name returns `false` |
 

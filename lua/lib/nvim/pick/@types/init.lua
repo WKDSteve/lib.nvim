@@ -52,7 +52,7 @@
 ---@field query? string
 ---@field prompt? string
 ---@field hidden? boolean
----@field glob? string
+---@field glob? string Syntax of `lib.nvim.fs.path_glob`; an invalid one warns and calls `on_cancel` (fallback).
 ---@field on_select? fun(item: { file: string, lnum?: integer, col?: integer, text?: string }, sel: Lib.Pick.Selection)
 ---@field on_cancel? fun()
 
