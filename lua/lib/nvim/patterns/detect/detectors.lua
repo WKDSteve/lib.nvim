@@ -998,6 +998,276 @@ function M.state_machine(ctx)
   return hits
 end
 
+---The names of the functions a file declares: `function M.a()`, `local function b()`, `c = function()`.
+---@param ctx Lib.Patterns.Detect.Ctx
+---@return table<string, true>
+local function declared_functions(ctx)
+  local out = {}
+  walk(ctx.root, function(n)
+    local t = n:type()
+    if t == "function_declaration" then
+      local nm = n:field("name")[1]
+      if nm then
+        out[text(ctx, nm)] = true
+      end
+    elseif t == "assignment_statement" then
+      local list, vals = n:named_child(0), n:named_child(1)
+      for i = 0, list:named_child_count() - 1 do
+        local value = vals and vals:named_child(i)
+        if value and value:type() == "function_definition" then
+          out[text(ctx, list:named_child(i))] = true
+        end
+      end
+    end
+  end)
+  return out
+end
+
+---How many functions a table constructor holds, when it holds nothing else and every one has a name.
+---@param ctx Lib.Patterns.Detect.Ctx
+---@param constructor Lib.Patterns.Detect.Node
+---@param functions fun(): table<string, true>
+---@return integer
+local function function_fields(ctx, constructor, functions)
+  local count = 0
+  for i = 0, constructor:named_child_count() - 1 do
+    local field = constructor:named_child(i)
+    if field:type() ~= "comment" then
+      local name, value = field:field("name")[1], field:field("value")[1]
+      if not (name and value) then
+        return 0 -- a positional entry: a list, such as a chain that is tried in order
+      end
+      local t = value:type()
+      if
+        t ~= "function_definition"
+        and not (
+          (t == "identifier" or t == "dot_index_expression") and functions()[text(ctx, value)]
+        )
+      then
+        return 0
+      end
+      count = count + 1
+    end
+  end
+  return count
+end
+
+---Is `key` the loop variable of `for key in pairs(tbl)`? Then the loop takes every entry, it chooses none.
+---@param ctx Lib.Patterns.Detect.Ctx
+---@param pick Lib.Patterns.Detect.Node
+---@param tbl string
+---@param key string
+---@return boolean
+local function loops_over(ctx, pick, tbl, key)
+  local up = pick:parent()
+  while up do
+    if up:type() == "for_statement" then
+      local clause = up:field("clause")[1]
+      if clause and clause:type() == "for_generic_clause" then
+        local names, values = clause:named_child(0), clause:named_child(1)
+        local first = names and names:named_child(0)
+        if
+          first
+          and text(ctx, first) == key
+          and values
+          and text(ctx, values):find("(" .. tbl .. ")", 1, true)
+        then
+          return true
+        end
+      end
+    end
+    up = up:parent()
+  end
+  return false
+end
+
+---The function (or the file) around a node.
+---@param node Lib.Patterns.Detect.Node
+---@return Lib.Patterns.Detect.Node
+local function scope_of(node)
+  local up = node:parent()
+  while up and not FUNCTION_TYPES[up:type()] and up:parent() do
+    up = up:parent()
+  end
+  return up or node
+end
+
+---What happens to a picked function.
+---@param ctx Lib.Patterns.Detect.Ctx
+---@param pick Lib.Patterns.Detect.Node  # `T[key]`
+---@return "called"|"returned"|nil use
+---@return boolean guarded  # there is a fallback, or a check for an unknown key
+local function use_of(ctx, pick)
+  -- `T[key]`, `(T[key] or other)`
+  local expr, fallback = pick, false
+  local up = expr:parent()
+  while
+    up
+    and (up:type() == "parenthesized_expression" or up:type() == "binary_expression")
+    and (up:type() ~= "binary_expression" or op_of(up) == "or")
+  do
+    fallback = fallback or up:type() == "binary_expression"
+    expr, up = up, up:parent()
+  end
+  if not up then
+    return nil, false
+  end
+  if up:type() == "function_call" and up:field("name")[1] == expr then
+    return "called", fallback
+  end
+  if up:type() == "arguments" and up:named_child(0) == expr then
+    local call = up:parent()
+    local name = call and call:field("name")[1]
+    if name and text(ctx, name) == "pcall" then
+      return "called", fallback
+    end
+    return nil, false
+  end
+  if up:type() ~= "expression_list" then
+    return nil, false
+  end
+  local holder = up:parent()
+  if holder and holder:type() == "return_statement" then
+    return "returned", fallback
+  end
+  if not holder or holder:type() ~= "assignment_statement" then
+    return nil, false
+  end
+  local target = holder:named_child(0) and holder:named_child(0):named_child(0)
+  if not target or target:type() ~= "identifier" then
+    return nil, false
+  end
+  -- `local f = T[key]` ... `f(...)`
+  local bound = text(ctx, target)
+  local called, checked = false, false
+  local from = select(3, holder:end_())
+  walk(scope_of(holder), function(n)
+    local t = n:type()
+    if t == "function_call" and select(3, n:start()) >= from then
+      local name, args = n:field("name")[1], n:field("arguments")[1]
+      local callee = name and text(ctx, name)
+      local first = args and args:named_child(0)
+      if callee == bound or (callee == "pcall" and first and text(ctx, first) == bound) then
+        called = true
+      end
+    elseif (t == "if_statement" or t == "elseif_statement") and select(3, n:start()) >= from then
+      local condition = n:field("condition")[1]
+      local words = condition and (" " .. text(ctx, condition) .. " ")
+      if words and words:find("[^%w_%.]" .. bound .. "[^%w_%.]") then
+        checked = true
+      end
+    end
+  end)
+  return called and "called" or nil, fallback or checked
+end
+
+---strategy: a table of named functions, one picked by a key known at run time.
+---@param ctx Lib.Patterns.Detect.Ctx
+---@return Lib.Patterns.Detect.Hit[]
+function M.strategy(ctx)
+  -- the declared names are only needed where a table holds a name, not a function written in place
+  local declared ---@type table<string, true>?
+  local function functions()
+    declared = declared or declared_functions(ctx)
+    return declared
+  end
+
+  -- the tables of functions, by the name they are bound to
+  local tables = {} ---@type table<string, { node: Lib.Patterns.Detect.Node, count: integer }>
+  local order = {}
+  -- every `T[key]`, and the tables that grow by a dynamic key (those are registries)
+  local picks, grown = {}, {}
+  walk(ctx.root, function(n)
+    local t = n:type()
+    if t == "assignment_statement" then
+      local list, vals = n:named_child(0), n:named_child(1)
+      for i = 0, list:named_child_count() - 1 do
+        local target, value = list:named_child(i), vals and vals:named_child(i)
+        if
+          value
+          and value:type() == "table_constructor"
+          and target:type() ~= "bracket_index_expression"
+        then
+          local count = function_fields(ctx, value, functions)
+          if count >= 2 then
+            local name = text(ctx, target)
+            if not tables[name] then
+              order[#order + 1] = name
+            end
+            tables[name] = { node = value, count = count }
+          end
+        end
+      end
+    elseif t == "bracket_index_expression" then
+      local tbl, key = n:field("table")[1], n:field("field")[1]
+      if tbl and key and not is_literal(key) then
+        local name = text(ctx, tbl)
+        if n:parent() and n:parent():type() == "variable_list" then
+          grown[name] = true
+        else
+          picks[#picks + 1] = { node = n, tbl = name, key = key }
+        end
+      end
+    end
+  end)
+
+  if #order == 0 or #picks == 0 then
+    return {}
+  end
+
+  -- a key that names a state picks the behaviour of that state (the state pattern, not a strategy)
+  local states = {}
+  for _, hit in ipairs(M.state_machine(ctx)) do
+    if hit.symbol then
+      states[hit.symbol] = true
+    end
+  end
+
+  local used = {} ---@type table<string, { use: string, guarded: boolean, key: string }>
+  for _, pick in ipairs(picks) do
+    local name = pick.tbl
+    local key = text(ctx, pick.key)
+    local word = last_segment(key)
+    if
+      tables[name]
+      and not grown[name]
+      and not states[word]
+      and not (state_like(word) and word ~= "mode")
+      and not loops_over(ctx, pick.node, name, key)
+    then
+      local use, guarded = use_of(ctx, pick.node)
+      local known = used[name]
+      if use and (not known or (known.use == "returned" and use == "called")) then
+        used[name] = { use = use, guarded = guarded, key = key }
+      elseif use and known and use == known.use then
+        known.guarded = known.guarded or guarded
+      end
+    end
+  end
+
+  local hits = {}
+  for _, name in ipairs(order) do
+    local found = used[name]
+    if found then
+      local confidence = found.use == "returned" and 0.6 or (found.guarded and 0.85 or 0.75)
+      hits[#hits + 1] = {
+        pattern = "strategy",
+        line = line_of(tables[name].node),
+        confidence = confidence,
+        symbol = name,
+        reason = ("`%s` holds %d functions, `%s` picks one%s"):format(
+          name,
+          tables[name].count,
+          found.key,
+          found.use == "returned" and " and hands it on (called elsewhere)"
+            or (found.guarded and " to call, unknown keys handled" or " to call")
+        ),
+      }
+    end
+  end
+  return hits
+end
+
 local NOT_MEMO_NAME = {
   on = true,
   once = true,

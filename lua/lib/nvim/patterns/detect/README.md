@@ -42,7 +42,7 @@ Measured on `lib.nvim/lua` (810 files, 2026-12-25, Windows workstation, other wo
 
 | Field | Meaning |
 | --- | --- |
-| `pattern` | `registry`, `debounce`, `event_bus`, `retry_backoff`, `state_machine`, `memoize` (`detect.patterns()` lists them with their `lib.nvim` modules) |
+| `pattern` | `registry`, `debounce`, `event_bus`, `retry_backoff`, `state_machine`, `memoize`, `strategy` (`detect.patterns()` lists them with their `lib.nvim` modules) |
 | `path`, `line` | relative to the scanned root (`/` separators), 1-based |
 | `confidence` | 0..1, see below |
 | `reader` | a registry read in another file: `{ path, line }` of the read (`scan` and `scan_steps` only) |
@@ -70,6 +70,7 @@ Confidence reading: **0.85 and up** the shape is there in full; **0.6 to 0.85** 
 | retry_backoff | a delay that grows in place (`delay = delay * 2`, `base * 2 ^ attempt`) plus an attempt bound or a scheduled next try | a fixed fallback list; one immediate second try; `timeout * 1000` (a unit, not growth) |
 | state_machine | a state-named variable with several string values, transitions guarded by its current value and/or a table indexed by it; rows `{ from, event, to }` | a status written once; booleans; an enum that is only read |
 | memoize | a function reads `C[key]`, short-circuits on a hit, stores on a miss and hands the value back | a dispatch table; a lazy handle without a key; a subscription; a seen-set (`warned[k] = true`) |
+| strategy | a named table of two or more functions, one picked by a key that is not written in the code, then called; 0.85 where an unknown key is handled (`or`, `if not f`), 0.75 without, 0.6 where it is only handed on | a registry (the table grows); a state (`handlers[state]`); a loop over all entries; a record with data fields; a list |
 
 A finding is reported once, at the innermost function that holds it: the functions around it do not repeat it, and have a finding of their own only for what lies outside it.
 
@@ -102,7 +103,9 @@ Run on 2026-12-20 (`scan(<repo>/lua)`, STEVESPC), the findings with `uses_lib = 
 - The prototype of the research (text patterns only) was wrong on 4 of 9 `register*` hits in gitsuite and filetree. Here the four setup functions (`gitsuite/bindings/*`) are not reported; the five real registries are (`TESTS/patterns_detect_spec.lua` builds the nine).
 - A real positive: `filetree.nvim/lua/filetree/roots.lua` as of `6caa8fe` and `9ac48c2` (before the move to `lib.nvim.registry`, `25582b0`) is found as a registry at 0.9 with `uses_lib = false`, from `25582b0` on as `uses_lib = true`.
 
-Limits that remain: a `{ from, to }` list of edges looks like transition rows (reported at 0.5); a get-or-create looks like a memoize. The confidence says so; consumers show it instead of hiding it.
+- strategy, on 2026-12-25 over the same ten repos as in *Across files*: 21 findings, each read at the place of the pick; all pick a function from a table. One is a stretch: `SUBMODULES` of tasks.nvim is a lazy loader in an `__index` (0.75). What was missed was not measured.
+
+Limits that remain: a `{ from, to }` list of edges looks like transition rows (reported at 0.5); a get-or-create looks like a memoize; strategy finds a table by its name, not by its scope, so two locals of one name in one file count as one. The confidence says so; consumers show it instead of hiding it.
 
 ## Tests
 
