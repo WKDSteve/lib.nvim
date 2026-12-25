@@ -35,8 +35,8 @@ local finder = find_root({
 })
 ```
 
-Plain (glob-free) marker sets cost one `stat` per name and directory; only a set
-containing a glob lists the directories.
+Plain (glob-free) marker sets cost one query per name and directory (`stat`, with
+`cache_chain` `lstat`); only a set containing a glob lists the directories.
 
 A large directory on a network path can take seconds to list. `find` waits 200 ms
 per lookup for listings, all directories together, and then answers without the
@@ -71,8 +71,19 @@ way** is cached with the resolved root:
 local finder = find_root({ markers = { ".git" }, cache_chain = true })
 
 finder.find("/repo/a/b/c/x.lua")  --> "/repo"  (walks and caches a, b, c, repo)
-finder.find("/repo/a/y.lua")      --> "/repo"  (cache hit, no filesystem access)
+finder.find("/repo/a/y.lua")      --> "/repo"  (cache hit, no walk)
 ```
+
+A cache hit still asks the disk once: whether the given path is a folder or a
+file.
+
+With `cache_chain` a marker is an entry of the folder: a link counts whether or
+not its target exists, a name with a separator in it (`a/b`) matches nothing,
+and a folder that cannot be read holds none. The walk without `cache_chain` asks
+with `stat`, which follows a link and takes `a/b` as a path.
+
+Upper and lower case count as the file system says, with and without
+`cache_chain`: on Windows and macOS the marker `.git` is also met by `.GIT`.
 
 Worth it when many files across one deep tree are resolved in a session; the
 plain mode stays cheaper for scattered one-off lookups. Because a chain
