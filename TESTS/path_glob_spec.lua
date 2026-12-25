@@ -41,10 +41,56 @@ return function(H)
     { "**/{*.ts,*.js}", { "a.ts", "x/y/b.js" }, { "a.md" } },
     { "**/{a,b}/**", { "a/x", "q/b/y/z" }, { "q/c/y" } },
     { "{src,test}/**/*.lua", { "src/a.lua", "test/x/b.lua" }, { "a.lua", "src/a.md" } },
+    -- ... and a class with a `,` or a brace inside braces
+    { "{a,[b,c]}", { "a", "b", ",", "c" }, { "[b", "c]" } },
+    { "{a,[}]}", { "a", "}" }, { "[}]" } },
+    -- one character, however many bytes it has
+    { "?.md", { "a.md", "ä.md", "€.md", "😀.md" }, { ".md", "äö.md", "/.md" } },
+    { "??", { "äö", "aä" }, { "ä", "😀" } },
+    { "[!a].md", { "ä.md", "😀.md" }, { "a.md", "äö.md" } },
+    { "[ä]", { "ä" }, { "ö", "a", "\195", "\164" } },
+    { "[äö].md", { "ä.md", "ö.md" }, { "ü.md", "äö.md" } },
+    { "[!ä].md", { "ö.md", "a.md" }, { "ä.md", "äö.md" } },
+    { "[a-ü]", { "a", "z", "ä", "ü" }, { "A", "ÿ", "€" } },
+    { "[!a-ü]", { "A", "ÿ", "€" }, { "z", "ä", "/" } },
+    { "[ä-ü]x", { "öx" }, { "ax", "ÿx" } },
+    { "[😀-😂]", { "😁" }, { "😃", "€" } },
+    { "{[ä],b}?", { "äö", "bb" }, { "ä", "aö" } },
+    { "*ä*.md", { "ä.md", "xäx.md" }, { "ö.md", "ä/x.md" } },
+    { "ä/**", { "ä/a", "ä/ö/ü" }, { "ö/a", "ä" } },
+    { "**/ä", { "ä", "a/ö/ä" }, { "öä" } },
+    { "{lua/**,ö}/ä", { "lua/ä", "lua/ü/ä", "ö/ä" }, { "öä", "ö/ü/ä" } },
+    { "\\ä", { "ä" }, { "\\ä", "a" } },
+    { "*", { "ä", "😀" }, { "ä/ö" } },
+    -- a combining character is one of its own (`a` + U+0308 looks like `ä`)
+    { "?", { "ä", "a" }, { "a\204\136" } },
+    { "[!b]?", { "a\204\136" }, { "ä" } },
+    { "[a]*", { "a\204\136" }, { "ä" } },
+    { "[a]", { "a" }, { "a\204\136" } },
+    -- a byte that is no UTF-8 is one character, and only equal to itself (E4 is not the `ä`, which is C3 A4)
+    { "?.md", { "\228.md" }, { "\228\228.md" } },
+    { "[!ä]", { "\228", "\164" }, { "ä" } },
+    { "[a-ü]", {}, { "\228" } },
+    { "\228.md", { "\228.md" }, { "ä.md" } },
+    { "ä.md", {}, { "\228.md" } },
+    { "*\164.md", { "\164.md", "a\164.md" }, { "ä.md" } },
+    { "\195*", { "\195", "\195a" }, { "ä" } },
+    { "**/*.{lua,md}", { "\228/ä.md" }, { "\228/ä" } },
+    -- cut short, overlong, surrogate, above U+10FFFF: each byte on its own
+    { "??", { "\226\130", "\192\175" }, { "\226\130\172" } },
+    { "???", { "\237\160\128", "\224\128\175" }, { "\237\160" } },
+    { "[a-😀]", { "€" }, { "\237\160\128" } },
+    { "????", { "\244\144\128\128" }, { "😀" } },
   }
 
   local BROKEN =
     { "[ab", "ab]", "{a,b", "a}", "{a}", "{}", "a**", "**a", "a/***", "[z-a]", "a\\", "a//b" }
+  -- one branch of braces is broken: `vim.glob` of 0.12 takes some of them
+  vim.list_extend(BROKEN, { "{a*,b}*", "{a,[b}", "{[b,a}", "{,a}**", "{a,b,[c}", "{a,{b,[c}}" })
+  vim.list_extend(
+    BROKEN,
+    { "[ü-ä]", "[ä-a]", "ä**", "**ä", "[ä", "{ä}", "[\228]", "[a-\228]" }
+  )
 
   for _, name in ipairs({ "compile", "compile_own" }) do
     for _, case in ipairs(CASES) do
@@ -64,11 +110,6 @@ return function(H)
     end
   end
 
-  -- half of the braces is broken: refused where the glob is read here, `vim.glob` of 0.12 takes some of them
-  for _, glob in ipairs({ "{a*,b}*", "{a,[b}", "{,a}**" }) do
-    eq(path_glob.compile_own(glob), nil, "one broken branch: " .. glob)
-  end
-
   eq(path_glob.compile_own(("{"):rep(20000) .. "a,b" .. ("}"):rep(20000)), nil, "too deep: refused")
 
   do
@@ -85,11 +126,11 @@ return function(H)
 
   do
     -- the walk asks from a libuv callback
-    local matches = assert(path_glob.compile_own("**/[ab].{o,a}"))
+    local matches = assert(path_glob.compile_own("**/[aä].{o,a}"))
     local answer, failed
     local timer = assert(uv.new_timer())
     timer:start(0, 0, function()
-      local called, result = pcall(matches, "x/y/a.o")
+      local called, result = pcall(matches, "x/\228/ä.o")
       answer, failed = result, not called
       timer:close()
     end)
@@ -104,7 +145,62 @@ return function(H)
     local matches = assert(path_glob.compile_own(glob))
     local from = uv.hrtime()
     eq(matches(("a"):rep(200) .. "c"), false, "full of wildcards")
+    eq(matches(("aä"):rep(100) .. "c"), false, "... on a path that is not ASCII")
     ok((uv.hrtime() - from) / 1e6 < 5000, "takes no time that grows out of hand")
+  end
+
+  -- random globs with characters outside ASCII: both ways agree, and answer as for the same glob and path with a
+  -- letter in the place of each character (same order, so ranges hold what they held)
+  do
+    local TWINS = { ["ä"] = "w", ["ü"] = "x", ["\204\136"] = "y", ["😀"] = "z", ["\228"] = "~" }
+    local function plain(text)
+      for from, to in pairs(TWINS) do
+        text = text:gsub(from, to)
+      end
+      return text
+    end
+    local atoms = { "a", "b", "/", "*", "**", "?", "[ab]", "[!a]", "{", "}", ",", "-", "\\" }
+    vim.list_extend(atoms, { "ä", "ü", "\204\136", "😀", "\228", "[ä]", "[!ä]", "[a-ü]" })
+    vim.list_extend(atoms, { "[!b-ü]", "[ü-😀]", "[ü-a]", "[a,ä]", "[" })
+    local letters = { "a", "b", "/", "-", ",", "ä", "ü", "\204\136", "😀", "\228" }
+    local state = 641
+    local function make(list, max)
+      local out = {}
+      state = (state * 48271) % 2147483647
+      for _ = 1, state % (max + 1) do
+        state = (state * 48271) % 2147483647
+        out[#out + 1] = list[state % #list + 1]
+      end
+      return table.concat(out)
+    end
+    local paths = {}
+    for _ = 1, 100 do
+      paths[#paths + 1] = make(letters, 5)
+    end
+    local valid, differing = 0, {}
+    for _ = 1, 10000 do
+      local glob = make(atoms, 6)
+      local both = { path_glob.compile(glob) or false, path_glob.compile_own(glob) or false }
+      local twin = path_glob.compile_own(plain(glob)) or false
+      -- a byte that is no UTF-8 is not allowed in a class, its letter is
+      local lone = glob:find("%[[^%]]*\228") ~= nil
+      if (both[1] == false) ~= (both[2] == false) then
+        differing[#differing + 1] = vim.inspect(glob) .. " is valid one way only"
+      elseif not lone and (both[1] == false) ~= (twin == false) then
+        differing[#differing + 1] = vim.inspect(glob) .. " is not judged as its twin"
+      elseif both[1] and twin then
+        valid = valid + 1
+        for _, path in ipairs(paths) do
+          local want = twin(plain(path))
+          if both[1](path) ~= want or both[2](path) ~= want then
+            differing[#differing + 1] = vim.inspect(glob) .. " on " .. vim.inspect(path)
+            break
+          end
+        end
+      end
+    end
+    ok(valid > 2000, "enough random globs were valid: " .. valid)
+    eq(table.concat(differing, "; ", 1, math.min(#differing, 5)), "", "outside ASCII: same answers")
   end
 
   -- random globs, both ways side by side (needs the strict `vim.glob` of 0.12 as the measure)
