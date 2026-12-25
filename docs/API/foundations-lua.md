@@ -426,6 +426,15 @@ M.compute(entries: { name, delta, applies? }[], opts?): Lib.Scoring.Result
   -- { score, raw, base, clamped: "min"|"max"|nil, details: { name, delta, total }[] }
 ```
 
+### `lib.lua.model_rule` (see README)
+```lua
+M.parse(text): Lib.ModelRule.Rule            -- { off, only?, prefer, ask, unread, conflicts, versions, text }
+M.family(id, is_local?): family|nil          -- "claude-opus-5-6" -> "opus"
+M.decide(rule, family): "ok"|"off"|"ask", why|nil
+M.choose(rule, { recommended?, default?, default_local?, default_named?, can? }): model|nil, source
+M.describe(rule): string                     -- "off: fable; prefer: opus"
+```
+
 ### `lib.lua.numeral` (aggregator, see README)
 Bundles `roman` and `alpha`.
 

@@ -162,6 +162,7 @@ Editor-independent Lua helpers. No `vim` API; usable/testable outside Neovim.
     lib.lua.yaml        minimal, deliberately non-spec-complete YAML decoder
     lib.lua.uuid        UUIDv4 generate/format
     lib.lua.numeral     roman <-> int, bijective base-26 alpha <-> int
+    lib.lua.model_rule  a text about AI models ("no Fable") read as a rule
     lib.lua.diff        lines (common-prefix/suffix splice region), myers
                         (LCS edit script)
     lib.lua.error       structured errors ({kind, message, data}) + safe_call
@@ -242,6 +243,10 @@ Neovim adapters.
                            no file, a broken file or no entry is
                            "unclassified" (see
                            lua/lib/nvim/data_classes/README.md)
+    lib.nvim.model_rule    the general rule about AI models of this machine, in
+                           one file every tool reads; read, write; a file that
+                           cannot be read is not "no rule" (see
+                           lua/lib/nvim/model_rule/README.md)
     lib.nvim.require       safe / dir / lazy require
     lib.nvim.lua_ls        LuaLS: module path, @module annotation
     lib.nvim.core          misc Neovim helpers (has_exec, simple_echo)

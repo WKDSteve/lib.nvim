@@ -43,6 +43,7 @@ more. To find a module, see [modules.md](modules.md).
 | **First-run popup** | A one-time report of a plugin's declared tools. Off unless `vim.g.lib_nvim_deps_first_run = true`. | [deps](../lua/lib/nvim/deps/README.md#libnvimdepsfirst_run--tell-me-on-first-install-not-from-the-readme) |
 | **`vim.g.lib_binaries`** | One switch for plugins that download binaries: `auto` (default), `manual` or `never`. | [binaries](../lua/lib/nvim/binaries/README.md) |
 | **Data class** | `public`, `internal`, `private` or `unclassified`, per area or repository. Only the first two may leave the machine; what nothing classifies is unclassified. | [data_classes](../lua/lib/nvim/data_classes/README.md) |
+| **Model rule** | What a person wrote about the AI models of this machine, read as off, only and prefer per model family. | [model_rule](../lua/lib/nvim/model_rule/README.md) |
 
 ## Contracts and connections
 
