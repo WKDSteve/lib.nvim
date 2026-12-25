@@ -360,7 +360,7 @@ return function(H)
       typed.with(function(child)
         child.lua(setup .. [[
           local c, code = ...
-          vim.cmd("rightbelow vnew") -- the file first: a compare gives the focus back to the first window
+          vim.cmd("vnew")
           vim.api.nvim_buf_set_lines(0, 0, -1, false, { "another line" })
           vim.api.nvim_win_set_cursor(0, { 1, 3 })
           other = vim.api.nvim_get_current_win()
@@ -393,6 +393,34 @@ return function(H)
         end
       end)
     end
+
+    -- the same buffer in both windows: it is the window that counts
+    typed.with(function(child)
+      child.lua(setup .. [[
+        local c = ...
+        vim.cmd("vsplit")
+        vim.api.nvim_win_set_cursor(0, { 2, 3 })
+        other = vim.api.nvim_get_current_win()
+        vim.api.nvim_set_current_win(file)
+        vim.api.nvim_win_set_cursor(0, { 1, 5 })
+        ask(c)
+        vim.keymap.set("i", "<F6>", function()
+          handle.close(handle)
+          vim.api.nvim_create_autocmd("InsertLeavePre", { once = true, callback = function() vim.api.nvim_set_current_win(other) end })
+        end, { buffer = true })]], component)
+      child.type("a<F6>")
+      eq(
+        child.lua("return vim.api.nvim_get_current_win() == other"),
+        true,
+        component .. ": in the other window"
+      )
+      eq(child.lua("return at()"), "2,1+0 n", component .. ": the step is left alone there")
+      eq(
+        child.lua("return vim.api.nvim_win_get_cursor(file)[2]"),
+        5,
+        component .. ": and nothing moves in the first"
+      )
+    end)
 
     -- two, one right after the other
     typed.with(function(child)
