@@ -507,6 +507,49 @@ function M.available(what)
   return ok and answer == true
 end
 
+---The engines a provider may name as the one the user has chosen.
+---@type table<string, true>
+local NAMES = {
+  telescope = true,
+  ["fzf-lua"] = true,
+  snacks = true,
+  native = true,
+  kit = true,
+  ui_select = true,
+}
+
+---The engine the registered provider says the user has chosen; nil when there is no such answer.
+---@return Lib.Pick.Engine|nil
+local function chosen_engine()
+  local entry = active()
+  if not entry or type(entry.provider.engine) ~= "function" then
+    return nil
+  end
+  local ok, name = pcall(entry.provider.engine)
+  return ok and type(name) == "string" and NAMES[name] and name or nil
+end
+
+--- The order of a plugin whose engine is set to "auto": the engine the user has chosen for the provider (pickers.nvim)
+--- in front of `order`. Without such an answer it is `order` as it is. Always a new list; quiet, never an error, and
+--- nothing is loaded for it: only a provider that has registered itself is asked. It says nothing about the engine
+--- being able to do what a list needs, so the names of `order` stay behind it.
+---@param order Lib.Pick.Engine[]
+---@param opts? Lib.Pick.AutoOpts
+---@return Lib.Pick.Engine[]
+function M.auto(order, opts)
+  local name = chosen_engine()
+  if name and opts and opts.listed and not vim.tbl_contains(order, name) then
+    name = nil
+  end
+  local out = { name }
+  for _, other in ipairs(order) do
+    if other ~= name then
+      out[#out + 1] = other
+    end
+  end
+  return out
+end
+
 --- Whether an engine, or one of an order, answers `list` (default) or `select` when it is named as `engine`, and if
 --- not, why. Opens nothing. A lib.nvim without this function ignores `engine`: ask for it before you pass one.
 ---@param engine Lib.Pick.Engine|Lib.Pick.Engine[]

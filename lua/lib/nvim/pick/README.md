@@ -218,6 +218,30 @@ calls itself says it with
 `opts.resumed()` first where `list` has got one: the callbacks of the new round,
 or nil and why.
 
+### The engine of a plugin set to "auto"
+
+A plugin with an `engine` option of its own lets `"auto"` follow the engine the
+user has chosen for pickers.nvim:
+
+```lua
+local order = { "telescope", "fzf-lua" } -- the plugin's own order
+if config.engine == "auto" and type(pick.auto) == "function" then
+  order = pick.auto(order)               -- e.g. { "snacks", "telescope", "fzf-lua" }
+end
+pick.list({ engine = order, items = items, on_select = open })
+```
+
+`pick.auto(order, opts)` gives a new list with that engine in front and `order`
+behind it (`order` itself is not changed). A plugin with adapters of its own
+passes `{ listed = true }`: an engine that `order` does not name then counts for
+nothing.
+
+It asks the provider that has registered itself (its `engine` field) and loads
+nothing for that. No provider, no `engine`, one that raises, nil or a name that
+is none of the table above: `order` comes back as it is, without a message. An
+engine named in the plugin's own configuration goes first: do not ask then. A
+lib.nvim without `pick.auto` keeps the plugin's own order.
+
 ### Without a provider
 
 | call | answered by |
@@ -239,6 +263,7 @@ local off = pick.register("pickers", {
   builtin = function(name, opts) return true end,   -- false/nil: the fallback tries
   available = function(what) return true end,       -- optional
   location = true,                                  -- optional: its `list` knows `location`
+  engine = function() return "snacks" end,          -- optional: the engine the user has chosen; nil for none
   serves = function(engine, op) return true end,    -- optional: false and why; nil for a name it does not know
 })
 ```
