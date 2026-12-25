@@ -100,6 +100,43 @@ return function(H)
   refused("a: 1\n- b: 2", "list item among mapping keys", "list item in a map")
   refused("  a: 1\nb: 2", "bad indentation", "dedent below the first line")
 
+  -- more than one document is refused and named as such
+  refused("---\na: 1", "multiple documents", "leading document marker")
+  refused("z: 1\n--- b: 2", "at line 2", "document marker in front of a key")
+  refused("a: 1\n...", "multiple documents", "document end marker")
+  eq(yaml.simple_parse("a: ---\nb:\n  ---x: 1").a, "---", "dashes as a value are content")
+
+  -- anchors that hide in a flow collection or behind a tag: sorted keys would
+  -- put the alias in front of its anchor
+  refused("z: [&a 1]\na: [*a]", "anchors", "anchor in a flow list")
+  refused("a: {k: *x}", "anchors", "alias as a flow value")
+  refused('a: {"k":*x}', "anchors", "alias after a quoted flow key")
+  refused("a: [1, &x 2]", "anchors", "anchor after a comma")
+  refused("- !t &a x", "anchors", "anchor behind a tag")
+  refused("a: !t [*x]", "anchors", "alias in a tagged flow list")
+  roundtrip("a: [a && b, \"*.lua\", '&x', x*y, 2 * 3]", "& and * inside flow scalars")
+
+  -- a tag does not turn a quoted # into a comment
+  eq(roundtrip('a: !!str "x # y"', "tagged quoted scalar").a, '!!str "x # y"', "tag keeps #")
+  roundtrip("a: !t [\"x # y\"]\nb: !t 'it''s # z'", "tagged flow and single quoted")
+  refused('a: !t "x" y', "unexpected text", "text after a tagged quoted scalar")
+
+  -- the comment refusal names the line
+  for text, line in pairs({
+    ["a: 1\nb: 2 # x"] = 2,
+    ["a: 1 # x\n# y"] = 1,
+    ["a: 1\n\n# y\nb: 2 # x"] = 3,
+    ['a: !t "v" # x'] = 1,
+  }) do
+    local data = yaml.simple_parse(text)
+    eq(getmetatable(data).__yaml_comments, true, "the flag stays a plain true")
+    local _, err = yaml.encode(data)
+    ok(
+      tostring(err):find("at line " .. line .. ")", 1, true) ~= nil,
+      "comment line: " .. tostring(err)
+    )
+  end
+
   -- strings from elsewhere are quoted where the decoder would read them differently
   for _, s in ipairs({ "x # y", "a:\tb", "*.lua", "&a", "|", ">-", "\tx", "x\t" }) do
     local out = yaml.encode({ k = s })
