@@ -587,7 +587,7 @@ kit.sheet({
 ```
 
 **Fields.** `{ name, label?, kind?, default?, required?, validate?, live?,
-depends_on?, expand_env?, completion?, secret?, mask?, choices? }`:
+depends_on?, expand_env?, completion?, secret?, mask?, choices?, suggest? }`:
 
 - `kind = "text"` (default) is an editable line like [`kit.input`](#components):
   `default`, `expand_env`, `completion` and `secret` behave the same. The
@@ -595,7 +595,11 @@ depends_on?, expand_env?, completion?, secret?, mask?, choices? }`:
 - `kind = "select"` with `choices` (a list of strings) is a fixed choice shown
   with `◂ ▸`: `h`/`l` (or the arrows) cycle it, `<CR>`/`<Space>` open
   `kit.select` over the choices and a pick moves on to the next field.
-  `default` names the choice shown first.
+  `default` names the choice shown first. With `suggest(values)` the choice
+  follows the other fields — an area that a typed number names by its prefix:
+  after each edit of a text row the sheet shows the choice it returns, and
+  `default` when it returns nil or something that is no choice. Once the user has
+  chosen one, it stays.
 
 **Validation, next to the field.**
 

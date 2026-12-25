@@ -223,6 +223,7 @@
 ---@field kind? "text"|"select"           # default "text"; "select" needs `choices`
 ---@field default? string                 # text: the initial value; select: the choice shown first
 ---@field choices? string[]               # select: the fixed choices (h/l cycle, <CR>/<Space> open kit.select)
+---@field suggest? fun(values: table<string, string>): string?  # select: the choice that goes with the other fields, asked after each edit of a text row until the user chooses one; nil or no choice = `default`
 ---@field required? boolean               # a blank value is rejected
 ---@field validate? fun(value: string): boolean?, string?  # truthy ok accepts; falsy rejects with the message (not called for an empty optional field)
 ---@field live? boolean                   # validate on every edit, not only after the field has been left

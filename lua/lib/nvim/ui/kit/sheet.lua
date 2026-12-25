@@ -6,14 +6,16 @@
 --- short chain of prompts.
 ---
 --- Field contract: `{ name, label?, kind?, default?, required?, validate?,
---- live?, depends_on?, expand_env?, completion?, secret?, mask?, choices? }`. `name` is the
---- key the answer is stored under in the table handed to `on_submit`.
+--- live?, depends_on?, expand_env?, completion?, secret?, mask?, choices?, suggest? }`.
+--- `name` is the key the answer is stored under in the table handed to `on_submit`.
 ---   - `kind = "text"` (the default) is an editable line, like `kit.input`:
 ---     `default`, `expand_env`, `completion` and `secret` work the same.
 ---   - `kind = "select"` (with `choices`, a list of strings) is a fixed choice
 ---     cycled with `h`/`l` (or the arrows); `<CR>`/`<Space>` open `kit.select`
 ---     over the choices, and a pick moves on to the next field. `default` names
----     the choice shown first.
+---     the choice shown first. `suggest(values) -> choice|nil` lets it follow the
+---     other fields: after each edit of a text row the choice is the one returned, or
+---     `default` when that is nil or no choice, until the user chooses one.
 ---
 --- Validation sits next to the field it belongs to, as red text under the row:
 ---   - `required = true` rejects an empty (blank) value.
@@ -180,6 +182,7 @@ local function normalize(raw, index)
     mask = type(raw.mask) == "string" and raw.mask or "*",
     choices = choices,
     choice = 1,
+    suggest = is_select and type(raw.suggest) == "function" and raw.suggest or nil,
     text = "",
   }
   if is_select then
@@ -188,6 +191,7 @@ local function normalize(raw, index)
         field.choice = i
       end
     end
+    field.initial = field.choice
     field.text = choices[field.choice]
   elseif raw.default ~= nil then
     field.text = one_line(raw.default)
@@ -329,6 +333,10 @@ function M.open(opts)
   --- `submit` run it first, so they never work from a layout a paste has broken.
   ---@type fun()
   local keep_layout
+  --- Moves the selects with a `suggest` along with what the text rows hold now
+  --- (defined below).
+  ---@type fun()
+  local follow
 
   views[winid] = view
 
@@ -476,6 +484,9 @@ function M.open(opts)
     local old = focus
     if old <= n and fields[old].kind == "text" then
       cache[old] = row_text(old)
+      if started then
+        follow()
+      end
     end
     -- The first call only puts the focus somewhere: no field has been left yet.
     if started and p ~= old and old <= n then
@@ -577,6 +588,7 @@ function M.open(opts)
       return
     end
     keep_layout()
+    follow()
     local first = check_all()
     if first then
       goto_pos(first)
@@ -613,9 +625,30 @@ function M.open(opts)
     fit()
   end
 
+  follow = function()
+    local values
+    for i, f in ipairs(fields) do
+      if f.suggest and not f.chosen then
+        values = values or collect()
+        local called, want = pcall(f.suggest, values)
+        local idx = f.initial
+        for k, c in ipairs(f.choices) do
+          if called and c == want then
+            idx = k
+          end
+        end
+        if idx ~= f.choice then
+          set_choice(i, idx)
+          values = nil
+        end
+      end
+    end
+  end
+
   ---@param i integer
   ---@param delta integer
   local function cycle(i, delta)
+    fields[i].chosen = true
     set_choice(i, buttons.wrap(fields[i].choice, delta, #fields[i].choices))
   end
 
@@ -632,6 +665,7 @@ function M.open(opts)
         if done then
           return
         end
+        f.chosen = true
         set_choice(i, idx)
         surf:focus()
         goto_pos(i + 1)
@@ -767,6 +801,8 @@ function M.open(opts)
       local text = row_text(focus)
       if text ~= cache[focus] then
         cache[focus] = text
+        -- before the checks: a rule of this row may ask for the choice that follows it
+        follow()
         if errors[focus] or f.live then
           check(focus)
         end

@@ -155,4 +155,61 @@ return function(H)
   eq(result, nil, "the submit was refused")
   eq(stops, 0, "nothing stopped Insert mode on the way")
   close_floats()
+
+  -- ---- a select that follows another row (`suggest`) ----------------------
+  local asked = 0
+  local function following(suggest)
+    return open({
+      { name = "number", label = "Number" },
+      {
+        name = "area",
+        label = "Area",
+        kind = "select",
+        choices = { "none", "one", "two" },
+        default = "none",
+        suggest = suggest or function(values)
+          asked = asked + 1
+          return ({ a = "one", b = "two", x = "no such choice" })[values.number:sub(1, 1)]
+        end,
+      },
+      { name = "title", label = "Title" },
+    })
+  end
+  surf = following()
+  eq(asked, 0, "nothing is asked before an edit")
+  eq(surf:state().values.area, "none", "the default at first")
+  type_into(surf, 1, "a1")
+  eq(surf:state().values.area, "one", "the choice goes with the number")
+  eq(api.nvim_buf_get_lines(surf.bufnr, 1, 2, false)[1], "one", "and its row shows it")
+  eq(surf:state().focus, "number", "the focus stays where the user types")
+  type_into(surf, 1, "b1")
+  eq(surf:state().values.area, "two", "it follows the next edit")
+  type_into(surf, 1, "x1")
+  eq(surf:state().values.area, "none", "no such choice: the default again")
+  type_into(surf, 1, "a1")
+  type_into(surf, 1, "1")
+  eq(surf:state().values.area, "none", "nil: the default again")
+  -- keys that arrive before the TextChanged of the row
+  api.nvim_buf_set_lines(surf.bufnr, 0, 1, false, { "b2" })
+  surf:focus_field("area")
+  eq(surf:state().values.area, "two", "leaving the row is enough")
+  keys("h")
+  eq(surf:state().values.area, "one", "the user chooses")
+  surf:focus_field("number")
+  type_into(surf, 1, "b3")
+  eq(surf:state().values.area, "one", "and the choice of the user stays")
+  surf:cancel()
+
+  surf = following()
+  api.nvim_buf_set_lines(surf.bufnr, 0, 1, false, { "a4" })
+  surf:submit()
+  eq(result and result.area, "one", "a submit before the TextChanged has it too")
+
+  surf = following(function()
+    error("boom")
+  end)
+  type_into(surf, 1, "a1")
+  eq(surf:state().values.area, "none", "a function that raises suggests nothing")
+  surf:cancel()
+  close_floats()
 end
