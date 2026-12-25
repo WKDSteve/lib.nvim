@@ -46,6 +46,7 @@ local CHUNK_LINES = 2000
 ---What one scan holds outside of Lua's memory.
 ---@class Lib.Patterns.Detect.ScanState
 ---@field buf? integer  # the scratch buffer of the file being parsed
+---@field lost fun()  # the scratch buffer was removed by someone else
 
 ---@param state Lib.Patterns.Detect.ScanState
 local function drop_buffer(state)
@@ -70,6 +71,17 @@ local function buffer_parser(src, state)
     return nil
   end
   state.buf = buf
+  -- Removed from outside (`:bwipeout`, `:bunload`), a parse in the background never calls back. `drop_buffer`
+  -- forgets the buffer before it deletes it, so the scan's own removal does not count. `on_detach` comes also
+  -- under `:noautocmd`, where `BufWipeout` does not; the editor is in the middle of the removal there.
+  vim.api.nvim_buf_attach(buf, false, {
+    on_detach = function()
+      if state.buf == buf then
+        state.buf = nil
+        vim.schedule(state.lost)
+      end
+    end,
+  })
   vim.bo[buf].undolevels = -1
   for from = 1, #lines, CHUNK_LINES do
     detectors.tick()
@@ -188,7 +200,7 @@ function M.start(plan, opts, on_done, scan)
   local defer = opts.defer or vim.schedule
   local cancel_walk
   ---@type Lib.Patterns.Detect.ScanState
-  local state = {}
+  local state = { lost = function() end } -- set below, once `finish` exists
 
   ---@type Lib.Patterns.Detect.Handle
   local handle
@@ -224,6 +236,12 @@ function M.start(plan, opts, on_done, scan)
     local ok, err = pcall(on_done, findings, stats)
     if not ok then
       report("on_done", err)
+    end
+  end
+
+  function state.lost()
+    if not (handle.done or handle.cancelled) then
+      finish(nil, "scan failed: the scratch buffer was removed while its file was being parsed")
     end
   end
 

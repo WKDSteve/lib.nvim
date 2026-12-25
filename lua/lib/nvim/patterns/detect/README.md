@@ -34,7 +34,7 @@ handle:cancel()                                  -- `on_done` is then never call
 - A second start discards the scan still running: its `on_done` is never called (`handle.cancelled`). Consumers that must not discard each other give their scans a `key`.
 - `nil, reason` at once, and nothing started or discarded, when the root is no directory or no Lua parser exists.
 - The other options of `scan` work the same; `budget_ms` sets the length of a slice (default 5), `defer` how the next one is scheduled (default `vim.schedule`).
-- A file over 32 KB is parsed through an unlisted scratch buffer, which is removed after the file: Neovim slices the parse of a buffer, not that of a string. A parse that takes longer than `'redrawtime'` in all counts the file as skipped.
+- A file over 32 KB is parsed through an unlisted scratch buffer, which is removed after the file: Neovim slices the parse of a buffer, not that of a string. A parse that takes longer than `'redrawtime'` in all counts the file as skipped. A scratch buffer that someone else wipes or unloads ends the scan with `on_done(nil, reason)`.
 
 Measured on `lib.nvim/lua` (810 files, 2026-12-25, Windows workstation, other work on the machine): 844 slices, 99 % of them at most 7.5 ms, one over 10 ms (20 ms); 4.5 s instead of 3 s in all. The scheduled parse steps of a 750 KB file stayed at 3.3 ms.
 

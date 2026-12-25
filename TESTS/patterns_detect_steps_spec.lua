@@ -291,8 +291,86 @@ return size_of
     vim.fn.delete(root, "rf")
   end
 
-  local blocks =
-    { same_as_scan, cancel, newest_wins, failure, slices, cancel_in_parse, from_an_autocmd }
+  -- The scratch buffer is removed from outside while Neovim parses it in the background: the parse never
+  -- calls back, so the scan has to end by itself.
+  local function wiped_in_parse()
+    local root = huge_tree()
+    local removals = {
+      wipe = function(buf)
+        vim.api.nvim_buf_delete(buf, { force = true })
+      end,
+      noautocmd = function(buf)
+        vim.cmd("noautocmd bwipeout! " .. buf)
+      end,
+      unload = function(buf)
+        vim.cmd("bunload! " .. buf)
+      end,
+    }
+    for name, remove in pairs(removals) do
+      local before = {}
+      for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        before[buf] = true
+      end
+      local queue = {}
+      local run = start(root, {
+        defer = function(fn)
+          queue[#queue + 1] = fn
+        end,
+      })
+      -- run slices until one leaves nothing queued: it is waiting for the parse
+      local scratch
+      for _ = 1, 1000 do
+        vim.wait(2000, function()
+          return #queue > 0
+        end, 5)
+        local slice = table.remove(queue, 1)
+        if not slice then
+          break
+        end
+        slice()
+        for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+          if not before[buf] then
+            scratch = buf
+          end
+        end
+        if scratch and #queue == 0 then
+          break
+        end
+      end
+      ok(scratch ~= nil and #queue == 0, name .. ": the scan waits for the parse of its buffer")
+      remove(scratch)
+      ok(
+        vim.wait(3000, function()
+          return run.calls > 0
+        end, 5),
+        name .. ": on_done is not called after the buffer is gone"
+      )
+      eq(run.findings, nil, name)
+      ok(
+        tostring(run.stats):find("scratch buffer", 1, true) ~= nil,
+        name .. ": " .. tostring(run.stats)
+      )
+      ok(run.handle.done, name)
+      ok(not vim.api.nvim_buf_is_loaded(scratch), name .. ": no loaded scratch buffer is left")
+      vim.wait(100)
+      for _, slice in ipairs(queue) do
+        slice()
+      end
+      eq(run.calls, 1, name .. ": on_done once")
+    end
+    vim.fn.delete(root, "rf")
+  end
+
+  local blocks = {
+    same_as_scan,
+    cancel,
+    newest_wins,
+    failure,
+    slices,
+    cancel_in_parse,
+    from_an_autocmd,
+    wiped_in_parse,
+  }
   local failed = {}
   for i, block in ipairs(blocks) do
     local okb, err = pcall(block)
