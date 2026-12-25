@@ -15,6 +15,11 @@ local once = fallback.once
 
 local M = {}
 
+---@return table  # lib.nvim.pick.engines, loaded by the first call that names an engine
+local function engines()
+  return require("lib.nvim.pick.engines")
+end
+
 ---@type { name: string, provider: Lib.Pick.Provider }[]
 local providers = {}
 
@@ -78,21 +83,31 @@ end
 
 --- `vim.ui.select` contract: `on_choice(item, idx)` with the ORIGINAL item and its index, `(nil, nil)` on a
 --- dismissal or an empty list; called exactly once. Equal texts stay apart (the index decides).
+---
+--- With `opts.engine` only that engine (or the first of an order that is there) answers. When none does, nothing
+--- opens, `on_choice` is not called, and the result is `false` and the reason.
 ---@param items any[]
 ---@param opts? Lib.Pick.SelectOpts
 ---@param on_choice fun(item: any|nil, idx: integer|nil)
+---@return boolean opened  always `true` without `opts.engine`
+---@return string|nil reason
 function M.select(items, opts, on_choice)
   opts = opts or {}
   local done = once(on_choice)
+  if opts.engine ~= nil then
+    local entry = active()
+    return engines().select(items, opts, done, entry and entry.provider)
+  end
   local fn = served("select")
   if fn then
     local ok, err = pcall(fn, items, opts, done)
     if ok then
-      return
+      return true
     end
     warn("select", err)
   end
   fallback.select(items, opts, done)
+  return true
 end
 
 ---@param op "files"|"grep"|"smart"
@@ -151,12 +166,14 @@ end
 ---@param provider_list_fn fun(opts: Lib.Pick.ListOpts): Lib.Pick.Handle|nil
 ---@param opts Lib.Pick.ListOpts
 ---@return Lib.Pick.Handle|nil
+---@return string|nil reason  Why there is none, when the provider says so.
 local function provider_list(provider_list_fn, opts)
   local generation = 0 -- a list that was replaced must not end the one that replaced it, however late it tells
   local ended = false
   local on_select, on_cancel = opts.on_select, opts.on_cancel
   local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
   local title = opts.title
+  local mode = opts.engine ~= nil and vim.api.nvim_get_mode().mode or nil
 
   local function build(open_opts)
     generation = generation + 1
@@ -184,9 +201,9 @@ local function provider_list(provider_list_fn, opts)
     return provider_list_fn(o)
   end
 
-  local inner = build()
+  local inner, why = build()
   if not inner then
-    return nil
+    return nil, why
   end
 
   ---@diagnostic disable-next-line: missing-fields
@@ -201,6 +218,9 @@ local function provider_list(provider_list_fn, opts)
   end
 
   function handle.set_items(new_items, o)
+    if opts.engine ~= nil and handle.is_closed() then
+      return
+    end
     items = vim.list_slice(new_items or {})
     if inner.set_items then
       return inner.set_items(items, o)
@@ -216,13 +236,32 @@ local function provider_list(provider_list_fn, opts)
         marked_keys[#marked_keys + 1] = key_of(item)
       end
     end
+    local typed = opts.engine ~= nil and inner.query and inner.query() or nil
     pcall(inner.close)
-    inner = build({
+    local again = {
       items = items,
       title = title,
       cursor_key = cursor,
       marked_keys = marked_keys,
-    })
+    }
+    if typed then
+      again.query = typed
+    end
+    if opts.engine == nil then
+      inner = build(again)
+      return
+    end
+    -- the engine that was asked for opened once and does not now: no other one takes over, the call is dismissed
+    local ok, reopened, reason = engines().attempt(mode, build, again)
+    inner = ok and reopened or nil
+    if not inner and not ended then
+      ended = true
+      local text = "lib.nvim.pick: %s did not open the list again (%s)"
+      vim.notify(text:format(opts.engine, tostring(ok and reason or reopened)), vim.log.levels.WARN)
+      if on_cancel then
+        on_cancel()
+      end
+    end
   end
 
   function handle.append(batch)
@@ -282,10 +321,18 @@ end
 
 --- A list of items with a handle: see `Lib.Pick.ListOpts` and `Lib.Pick.Handle`. Ends with `on_select` or
 --- `on_cancel`, once.
+---
+--- With `opts.engine` only that engine (or the first of an order that is there) answers. When none does, nothing
+--- opens, no callback runs, and the result is `nil` and the reason.
 ---@param opts Lib.Pick.ListOpts
 ---@return Lib.Pick.Handle|nil
+---@return string|nil reason
 function M.list(opts)
   assert(type(opts) == "table", "lib.nvim.pick.list: opts must be a table")
+  if opts.engine ~= nil then
+    local entry = active()
+    return engines().list(opts, entry and entry.provider, provider_list)
+  end
   local fn = served("list")
   if fn then
     local ok, handle = pcall(provider_list, fn, opts)
@@ -401,6 +448,17 @@ function M.available(what)
   return ok and answer == true
 end
 
+--- Whether an engine, or one of an order, answers `list` (default) or `select` when it is named as `engine`, and if
+--- not, why. Opens nothing. A lib.nvim without this function ignores `engine`: ask for it before you pass one.
+---@param engine Lib.Pick.Engine|Lib.Pick.Engine[]
+---@param op? "list"|"select"
+---@return boolean
+---@return string|nil reason
+function M.serves(engine, op)
+  local entry = active()
+  return engines().serves(engine, op or "list", entry and entry.provider)
+end
+
 M.testing = {
   ---A recording stand-in for a provider; see `Lib.Pick.Fake`.
   ---@return Lib.Pick.Fake
@@ -412,7 +470,8 @@ M.testing = {
 --- A section for `:checkhealth <consumer>`.
 ---@param report? table  # `vim.health` (default) or anything with `start`/`ok`/`info`/`warn`
 ---@param consumer? string
-function M.health(report, consumer)
+---@param engine? Lib.Pick.Engine|Lib.Pick.Engine[]  The engines the consumer names, each with its state.
+function M.health(report, consumer, engine)
   report = report or vim.health
   local title = consumer and (consumer .. ": picker") or "lib.nvim.pick"
   report.start(title)
@@ -421,6 +480,14 @@ function M.health(report, consumer)
     report.ok(("provider `%s` answers lib.nvim.pick"):format(entry.name))
   else
     report.info("no provider registered; lib.nvim.ui.kit and lib.nvim.fs.fast answer")
+  end
+  for _, name in ipairs(type(engine) == "table" and engine or { engine }) do
+    local there, why = M.serves(name)
+    if there then
+      report.ok(("engine `%s` can be used"):format(name))
+    else
+      report.info(("engine `%s` cannot be used: %s"):format(name, why))
+    end
   end
   if vim.fn.executable("rg") == 1 then
     report.ok("`rg` found: grep works without a provider")

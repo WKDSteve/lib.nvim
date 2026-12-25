@@ -11,6 +11,14 @@ function M.new(pick)
   local name = "fake-" .. (tostring(fake):gsub("[^%w]", ""))
   fake.name = name
 
+  local there = {} ---@type table<string, boolean|string>
+
+  ---Say which engines are there (default: all): `fake:engines({ telescope = "not installed" })`.
+  ---@param state table<string, boolean|string>
+  function fake:engines(state)
+    there = state
+  end
+
   ---@param op string
   ---@param opts table
   ---@param args any[]
@@ -34,6 +42,13 @@ function M.new(pick)
   end
 
   local provider = {
+    serves = function(engine)
+      local state = there[engine]
+      if state == nil or state == true then
+        return true
+      end
+      return false, state or "not installed"
+    end,
     select = function(items, opts, on_choice)
       local call = record("select", opts, { items })
       call.on_choice = on_choice

@@ -1,0 +1,444 @@
+---@diagnostic disable: need-check-nil
+-- TESTS/pick_engine_real_spec.lua -- the adapters of lib.nvim.pick.engines on the real telescope.nvim, fzf-lua and
+-- snacks.nvim, without pickers.nvim: an embedded Neovim with an attached screen gets real keys.
+--
+-- The plugins are looked for in $LIB_PICK_ENGINES_DIR, .deps/, beside this checkout and in the folder of lazy.nvim.
+-- An engine that is not there is a skipped case with a reason (CI has none of them).
+
+return function(H)
+  local ok = H.ok
+  ---H.eq, for tables by what is in them.
+  local function eq(got, want, msg)
+    if type(want) == "table" then
+      got, want = vim.inspect(got), vim.inspect(want)
+    end
+    H.eq(got, want, msg)
+  end
+  local spec_dir = debug.getinfo(1, "S").source:sub(2):match("(.*[/\\])") or "./"
+  local root = vim.fs.normalize(vim.fn.fnamemodify(spec_dir .. "..", ":p"))
+
+  ---@param name string
+  ---@return string|nil
+  local function find(name)
+    local dirs = { root .. "/.deps", vim.fs.dirname((root:gsub("/$", ""))) }
+    if (vim.env.LIB_PICK_ENGINES_DIR or "") ~= "" then
+      table.insert(dirs, 1, vim.env.LIB_PICK_ENGINES_DIR)
+    end
+    dirs[#dirs + 1] = vim.fn.stdpath("data") .. "/lazy"
+    dirs[#dirs + 1] = vim.fs.normalize("~/.local/share/nvim/lazy")
+    for _, dir in ipairs(dirs) do
+      if vim.fn.isdirectory(dir .. "/" .. name .. "/lua") == 1 then
+        return dir .. "/" .. name
+      end
+    end
+    return nil
+  end
+
+  local ENGINES = {
+    telescope = {
+      plugins = { "telescope.nvim", "plenary.nvim" },
+      live = true,
+      two_texts = true,
+      -- opens, then fails
+      half = [[
+        local pickers = require("telescope.pickers")
+        local new = pickers.new
+        pickers.new = function(...)
+          local p = new(...)
+          local find = p.find
+          p.find = function(self) find(self) error("broken engine") end
+          return p
+        end
+        _G.mend = function() pickers.new = new end
+      ]],
+    },
+    snacks = {
+      plugins = { "snacks.nvim" },
+      live = true,
+      two_texts = true,
+      half = [[
+        local picker = require("snacks.picker")
+        local pick = picker.pick
+        picker.pick = function(o) pick(o) error("broken engine") end
+        _G.mend = function() picker.pick = pick end
+      ]],
+    },
+    ["fzf-lua"] = {
+      plugins = { "fzf-lua" },
+      program = "fzf",
+      half = [[
+        local fzf = require("fzf-lua")
+        local exec = fzf.fzf_exec
+        fzf.fzf_exec = function(...) exec(...) error("broken engine") end
+        _G.mend = function() fzf.fzf_exec = exec end
+      ]],
+    },
+  }
+
+  ---@param name string
+  ---@param engine table
+  ---@param dirs string[]
+  local function run(name, engine, dirs)
+    local home = vim.fn.tempname()
+    local env = {}
+    for _, kind in ipairs({ "CONFIG", "DATA", "STATE", "CACHE" }) do
+      env["XDG_" .. kind .. "_HOME"] = home .. "/" .. kind:lower()
+      vim.fn.mkdir(env["XDG_" .. kind .. "_HOME"], "p")
+    end
+    env.FZF_DEFAULT_OPTS = ""
+    local chan = vim.fn.jobstart(
+      { vim.v.progpath, "--embed", "--clean", "-n", "-i", "NONE" },
+      { rpc = true, env = env }
+    )
+    assert(chan > 0, "could not start an embedded Neovim: " .. tostring(chan))
+
+    local function lua(code, ...)
+      return vim.rpcrequest(chan, "nvim_exec_lua", code, { ... })
+    end
+    local function keys(k)
+      vim.rpcrequest(chan, "nvim_input", k)
+    end
+    ---@param what string
+    ---@param code string  Lua that returns whether it is so
+    local function wait(what, code, ...)
+      local args = vim.F.pack_len(...)
+      local there = vim.wait(5000, function()
+        return lua(code, vim.F.unpack_len(args)) == true
+      end, 20)
+      if not there then
+        error(
+          ("%s: %s; log %s; screen:\n%s"):format(
+            name,
+            what,
+            lua("return vim.inspect(_G.LOG)"),
+            lua("return _G.shown()")
+          ),
+          0
+        )
+      end
+    end
+    local function visible(text)
+      wait("shows " .. text, "return _G.shown():find(..., 1, true) ~= nil", text)
+      vim.wait(150) -- the engine is in Insert mode a moment after it is drawn
+    end
+    local function gone(text)
+      wait("no longer shows " .. text, "return _G.shown():find(..., 1, true) == nil", text)
+    end
+    ---The one end there was, after a while in which a second one would have come.
+    ---@param want string[]
+    local function ended(want, msg)
+      if #want > 0 then
+        wait(msg, "return #_G.LOG >= ...", #want)
+      end
+      wait(msg .. ": the window is gone", "return _G.floats() == 0")
+      vim.wait(120)
+      eq(lua("return _G.LOG"), want, name .. ": " .. msg)
+    end
+    ---@param more? string  Fields that are laid over the options
+    ---@param op? string
+    local function open(more, op)
+      lua(
+        [[
+        _G.LOG = {}
+        local op, more = ...
+        _G.OPENED, _G.WHY = _G["open_" .. op](more)
+      ]],
+        op or "list",
+        more or "{}"
+      )
+    end
+
+    local done, err = pcall(function()
+      vim.rpcrequest(chan, "nvim_ui_attach", 120, 40, { rgb = true })
+      lua(
+        [[
+        local root, dirs, engine = ...
+        for _, dir in ipairs(dirs) do vim.opt.rtp:append(dir) end
+        vim.opt.rtp:prepend(root)
+        vim.o.swapfile = false
+        _G.pick, _G.ENGINE, _G.LOG = require("lib.nvim.pick"), engine, {}
+        function _G.log(...) table.insert(_G.LOG, table.concat(vim.tbl_map(tostring, { ... }), " ")) end
+        function _G.floats()
+          local n = 0
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            if vim.api.nvim_win_get_config(w).relative ~= "" then n = n + 1 end
+          end
+          return n
+        end
+        function _G.shown()
+          local out = {}
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            local cfg = vim.api.nvim_win_get_config(w)
+            if cfg.relative ~= "" then
+              for _, part in ipairs(type(cfg.title) == "table" and cfg.title or {}) do out[#out + 1] = part[1] end
+              vim.list_extend(out, vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false))
+            end
+          end
+          return (table.concat(out, "\n"):gsub("\n[ │]*%f[\n]", ""))
+        end
+        _G.ITEMS = {
+          { id = 1, name = "apple row", word = "zebra" },
+          { id = 2, name = "berry row", word = "yacht" },
+          { id = 3, name = "cedar row", word = "xenon" },
+        }
+        local function ids(items)
+          return table.concat(vim.tbl_map(function(i) return i.id end, items), ",")
+        end
+        function _G.open_list(more)
+          local opts = {
+            engine = _G.ENGINE,
+            title = "Things",
+            items = _G.ITEMS,
+            key = function(i) return i.id end,
+            format = function(i) return { { i.name, "Comment" } } end,
+            on_select = function(item, sel) log("select", item.id, ids(sel.marked), ids(sel.items)) end,
+            on_cancel = function() log("cancel") end,
+          }
+          local handle, why = pick.list(vim.tbl_extend("force", opts, load("return " .. more)()))
+          _G.H = handle
+          return handle ~= nil, why
+        end
+        function _G.open_select(more)
+          local opts = { engine = _G.ENGINE, prompt = "Which" }
+          return pick.select({ "same", "same", "other" }, vim.tbl_extend("force", opts, load("return " .. more)()),
+            function(item, idx) log("choice " .. tostring(item) .. " " .. tostring(idx)) end)
+        end
+      ]],
+        root,
+        dirs,
+        name
+      )
+      eq(lua("return package.loaded['pickers'] == nil"), true, "pickers.nvim is not here")
+      eq(lua("return { pick.serves(...) }", name), { true }, name .. " is served")
+
+      -- the cursor row, a choice
+      open("{ cursor_key = 2 }")
+      eq(lua("return _G.OPENED"), true, name .. " opens")
+      visible("berry row")
+      visible(name == "fzf-lua" and "Things> " or "Things")
+      eq(lua("return _G.shown():find('row%s+%d') == nil"), true, name .. ": its place is hidden")
+      if engine.live then
+        wait("the cursor row", "local c = H.current() return c ~= nil and c.id == 2")
+      else
+        eq(lua("return H.current() == nil and #H.marked() == 0"), true, name .. " cannot say")
+      end
+      vim.wait(150)
+      eq(lua("return _G.shown():find('%d[.:]? ?berry') == nil"), true, name .. ": no row numbers")
+      keys("<CR>")
+      ended({ "select 2  2" }, "a choice ends once")
+      eq(lua("return H.is_closed()"), true, name .. ": the handle knows")
+
+      -- a dismissal
+      open()
+      visible("cedar row")
+      keys("<C-c>")
+      ended({ "cancel" }, "a dismissal ends once")
+
+      -- a list without rows opens and is dismissed like any other
+      open("{ items = {} }")
+      eq(lua("return _G.OPENED"), true, name .. ": no rows")
+      wait("an empty list", "return _G.floats() > 0")
+      vim.wait(300)
+      keys("<CR>")
+      vim.wait(100)
+      if lua("return _G.floats()") > 0 then
+        keys("<C-c>")
+      end
+      ended({ "cancel" }, "without rows there is nothing to choose")
+
+      -- closing it is silent
+      open()
+      visible("cedar row")
+      eq(lua("H.close() return H.is_closed()"), true, name .. ": closed at once")
+      ended({}, "close() reports nothing")
+
+      -- the matched text
+      if engine.two_texts then
+        open("{ text = function(i) return i.word end, query = 'xenon' }")
+        visible("cedar row")
+        gone("apple row")
+        eq(lua("return _G.shown():find('zebra') == nil"), true, name .. ": only format is shown")
+        keys("<CR>")
+        ended({ "select 3  3" }, "the words are matched against text")
+      else
+        open("{ text = function(i) return i.word end, query = 'cedar' }")
+        visible("cedar row")
+        gone("apple row")
+        keys("<CR>")
+        ended({ "select 3  3" }, "the words are matched against what is shown")
+      end
+
+      -- marks, in the order of the list
+      open("{ cursor_key = 1 }")
+      visible("cedar row")
+      vim.wait(150)
+      keys("<Tab>")
+      vim.wait(80)
+      keys("<Tab>")
+      if engine.live then
+        wait("two marks", "return #H.marked() == 2")
+      else
+        vim.wait(200)
+      end
+      keys("<CR>")
+      wait("marks end", "return #_G.LOG == 1")
+      local ids = lua("return _G.LOG[1]"):match("^select %d (%d,%d) %d,%d$")
+      ok(
+        ids == "1,2" or ids == "2,3" or ids == "1,3",
+        name .. ": two marked, in order: " .. tostring(ids)
+      )
+      open("{ cursor_key = 1, marks = false }")
+      visible("cedar row")
+      vim.wait(150)
+      keys("<Tab>")
+      vim.wait(80)
+      keys("<Tab>")
+      vim.wait(150)
+      keys("<CR>")
+      wait("no marks", "return #_G.LOG == 1")
+      eq(lua("return _G.LOG[1]:match('^select %d  %d$') ~= nil"), true, name .. ": marks = false")
+
+      -- an action with a key closes the list and is its end
+      open([[{ cursor_key = 2, actions = { go = { key = "<M-d>", fn = function(sel, h)
+        log("action", sel.current.id, #sel.items, h.is_closed())
+        h.set_items({})
+      end } } }]])
+      visible("berry row")
+      vim.wait(150)
+      keys("<M-d>")
+      ended({ "action 2 1 true" }, "an action is the only end")
+
+      -- set_items: open again in the same place, no end
+      open("{ query = 'row', cursor_key = 1 }")
+      visible("cedar row")
+      vim.wait(150)
+      lua(
+        [[H.set_items({ { id = 7, name = "seven row" }, { id = 3, name = "cedar again row" } }, { cursor_key = 3 })]]
+      )
+      visible("seven row")
+      gone("apple row")
+      vim.wait(150)
+      eq(lua("return _G.LOG"), {}, name .. ": set_items is no end")
+      keys("<CR>")
+      ended({ "select 3  3" }, "the list that was opened again answers")
+      lua("H.set_items(_G.ITEMS)")
+      vim.wait(150)
+      eq(lua("return _G.floats()"), 0, name .. ": set_items after the end opens nothing")
+      if engine.live then
+        open()
+        visible("cedar row")
+        keys("berry")
+        wait("typed", "return _G.shown():find('apple', 1, true) == nil")
+        lua("H.set_items(vim.list_slice(_G.ITEMS))")
+        vim.wait(300)
+        visible("berry row")
+        eq(
+          lua("return _G.shown():find('apple', 1, true) == nil"),
+          true,
+          name .. ": the typed words stay"
+        )
+        keys("<C-c>")
+        ended({ "cancel" }, "a dismissal after set_items")
+      end
+
+      -- it does not open again: a dismissal, no other engine
+      open()
+      visible("cedar row")
+      lua(engine.half)
+      lua("vim.notify = function(m) _G.NOTE = m end H.set_items(vim.list_slice(_G.ITEMS))")
+      ended({ "cancel" }, "a list that does not open again is dismissed")
+      ok(lua("return _G.NOTE"):find("broken engine", 1, true), name .. ": and says why")
+
+      -- an engine that opens and then fails: not served, nothing stays, nothing is called, nobody takes over
+      lua("vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'a line', 'of the user' })")
+      lua("vim.api.nvim_win_set_cursor(0, { 1, 2 })")
+      open()
+      eq(lua("return _G.OPENED"), false, name .. ": failed")
+      ok(lua("return _G.WHY"):find("broken engine", 1, true), name .. ": the reason is the error")
+      ended({}, "a failed opening calls nothing")
+      open(("{ engine = { 'nope', %q, 'kit' } }"):format(name))
+      eq(lua("return _G.OPENED"), false, name .. ": the kit does not take over")
+      ok(
+        lua("return _G.WHY"):find("nope: unknown engine; " .. name .. ": failed to open", 1, true),
+        name
+      )
+      ended({}, "nor does it call anything")
+      open("{}", "select")
+      eq(lua("return _G.OPENED"), false, name .. ": select failed")
+      ended({}, "select calls nothing")
+      eq(lua("return vim.api.nvim_get_mode().mode"), "n", name .. ": back in Normal mode")
+      eq(lua("return vim.api.nvim_win_get_cursor(0)"), { 1, 2 }, name .. ": where the cursor was")
+      lua("_G.mend()")
+
+      -- select: equal texts stay apart, the index is the item's
+      open("{ initial_index = 2 }", "select")
+      eq(lua("return _G.OPENED"), true, name .. ": select opens")
+      visible("other")
+      vim.wait(150)
+      keys("<CR>")
+      ended({ "choice same 2" }, "select answers with the index")
+      open("{}", "select")
+      visible("other")
+      keys("<C-c>")
+      ended({ "choice nil nil" }, "a dismissed select")
+
+      -- what the small adapters do not have
+      open("{ preview = function() return { lines = { 'x' } } end }")
+      eq(lua("return _G.OPENED"), false, name .. ": no preview")
+      ended({}, "nothing opened for a preview")
+
+      if name == "telescope" then
+        -- a row (two cells, then the shown text) as long as the query is not marked as a match by fzy, a sorter users set
+        lua(
+          [[require("telescope.config").values.generic_sorter = require("telescope.sorters").get_fzy_sorter]]
+        )
+        open(
+          "{ items = { { id = 1, name = 'abc', word = 'zebra' } }, text = function(i) return i.word end }"
+        )
+        visible("abc")
+        keys("zebra")
+        vim.wait(300)
+        visible("abc")
+        eq(
+          lua([[
+          local n = 0
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            local buf = vim.api.nvim_win_get_buf(w)
+            for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+              if m[4].hl_group == "TelescopeMatching" then n = n + 1 end
+            end
+          end
+          return n
+        ]]),
+          0,
+          "telescope: no marks in a text that does not match"
+        )
+        keys("<C-c>")
+        ended({ "cancel" }, "telescope: dismissed")
+      end
+    end)
+    vim.fn.jobstop(chan)
+    vim.fn.delete(home, "rf")
+    if not done then
+      error(err, 0)
+    end
+  end
+
+  for _, name in ipairs({ "telescope", "snacks", "fzf-lua" }) do
+    local engine = ENGINES[name]
+    local dirs, missing = {}, nil
+    for _, plugin in ipairs(engine.plugins) do
+      local dir = find(plugin)
+      dirs[#dirs + 1] = dir
+      missing = missing or (not dir and plugin or nil)
+    end
+    if engine.program and vim.fn.executable(engine.program) ~= 1 then
+      missing = missing or ("the program " .. engine.program)
+    end
+    if missing then
+      H.skipped("pick engine " .. name, missing .. " is not here")
+    else
+      run(name, engine, dirs)
+    end
+  end
+end
