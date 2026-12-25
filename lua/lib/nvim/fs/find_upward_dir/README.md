@@ -42,4 +42,5 @@ The listing of a slow directory is kept and counts as current for 30 s, so a
 marker added meanwhile can go unseen that long. `matcher.forget()` drops it.
 
 Returns `nil` when no ancestor matches before `opts.stop` (or the filesystem
-root) is reached.
+root) is reached. On Windows a walk in a network path ends at the share:
+`//server` and the root of the current drive are not asked.
