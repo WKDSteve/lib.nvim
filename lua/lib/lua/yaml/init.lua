@@ -8,13 +8,15 @@
 ---   * flow collections over several lines -- refused
 ---   * a carriage return that no line feed follows -- refused
 ---   * nested sequences on one line (`- - a`) -- refused
----   * multi-document streams (`---` / `...` at column 0) -- refused
+---   * multi-document streams (`---` / `...` at column 0) -- refused, except
+---     for one bare `---` in front of the content (see below), as are
+---     `--- a: 1` and `%` directives in front of a `---`
 ---   * flow style (`{a: 1}`, `[1, 2, 3]`) and tags (`!!str`) -- the value is
 ---     the source text as a string; the encoder writes that text back
----   * multi-key inline list records: `- a: 1` is supported as a single-key
----     shorthand producing `{ a = 1 }`; additional fields for the same
----     record must instead use a bare `-` line followed by a
----     more-indented `key: value` block
+--- A list item `- a: 1` is a map, which goes on over the following lines
+--- indented to the column of its first key (`  b: 2`); the encoder writes such
+--- a map in that form again. Refused: such lines after a tab behind the `-`,
+--- or in an item with a `? ` key.
 ---
 --- Indentation must use spaces (a tab in it is refused). Each nesting level's
 --- lines must share exactly one indent width; any line indented *more* than its
@@ -34,7 +36,8 @@
 --- differently (`1.10`, `0x1A`, `'quoted'`, `~`), and, on the root, the fact
 --- that the text had comments. The root also says that it was decoded, so the
 --- encoder leaves flow collections and tags bare. A byte order mark in front
---- of the text is not part of the first key; the encoder writes it back first.
+--- of the text is not part of the first key; the encoder writes it back first,
+--- and likewise one `---` line that stands in front of the content.
 --- Comments themselves are not kept, so the encoder refuses such a document
 --- unless told `drop_comments = true`. A table
 --- built by copying values into new tables loses both.
@@ -398,10 +401,12 @@ end
 ---@param text string
 ---@return YamlLine[]|nil lines
 ---@return integer|string|nil comment_line First comment line; error message when `lines` is nil
+---@return boolean|nil doc_start Whether a `---` line stands in front of the content
 local function tokenize(text)
   ---@type YamlLine[]
   local lines = {}
   local lineno, comment_line = 0, nil
+  local doc_start = false
   for raw_line in (text .. "\n"):gmatch("(.-)\n") do
     lineno = lineno + 1
     local line = raw_line:gsub("\r$", "")
@@ -414,7 +419,12 @@ local function tokenize(text)
     -- `---` and `...` at column 0 split or end a document; `--- a: 1` would
     -- otherwise become the key `--- a`.
     local marker = line:sub(1, 3)
-    if (marker == "---" or marker == "...") and (#line == 3 or line:find("^%s", 4)) then
+    -- One bare `---` in front of the content only says where the document
+    -- starts; the encoder writes it back.
+    local starts = not doc_start and #lines == 0 and marker == "---" and content == "---"
+    if starts then
+      doc_start = true
+    elseif (marker == "---" or marker == "...") and (#line == 3 or line:find("^%s", 4)) then
       return nil,
         "multiple documents and document markers ('"
           .. marker
@@ -440,20 +450,20 @@ local function tokenize(text)
     end
     if content:sub(1, 1) == "#" then
       comment_line = comment_line or lineno
-    elseif content ~= "" then
+    elseif content ~= "" and not starts then
       if line:find("^ *\t") then
         return nil, "tab in the indentation at line " .. lineno
       end
       lines[#lines + 1] = { indent = leading_spaces(line), content = content, lineno = lineno }
     end
   end
-  return lines, comment_line
+  return lines, comment_line, doc_start
 end
 
 ---Remember on `tbl` what a plain Lua table cannot say about its source.
 ---@internal
 ---@param tbl table
----@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_comment_line"|"__yaml_decoded"|"__yaml_bom"
+---@param field "__yaml_raw"|"__yaml_keys"|"__yaml_comments"|"__yaml_comment_line"|"__yaml_decoded"|"__yaml_bom"|"__yaml_start"|"__yaml_compact"
 ---@param key any
 ---@param value any
 local function remember(tbl, field, key, value)
@@ -462,7 +472,12 @@ local function remember(tbl, field, key, value)
     meta = {}
     setmetatable(tbl, meta)
   end
-  if field == "__yaml_comments" or field == "__yaml_decoded" then
+  if
+    field == "__yaml_comments"
+    or field == "__yaml_decoded"
+    or field == "__yaml_start"
+    or field == "__yaml_compact"
+  then
     meta[field] = true
     return
   end
@@ -516,7 +531,7 @@ function M.simple_parse(text)
     bom = bom .. BOM
   end
 
-  local lines, first_comment = tokenize(text:sub(#bom + 1))
+  local lines, first_comment, doc_start = tokenize(text:sub(#bom + 1))
   if not lines then
     return nil, tostring(first_comment)
   end
@@ -559,9 +574,10 @@ function M.simple_parse(text)
   ---@internal
   ---@param min_indent integer
   ---@param compact boolean
+  ---@param item? { complex: integer|nil } # Set for the map that starts behind a `-`
   ---@return table|nil block
   ---@return string|nil err
-  parse_block = function(min_indent, compact)
+  parse_block = function(min_indent, compact, item)
     if pos > #lines or lines[pos].indent < min_indent then
       return {}, nil
     end
@@ -587,10 +603,56 @@ function M.simple_parse(text)
           return fail("expected list item ('- ...')")
         end
         local rest = line.content == "-" and "" or trim(line.content:sub(3))
-        pos = pos + 1
         local index = #block + 1
 
-        if rest == "" then
+        -- `- !t {a: b}` is a tagged flow collection, not the key `!t {a`
+        local key_text, key, val, key_err
+        if rest ~= "" and not is_list_item(rest) and not behind_tags(rest):find("^[%[{]") then
+          key_text, key, val, key_err = split_key(rest)
+        end
+        if key_err then
+          return fail(key_err)
+        end
+
+        -- `- a: 1` opens a map whose further keys line up with `a`. A tab
+        -- behind the `-` leaves that column open.
+        local offset = #line.content - #rest
+        local spaced = key and not line.content:sub(2, offset):find("[^ ]")
+        if not spaced then
+          pos = pos + 1
+        end
+
+        if spaced then
+          lines[pos] = { indent = indent + offset, content = rest, lineno = line.lineno }
+          local found = {}
+          local entry, err = parse_block(indent + offset, false, found)
+          if not entry then
+            return nil, err
+          end
+          -- `? a: b` is a complex key to YAML: with more lines, its meaning
+          -- is not the one read here.
+          if found.complex and lines[pos - 1].lineno ~= line.lineno then
+            return nil,
+              "'? ' keys in a list item over several lines are not supported at line "
+                .. found.complex
+          end
+          remember(entry, "__yaml_compact")
+          block[index] = entry
+        elseif key then
+          local next_line = lines[pos]
+          if next_line and next_line.indent > indent then
+            return fail("a tab behind '-' in a list item over several lines is not supported")
+          end
+          local v, source, had_comment, err = parse_scalar(val)
+          if err then
+            return fail(err)
+          end
+          note_comment(had_comment, line.lineno)
+          local entry = {}
+          store_key(entry, key, key_text)
+          store(entry, key, v, source)
+          block[index] = entry
+        elseif rest == "" then
           local child, err = parse_child(indent, false)
           if err then
             return nil, err
@@ -603,37 +665,17 @@ function M.simple_parse(text)
         elseif is_list_item(rest) then
           return fail("nested sequences on one line are not supported")
         else
-          -- `- !t {a: b}` is a tagged flow collection, not the key `!t {a`
-          local key_text, key, val, key_err
-          if not behind_tags(rest):find("^[%[{]") then
-            key_text, key, val, key_err = split_key(rest)
+          local v, source, had_comment, err = parse_scalar(rest)
+          if err then
+            return fail(err)
           end
-          if key_err then
-            return fail(key_err)
+          note_comment(had_comment, line.lineno)
+          -- `-<tab># x`: the item is a list marker once the comment is gone,
+          -- and writing it back (`- -`) would not decode.
+          if source == "-" then
+            return fail("nested sequences on one line are not supported")
           end
-          if key then
-            local v, source, had_comment, err = parse_scalar(val)
-            if err then
-              return fail(err)
-            end
-            note_comment(had_comment, line.lineno)
-            local entry = {}
-            store_key(entry, key, key_text)
-            store(entry, key, v, source)
-            block[index] = entry
-          else
-            local v, source, had_comment, err = parse_scalar(rest)
-            if err then
-              return fail(err)
-            end
-            note_comment(had_comment, line.lineno)
-            -- `-<tab># x`: the item is a list marker once the comment is gone,
-            -- and writing it back (`- -`) would not decode.
-            if source == "-" then
-              return fail("nested sequences on one line are not supported")
-            end
-            store(block, index, v, source)
-          end
+          store(block, index, v, source)
         end
       else
         -- `- a: 1` here would otherwise become the key `- a`.
@@ -652,6 +694,9 @@ function M.simple_parse(text)
         end
         pos = pos + 1
         store_key(block, key, key_text)
+        if item and encode._complex(key_text) then
+          item.complex = item.complex or line.lineno
+        end
 
         local v, source, had_comment, err = parse_scalar(rest)
         if err then
@@ -687,6 +732,9 @@ function M.simple_parse(text)
   remember(result, "__yaml_decoded")
   if bom ~= "" then
     remember(result, "__yaml_bom", bom)
+  end
+  if doc_start then
+    remember(result, "__yaml_start")
   end
   if comment_line then
     -- `__yaml_comments` stays a plain `true`: consumers compare it.
