@@ -446,10 +446,10 @@ return function(H)
   ambiguous(holed, "a list that became a map")
   ambiguous({ part = added }, "inside a table built in Lua")
 
-  -- without an ambiguous string the whole list is written, without spellings
+  -- without an ambiguous string the whole list is written; numbers keep their spelling
   local plain = parsed("- 1.10\n- 'b'\n- c\n- ~\n- True")
   table.remove(plain, 5)
-  eq(yaml.encode(plain), "- 1.1\n- b\n- c\n- null", "no spelling moves to another item")
+  eq(yaml.encode(plain), "- 1.10\n- b\n- c\n- null", "no spelling moves to another item")
   local typed = parsed("- '1'\n- 1")
   typed[1], typed[2] = typed[2], typed[1]
   eq(yaml.encode(typed), "- 1\n- '1'", "types stay with their values")
@@ -489,7 +489,78 @@ return function(H)
   smaller[3] = "[3]"
   ambiguous(smaller, "a new string next to moved spellings")
 
-  -- the depth of the blocks is limited
+  -- a number keeps its type and digits in a changed list
+  local function appended(text)
+    local data = parsed(text)
+    local list_of = data.v or data
+    list_of[#list_of + 1] = "new"
+    return data
+  end
+  eq(yaml.encode(appended("- 1.0\n- 2")), "- 1.0\n- 2\n- new", "a float stays a float")
+  eq(yaml.encode(appended("v:\n- 1.0")), "v:\n  - 1.0\n  - new", "also below a key")
+  eq(
+    yaml.encode(appended("- 9007199254740993\n- -9007199254740993")),
+    "- 9007199254740993\n- -9007199254740993\n- new",
+    "a big integer keeps its digits"
+  )
+  local gone = parsed("- 1.0\n- x\n- y")
+  gone[2] = nil
+  eq(yaml.encode(gone), "1: 1.0\n3: y", "also in a list that became a map")
+  ambiguous(appended("- 1\n- 1.0"), "one number as integer and float")
+  ambiguous(appended("- 9007199254740992\n- 9007199254740993"), "one double, two integers")
+  eq(yaml.encode(appended("- 26\n- 0x1A")), "- 26\n- 26\n- new", "same type, two spellings")
+  local zero = parsed("- -0\n- x")
+  zero[1] = 0
+  eq(yaml.encode(zero), "- 0\n- x", "the sign of zero is the value's")
+
+  -- digits with "_" are a number to YAML 1.1: a quoted one stays quoted
+  eq(
+    yaml.encode(appended("- '1_000.5'\n- '0x_1F'")),
+    "- '1_000.5'\n- '0x_1F'\n- new",
+    "underscore numbers"
+  )
+
+  -- moved spellings are only used while they read back as the value at their place
+  local function carried(text, raws)
+    local data = parsed(text)
+    local meta_copy = {}
+    for k, v in pairs(getmetatable(data)) do
+      meta_copy[k] = v
+    end
+    meta_copy.__yaml_raw = raws
+    return setmetatable(data, meta_copy)
+  end
+  eq(
+    yaml.encode(carried("- 1\n- 2", {
+      { value = 1, text = "[1]" },
+      { value = 2, text = "'2'" },
+    })),
+    "- 1\n- 2",
+    "a spelling of another type is dropped"
+  )
+  eq(
+    yaml.encode(carried("- a\n- b", {
+      { value = "a", text = "b" },
+      { value = "b", text = "b # c\nd" },
+    })),
+    "- a\n- b",
+    "a spelling of another value is dropped"
+  )
+  eq(
+    yaml.encode(
+      carried("- 1.5\n- 0", { { value = 1.5, text = "1.50" }, { value = 0, text = "-0" } })
+    ),
+    "- 1.50\n- 0",
+    "the sign of zero is checked"
+  )
+  eq(yaml.encode(carried("- 'yes'\n- x", {})), "- 'yes'\n- x", "a lost quoted word stays quoted")
+  eq(
+    yaml.encode(carried("- yes\n- 'yes'", { [2] = { value = "yes", text = "'yes'" } })),
+    "- yes\n- 'yes'",
+    "a bare word next to a quoted one"
+  )
+
+  -- the depth of the blocks is limited, and what is read can be written back
   local function levels_deep(levels)
     local lines = {}
     for i = 1, levels do
@@ -497,7 +568,26 @@ return function(H)
     end
     return table.concat(lines, "\n") .. " 1"
   end
-  ok(yaml.simple_parse(levels_deep(200)) ~= nil, "200 levels are read")
+  eq(
+    yaml.encode(yaml.simple_parse(levels_deep(200)), { indent = 1 }),
+    levels_deep(200),
+    "200 levels are read and written"
+  )
+  local function tree_of(levels, list_at_end)
+    local value = list_at_end and { 1 } or { k = 1 }
+    for i = 2, levels do
+      value = i % 2 == 0 and { value } or { k = value }
+    end
+    return value
+  end
+  for _, list_at_end in ipairs({ true, false }) do
+    local written, depth_err = yaml.encode(tree_of(200, list_at_end))
+    eq(depth_err, nil, "200 built levels are written")
+    ok(yaml.simple_parse(written) ~= nil, "and read back")
+    written, depth_err = yaml.encode(tree_of(201, list_at_end))
+    eq(written, nil, "201 levels give no output")
+    ok(tostring(depth_err):find("max nesting depth (200)", 1, true) ~= nil, "and say why")
+  end
   refused(levels_deep(201), "deeper than 200 levels is not supported at line 201", "201 levels")
   refused(levels_deep(20000), "at line 201", "no stack overflow")
   refused(

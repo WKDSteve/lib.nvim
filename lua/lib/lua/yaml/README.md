@@ -21,7 +21,8 @@ Refused: such lines after a tab behind the `-`, or in an item with a `? ` key.
 
 `key: value` needs a blank after the colon (`http://host` and `12:30` are
 scalars), a repeated key or a tab in the indentation is an error. So is a
-document nested deeper than 200 levels of blocks (the error names the line).
+document nested deeper than 200 levels of blocks (the error names the line);
+the encoder has the same limit.
 
 YAML `null`/`~`/empty values decode to `lib.lua.null.NULL`: a key without a
 value stays a key.
@@ -35,8 +36,11 @@ the first comment's line) unless `drop_comments = true`. Copying values into new
 The spellings of list items belong to their positions. They are used only while
 the list has the length it had and every position still holds the value that was
 read (a map or list only has to be one still). After an item was removed, added,
-moved or changed, the whole list is written without them: `1.10` comes back as
-`1.1`, needless quotes go, and an integer beyond 2^53 is an error. A string in
+moved or changed, the whole list is written without them: needless quotes go.
+Numbers keep their spelling by value (`1.10`, `1.0` stays a float, an integer
+beyond 2^53 keeps its digits), also for an equal number that was added; a value
+read once as integer and once as float (`1` and `1.0`), or a big one in two
+spellings, is an error. A string in
 such a list that may have been written bare as something else (`[1]`, `{a: 1}`,
 `!x`, `True`, `.inf`) is an error, because quoting it could turn a list into a
 string and writing it bare a string into a list. YAML 1.1 words (`yes`, `on`,
@@ -46,7 +50,8 @@ cannot be told apart, and are written as before.
 
 A caller that moves items and puts a new `__yaml_raw` table on the list, with
 each spelling at the new position of its item, keeps them (`data.nvim`'s
-`filter --tree` does that).
+`filter --tree` does that). A spelling is used only if, read back, it is exactly
+the value at its position.
 
 ## Usage
 

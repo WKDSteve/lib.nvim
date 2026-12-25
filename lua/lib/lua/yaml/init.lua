@@ -53,9 +53,9 @@ local encode = require("lib.lua.yaml.encode")
 local NULL = null.NULL
 local BOM = "\239\187\191"
 
--- Levels of nested blocks. The parser recurses once per level, so without a
--- limit a hostile document ends in a stack overflow instead of a refusal.
-local MAX_DEPTH = 200
+-- Levels of nested blocks, the same as the encoder writes. The parser recurses
+-- once per level, so without a limit a hostile document ends in a stack overflow.
+local MAX_DEPTH = encode._max_depth
 
 local M = {}
 
@@ -518,6 +518,17 @@ local function store(tbl, key, value, text)
   end
 end
 
+---Whether a YAML reader takes this spelling of a number for a float.
+---@internal
+---@param text string
+---@return boolean
+local function is_float_text(text)
+  if text:find("^[-+]?0[xXbB]") then
+    return false
+  end
+  return text:find("[.eE]") ~= nil
+end
+
 ---Note what a list held when it was read: its remembered spellings belong to
 ---positions, and only hold while every position still holds the same value.
 ---`raws` is kept too: a caller that puts another table of spellings on a list
@@ -531,16 +542,28 @@ local function snapshot(list)
     setmetatable(list, meta)
   end
   local raws = meta.__yaml_raw
-  local items, quoting = {}, {}
+  local items, quoting, numbers = {}, {}, {}
   for i, v in ipairs(list) do
     items[i] = v
+    local raw = raws and raws[i]
     if type(v) == "string" then
-      local raw = raws and raws[i]
       local kind = raw and raw.text:find("^[\"']") and "quoted" or "bare"
       quoting[v] = (quoting[v] and quoting[v] ~= kind) and "mixed" or kind
+    elseif type(v) == "number" then
+      local text = raw and raw.text or encode._scalar(v)
+      local known = numbers[v]
+      if known == nil then
+        numbers[v] = text
+      elseif
+        known
+        and known ~= text
+        and (math.abs(v) >= 2 ^ 53 or is_float_text(known) ~= is_float_text(text))
+      then
+        numbers[v] = false
+      end
     end
   end
-  meta.__yaml_read = { items = items, quoting = quoting, raws = raws }
+  meta.__yaml_read = { items = items, quoting = quoting, numbers = numbers, raws = raws }
 end
 
 ---@internal
@@ -800,6 +823,18 @@ end
 encode._bare_item = function(s)
   local list = M.simple_parse("- " .. s)
   return list ~= nil and list[1] == s
+end
+
+-- What `- text` is read as: a spelling is only written where this is the value.
+encode._read_item = function(text)
+  if text:find("\n", 1, true) then
+    return false
+  end
+  local list = M.simple_parse("- " .. text)
+  if list == nil or #list ~= 1 then
+    return false
+  end
+  return true, list[1]
 end
 
 -- Callable module: `yaml.encode(value)` and `yaml.encode.pretty(value)`.
