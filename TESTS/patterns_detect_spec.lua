@@ -124,6 +124,25 @@ end
   end
 
   local function registry_edges()
+    -- a file local declared without a value counts like any other
+    local unset = of(
+      scan([[
+local providers
+local M = {}
+function M.register(id, fn)
+  providers = providers or {}
+  providers[id] = fn
+end
+function M.get(id)
+  return providers and providers[id]
+end
+return M
+]]),
+      "registry"
+    )
+    eq(#unset, 1, "`local providers` with the table made later")
+    eq(unset[1].confidence, 0.9)
+
     -- written, nothing reads it in this file: reported, with a lower confidence
     local lonely = of(
       scan([[
