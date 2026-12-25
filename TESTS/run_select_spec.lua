@@ -78,20 +78,78 @@ return function(H)
   write(
     repos .. "/testing.nvim/scripts/testing.lua",
     'local f = assert(io.open(vim.env.RECORD_LOG, "ab"))\n'
-      .. 'f:write(table.concat(_G.arg, " "), " metrics=", tostring(vim.env.TESTING_METRICS), "\\n")\n'
+      .. 'f:write(table.concat(_G.arg, " "), " cwd=", vim.fs.normalize(vim.fn.getcwd()), " metrics=", tostring(vim.env.TESTING_METRICS), "\\n")\n'
       .. 'f:close()\nprint("record noise")\nvim.cmd("cquit 3")\n'
   )
   eq(said({ "harness" }), "", "a testing.nvim without the command is not called")
   write(repos .. "/testing.nvim/lua/testing/record.lua", "return {}\n")
   local text = said({ "harness" })
   ok(
-    text:find("^record %-%-verdict=green %-%-duration=%d+%.%d+ .*%-%-partial metrics=[^\n]*\n$")
-      ~= nil,
+    text:find(
+      "^record %-%-verdict=green %-%-duration=%d+%.%d+ .*%-%-partial cwd=[^\n]* metrics=[^\n]*\n$"
+    ) ~= nil,
     "one line for a selection: " .. text
   )
   ok(not text:find("metrics=off", 1, true), "... with the environment of the run's caller")
   eq(said({ "harness" }, { TESTING_METRICS = "off" }), "", "switched off, as inside another run")
   eq(said({ "harness" }, { CI = "true" }), "", "not on CI")
+  ok(said({ "harness" }, { CI = "false" }) ~= "", "CI=false is no CI, as testing.nvim reads it")
+
+  -- a spec that fails after a change of the folder: the line is still that of this repository
+  do
+    local copy = repos .. "/copy.nvim"
+    local f = assert(io.open(root .. "/TESTS/run.lua", "rb"))
+    local runner = f:read("*a")
+    f:close()
+    local list, n = runner:gsub("local specs = {\n", 'local specs = {\n  "leaves_spec.lua",\n', 1)
+    eq(n, 1, "the list of the runner")
+    write(copy .. "/TESTS/run.lua", list)
+    assert(vim.uv.fs_copyfile(root .. "/TESTS/harness.lua", copy .. "/TESTS/harness.lua"))
+    write(
+      copy .. "/TESTS/leaves_spec.lua",
+      'return function() vim.cmd.cd(vim.fn.fnameescape(vim.fs.dirname(vim.env.RECORD_LOG)))\nerror("red") end\n'
+    )
+    local sha = ""
+    for _, args in ipairs({
+      { "init", "-q" },
+      { "commit", "-q", "--allow-empty", "--no-verify", "-m", "one" },
+      { "rev-parse", "HEAD" },
+    }) do
+      local cmd =
+        { "git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false" }
+      local out = vim.system(vim.list_extend(cmd, args), { cwd = copy, text = true }):wait(20000)
+      sha = vim.trim(out.stdout or "")
+    end
+    ok(sha:match("^%x+$") ~= nil, "the copy has a commit: " .. sha)
+    vim.fn.delete(log)
+    local done = vim
+      .system({
+        vim.v.progpath,
+        "-n",
+        "-i",
+        "NONE",
+        "--headless",
+        "-u",
+        "NONE",
+        "-l",
+        "TESTS/run.lua",
+        "leaves",
+      }, {
+        cwd = copy,
+        text = true,
+        env = { REPOS_DIR = "", CI = "", TESTING_METRICS = "", RECORD_LOG = log },
+      })
+      :wait(120000)
+    eq(done.code, 1, "the run is red: " .. (done.stderr or ""))
+    local h = io.open(log, "rb")
+    local line = h and h:read("*a") or ""
+    if h then
+      h:close()
+    end
+    ok(line:find("--verdict=red", 1, true) ~= nil, "a red run says so: " .. line)
+    ok(line:find("--sha=" .. sha, 1, true) ~= nil, "... with its commit: " .. line)
+    ok(line:find("/copy.nvim metrics=", 1, true) ~= nil, "... in the folder it began in: " .. line)
+  end
   eq(
     vim.env.TESTING_METRICS,
     "off",

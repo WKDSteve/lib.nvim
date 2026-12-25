@@ -13,7 +13,7 @@
 
 -- What the metrics line at the end needs, taken before a spec can change it. A run started by a spec of this
 -- run is part of it: its own line is switched off the way testing.nvim does it for what a run starts.
-local started, outer_env = vim.uv.hrtime(), vim.fn.environ()
+local started, outer_env, outer_cwd = vim.uv.hrtime(), vim.fn.environ(), vim.fn.getcwd()
 vim.env.TESTING_METRICS = "off"
 
 -- Make the repo importable whether invoked via -l (cwd) or luafile.
@@ -554,10 +554,10 @@ end
 ---@param verdict "green"|"red"
 local function record(verdict)
   local env = outer_env
-  if (env.CI or "") ~= "" or env.TESTING_METRICS == "off" then
+  if not vim.tbl_contains({ "", "0", "false" }, env.CI or "") or env.TESTING_METRICS == "off" then
     return
   end
-  local roots = { vim.fs.dirname(vim.fn.getcwd()) }
+  local roots = { vim.fs.dirname(outer_cwd) }
   if (env.REPOS_DIR or "") ~= "" then
     table.insert(roots, 1, env.REPOS_DIR)
   end
@@ -565,7 +565,9 @@ local function record(verdict)
     local testing = root .. "/testing.nvim"
     if vim.uv.fs_stat(testing .. "/lua/testing/record.lua") then
       pcall(function()
-        local head = vim.system({ "git", "rev-parse", "HEAD" }, { text = true }):wait(10000)
+        local head = vim
+          .system({ "git", "rev-parse", "HEAD" }, { cwd = outer_cwd, text = true })
+          :wait(10000)
         local sha = vim.trim(head.stdout or "")
         local cmd = {
           vim.v.progpath,
@@ -587,7 +589,7 @@ local function record(verdict)
         if #specs < total then
           cmd[#cmd + 1] = "--partial"
         end
-        vim.system(cmd, { env = env, clear_env = true, text = true }):wait(20000)
+        vim.system(cmd, { cwd = outer_cwd, env = env, clear_env = true, text = true }):wait(20000)
       end)
       return
     end
