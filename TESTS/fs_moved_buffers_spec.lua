@@ -272,15 +272,192 @@ return function(H)
     eq(planned[bufs[1]], nil, "a renamed link: what was not does not")
   end)
 
+  -- Upper and lower case: the folder is asked, not the platform. The other file system is played by stand-ins; the
+  -- buffers are not loaded, so Neovim itself does not look.
+
+  ---@param names string[]  below `real`
+  ---@return integer[]|nil  nil when Neovim makes one buffer of two of them
+  local function named(names)
+    local bufs, seen = {}, {}
+    for i, name in ipairs(names) do
+      bufs[i] = vim.fn.bufadd(real .. "/" .. name)
+      made[#made + 1] = bufs[i]
+      if seen[bufs[i]] then
+        print("n/a  Neovim makes one buffer of two names here")
+        return nil
+      end
+      seen[bufs[i]] = true
+    end
+    return bufs
+  end
+
+  ---Run `body` with stand-ins for functions of libuv, on a platform that ignores case or does not.
+  ---@param mac boolean
+  ---@param stubs table<string, function>
+  ---@param body fun()
+  local function played(mac, stubs, body)
+    local platform = "lib.nvim.cross.platform."
+    local saved = {}
+    for name, stub in pairs(stubs) do
+      saved[name], uv[name] = uv[name], stub
+    end
+    H.with_patched(package.loaded, platform .. "is_macos", function()
+      return mac
+    end, function()
+      local ran, err = pcall(body)
+      for name, real_one in pairs(saved) do
+        uv[name] = real_one
+      end
+      assert(ran, err)
+    end)
+  end
+
+  ---Which of `bufs` are in the plan, by their place.
+  local function taken(plan, bufs)
+    local out = {}
+    for _, item in ipairs(plan) do
+      for i, buf in ipairs(bufs) do
+        if item.buf == buf then
+          out[#out + 1] = i
+        end
+      end
+    end
+    table.sort(out)
+    return table.concat(out, ",")
+  end
+
+  -- a volume of macOS that knows the case: `A.TXT` is another file
+  case(function()
+    local bufs = named({ "a.txt", "A.TXT", "old/x.md", "OLD/x.md" })
+    if not bufs then
+      return
+    end
+    local lstat, asked = uv.fs_lstat, {}
+    played(true, {
+      fs_lstat = function(path)
+        asked[#asked + 1] = path
+        local name = vim.fs.basename(path)
+        if name ~= name:lower() then
+          return nil, "ENOENT: no such file or directory: " .. path, "ENOENT"
+        end
+        return lstat(path)
+      end,
+    }, function()
+      eq(taken(moved.plan(real .. "/a.txt", real .. "/b.txt"), bufs), "1", "mac, a file: that one")
+      eq(#asked, 2, "mac: the folder is asked once: " .. table.concat(asked, " "))
+      eq(taken(moved.plan(real .. "/old", real .. "/new"), bufs), "3", "mac, a folder: that one")
+    end)
+  end)
+
+  -- a drive mounted on Linux that ignores the case: `A.TXT` is the same file
+  local function find(path)
+    local out = path:sub(1, #real)
+    for part in path:sub(#real + 1):gmatch("[^/]+") do
+      for entry_name in vim.fs.dir(out) do
+        if entry_name:lower() == part:lower() then
+          part = entry_name
+          break
+        end
+      end
+      out = out .. "/" .. part
+    end
+    return out
+  end
+  local lstat, stat = uv.fs_lstat, uv.fs_stat
+  local function blind(look)
+    return function(path, ...)
+      return look(path:sub(1, #real) == real and find(path) or path, ...)
+    end
+  end
+  case(function()
+    vim.fn.writefile({ "in" }, real .. "/old/a.txt")
+    local bufs = named({ "a.txt", "A.TXT", "old/sub/d.txt", "OLD/SUB/d.txt", "old/a.txt" })
+    if not bufs then
+      return
+    end
+    local asked = {}
+    local look = blind(lstat)
+    played(false, {
+      fs_stat = blind(stat),
+      fs_lstat = function(path)
+        asked[#asked + 1] = path
+        return look(path)
+      end,
+    }, function()
+      local plan = moved.plan(real .. "/a.txt", real .. "/b.txt")
+      eq(taken(plan, bufs), "1,2", "mounted, a file: both spellings")
+      eq(#asked, 2, "mounted: the folder is asked once: " .. table.concat(asked, " "))
+      plan = moved.plan(real .. "/old", real .. "/new")
+      eq(taken(plan, bufs), "3,4,5", "mounted, a folder: both spellings")
+      eq(
+        taken(moved.plan(real .. "/old/sub/d.txt", real .. "/old/sub/e.txt"), bufs),
+        "3,4",
+        "mounted, a file: the folder in another spelling"
+      )
+    end)
+    -- above the drive the case counts: the folder in the other spelling is another one
+    played(false, {
+      fs_lstat = blind(lstat),
+      fs_stat = function(path)
+        if path:find("/OLD", 1, true) then
+          return nil, "ENOENT: no such file or directory: " .. path, "ENOENT"
+        end
+        return stat(path)
+      end,
+    }, function()
+      eq(
+        taken(moved.plan(real .. "/old/sub/d.txt", real .. "/old/sub/e.txt"), bufs),
+        "3",
+        "mounted: a file of that name on another drive stays"
+      )
+    end)
+  end)
+
+  -- it does not become clear: the platform decides
+  case(function()
+    vim.fn.writefile({ "one" }, real .. "/1.2")
+    local bufs = named({ "a.txt", "A.TXT" })
+    if not bufs then
+      return
+    end
+    local function denied(path)
+      return nil, "EACCES: permission denied: " .. path, "EACCES"
+    end
+    for _, mac in ipairs({ true, false }) do
+      local want = (mac or require("lib.nvim.cross.platform.is_windows")()) and "1,2" or "1"
+      played(mac, { fs_lstat = denied }, function()
+        local plan = moved.plan(real .. "/a.txt", real .. "/b.txt")
+        eq(taken(plan, bufs), want, "not clear, as on macOS is " .. tostring(mac))
+      end)
+    end
+    -- nothing to turn round: no question
+    local asked = 0
+    played(false, {
+      fs_lstat = function(...)
+        asked = asked + 1
+        return lstat(...)
+      end,
+    }, function()
+      moved.plan(real .. "/1.2", real .. "/1.3")
+    end)
+    eq(asked, 0, "a name without letters: nothing is asked")
+  end)
+
   -- a path on another computer is compared by its text
   case(function()
-    local looks, realpath = {}, uv.fs_realpath
-    uv.fs_realpath = function(path, ...)
-      looks[#looks + 1] = path
-      return realpath(path, ...)
+    local looks, originals = {}, {}
+    for _, name in ipairs({ "fs_realpath", "fs_lstat", "fs_stat", "fs_scandir" }) do
+      local original = uv[name]
+      originals[name] = original
+      uv[name] = function(path, ...)
+        looks[#looks + 1] = path
+        return original(path, ...)
+      end
     end
     local ran, err = pcall(moved.plan, "//lib-spec.invalid/share/a", "//lib-spec.invalid/share/b")
-    uv.fs_realpath = realpath
+    for name, original in pairs(originals) do
+      uv[name] = original
+    end
     ok(ran, "a share: " .. tostring(err))
     for _, path in ipairs(looks) do
       eq(path:find("lib-spec.invalid", 1, true), nil, "a share: it is not looked at")

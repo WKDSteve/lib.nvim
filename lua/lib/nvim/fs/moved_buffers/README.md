@@ -28,6 +28,10 @@ Answers a list of `{ buf, name, to }`: the buffers of `from`, and of the files b
   keeps the link in the name of a buffer.
 - The buffer keeps the way it was opened: `link/old/a.md` becomes `link/new/a.md`.
 - A link that is renamed leaves the buffer of the file it leads to alone.
+- Whether `A.md` and `a.md` are one file is asked in the folder of `from`, once for each plan and without writing: a
+  macOS volume can know the case, a drive mounted on Linux can ignore it. When that does not become clear (a name without
+  a letter from a to z, no permission, a file that is gone), or the folder is on another computer, the rule of the
+  platform counts ([`case_blind`](../../cross/platform/case_blind.lua)).
 - Unloaded buffers are in it, too. For fewer, filter the list.
 - `folders` is the memo of `entry_key`, for many renames in one run. Take a new table after a folder was renamed.
 
