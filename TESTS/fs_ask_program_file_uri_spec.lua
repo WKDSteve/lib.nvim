@@ -68,6 +68,11 @@ return function(H)
             "file://far/s/a%252Eexe",
             "file://far/s/a#b.exe",
             "file://far/s/a.exe?x#y",
+            "file://far/s/a.exe/x/..",
+            "url:file://far/s/a.exe",
+            "URL:url:FILE://far/s/a.exe",
+            " file://far/s/a.exe",
+            "\n\turl:file://far/s/a.exe",
           }) do
             eq(kinds(address, system, {}), "computer program", system .. ": " .. address)
             eq(#given, 1, "two times yes opens it")
@@ -86,12 +91,17 @@ return function(H)
           ok(asked[2].text:find("\n//far/s/a#b.exe\n", 1, true), "the whole name as a path")
           eq(kinds("file://far/s/a.png", system, {}), "computer", system .. ": an image")
           eq(#given, 1)
+          eq(kinds("\tfile://far/s/x.png", system, {}), "computer", system .. ": behind a tab")
+          eq(kinds("url:file://far/s/x.png", system, { false }), "computer", system .. ": url:")
+          eq(#given, 0)
+          eq(kinds("file://far/s/a%00.png", system, {}), "computer unclear", system)
           eq(kinds("file://localhost/lib-none/a.exe", system, {}), "computer program", system)
         end
         for _, address in ipairs({
           "file:////far/s/a.exe",
           "file:///%2Ffar/s/a.exe",
           "file:%2F%2Ffar/s/a.exe",
+          "url:file:////far/s/a.exe",
         }) do
           for _, system in ipairs({ "windows", "wsl" }) do
             eq(kinds(address, system, {}), "computer program", system .. ": " .. address)
@@ -109,6 +119,11 @@ return function(H)
             "file:///lib-none/a%252Eexe",
             "file:///lib-none/a#b.exe",
             "file:///lib-none/a.desktop",
+            "file:///lib-none/a.exe/x/..",
+            "file:///C:\\d\\a.exe",
+            "url:file:///lib-none/a.exe",
+            " URL:url:File:/lib-none/a.exe",
+            "\tfile:///lib-none/a.exe",
           }) do
             eq(kinds(address, system, { false }), "program", system .. ": " .. address)
             eq(#given, 0)
@@ -119,6 +134,8 @@ return function(H)
             "file:///lib-none/a.png",
             "file:///lib-none/a.exe.html",
             "https://example.com/a.exe",
+            "url:https://example.com/a.exe",
+            "url:file:///lib-none/a.png",
             "mailto:me@example.com",
             "www.example.com",
           }) do

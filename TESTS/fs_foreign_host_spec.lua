@@ -102,6 +102,15 @@ return function(H)
     { "file://C:%5Cx", LOCAL, "new" },
     { "file:x", LOCAL, "new" },
     { "file://", LOCAL, "new" },
+    -- what the handler of Windows drops in front of the scheme
+    { "url:file://server/share/x", "server", "new" },
+    { "URL:url:FILE:\\\\server\\share\\x", "server", "new" },
+    { " file://server/share/x", "server", "new" },
+    { "\tfile:////server/share/x", "server", "new" },
+    { "url:file:///C:/x", LOCAL, "new" },
+    { "url:https://server/x", LOCAL, "new" },
+    { "url:/server/x", LOCAL, "new" },
+    { " //server/x", LOCAL, "new" },
     -- a port or a user is no drive
     { "file://c:445/share/x", "c:445", "new" },
     { "file://a:b@server/share/x", "a:b@server", "new" },

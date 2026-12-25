@@ -122,6 +122,19 @@ return function(H)
       return (u:gsub("^file:/+", "/"))
     end
 
+    for text, want in pairs({
+      ["file:///a b%20c"] = "file:///a b%20c",
+      ["FILE://Server/X"] = "file://Server/X",
+      [" \t\nurl:URL:File:x"] = "file:x",
+      ["url:https://example.com"] = false,
+      ["url:/x"] = false,
+      ["xfile:/x"] = false,
+      ["/file:/x"] = false,
+      [""] = false,
+    }) do
+      eq(uri.as_file(text), want or nil, "as_file: " .. text)
+    end
+
     -- An empty namespace and a missing one both mean "no new function".
     -- (`false`, not nil: Neovim 0.13 loads `vim.uri` again as soon as it is nil.)
     for _, namespace in ipairs({ {}, false }) do
