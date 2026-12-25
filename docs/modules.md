@@ -154,7 +154,7 @@ instrumenting `require("lib")`'s own metatable-hidden aggregate specifically.
 | --- | --- |
 | [`lib.nvim.patterns.throttle`](../lua/lib/nvim/patterns/throttle/README.md) | at most one call per interval, leading and/or trailing |
 | [`lib.nvim.patterns.retry_backoff`](../lua/lib/nvim/patterns/retry_backoff/README.md) | retry a callback-style task with growing delay |
-| [`lib.nvim.patterns.detect`](../lua/lib/nvim/patterns/detect/README.md) | a tool about the patterns, not one: `scan(root)` finds registry, debounce, event_bus, retry_backoff, state_machine and memoize in Lua code (hand-built or from `lib.nvim`), with a confidence; read-only |
+| [`lib.nvim.patterns.detect`](../lua/lib/nvim/patterns/detect/README.md) | a tool about the patterns, not one: `scan(root)` finds registry, debounce, event_bus, retry_backoff, state_machine, memoize and strategy in Lua code (hand-built or from `lib.nvim`), with a confidence; read-only |
 
 The whole collection, including the pointers to the feature modules that already are a pattern, is catalogued in [patterns.md](patterns.md).
 

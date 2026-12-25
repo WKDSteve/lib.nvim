@@ -799,6 +799,148 @@ end
     )
   end
 
+  -- strategy --------------------------------------------------------------------------------------------------
+
+  local function strategy_cases()
+    local TABLE = [[
+local by_kind = {
+  txt = function(p) return p end,
+  md = function(p) return p:upper() end,
+}
+]]
+
+    -- the picked function is called, with a fallback for an unknown key
+    local f = of(
+      scan(
+        TABLE
+          .. "return function(kind, p)\n  local f = by_kind[kind] or by_kind.txt\n  return f(p)\nend\n"
+      ),
+      "strategy"
+    )
+    eq(#f, 1)
+    eq(f[1].symbol, "by_kind")
+    eq(f[1].line, 1)
+    eq(f[1].confidence, 0.85)
+    eq(f[1].uses_lib, false)
+    eq(f[1].reason, "`by_kind` holds 2 functions, `kind` picks one to call, unknown keys handled")
+
+    ---@param src string
+    ---@return string  # "symbol:confidence" per finding
+    local function seen(src)
+      local out = {}
+      for _, hit in ipairs(of(scan(src), "strategy")) do
+        out[#out + 1] = hit.symbol .. ":" .. hit.confidence
+      end
+      return table.concat(out, " ")
+    end
+
+    eq(seen(TABLE .. "return function(k, p) return by_kind[k](p) end\n"), "by_kind:0.75")
+    eq(seen(TABLE .. "return function(k, p) return (by_kind[k] or print)(p) end\n"), "by_kind:0.85")
+    eq(seen(TABLE .. "return function(k, p) return pcall(by_kind[k], p) end\n"), "by_kind:0.75")
+    eq(
+      seen(TABLE .. [[
+return function(k, p)
+  local h = by_kind[k]
+  if not h then
+    return nil
+  end
+  return h(p)
+end
+]]),
+      "by_kind:0.85",
+      "a check for an unknown key counts like a fallback"
+    )
+    eq(
+      seen(TABLE .. "return function(k) return by_kind[k] end\n"),
+      "by_kind:0.6",
+      "handed to the caller"
+    )
+
+    -- the functions may be named ones, and the table a field of the module
+    eq(
+      seen([[
+local M = {}
+local function fast() end
+function M.slow() end
+M.modes = { fast = fast, slow = M.slow }
+function M.run(mode)
+  M.modes[mode]()
+end
+return M
+]]),
+      "M.modes:0.75"
+    )
+
+    -- negatives: what a strategy is not
+    eq(
+      seen(TABLE .. "by_kind.txt(1)\nreturn by_kind['md'](2)\n"),
+      "",
+      "the key is known when writing"
+    )
+    eq(
+      seen(TABLE .. "for name in pairs(by_kind) do by_kind[name]() end\n"),
+      "",
+      "every entry runs, none is chosen"
+    )
+    eq(
+      seen(
+        TABLE
+          .. "local M = {}\nfunction M.register(k, fn) by_kind[k] = fn end\nfunction M.run(k) by_kind[k]() end\nreturn M\n"
+      ),
+      "",
+      "a table that grows is a registry"
+    )
+    eq(
+      seen(TABLE .. "return function(state) by_kind[state]() end\n"),
+      "",
+      "a state picks: the state pattern"
+    )
+    eq(seen(TABLE .. "return function(k) print(by_kind[k]) end\n"), "", "not called, not handed on")
+    eq(
+      seen("local t = { a = 'x', b = 'y' }\nreturn function(k) return t[k]() end\n"),
+      "",
+      "values that are no functions"
+    )
+    eq(
+      seen(
+        "local t = { a = function() end, b = function() end, n = 2 }\nreturn function(k) return t[k]() end\n"
+      ),
+      "",
+      "a record with a method is no table of strategies"
+    )
+    eq(
+      seen("local t = { a = function() end }\nreturn function(k) t[k]() end\n"),
+      "",
+      "one function is no choice"
+    )
+    eq(
+      seen("local chain = { function() end, function() end }\nreturn function(i) chain[i]() end\n"),
+      "",
+      "a list is a chain, tried in order"
+    )
+
+    -- half-typed dispatch code never throws, wherever it ends or has a hole
+    local whole = TABLE
+      .. "local M = { x = { a = M.f, b = g } }\n"
+      .. "for k in pairs(M.x) do M.x[k]() end\n"
+      .. "return function(k) local f = by_kind[k] or M.x[k]; if f then return pcall(f) end end\n"
+    local thrown = {}
+    for cut = 1, #whole do
+      local okc = pcall(detect.scan_source, whole:sub(1, cut))
+      local okm = pcall(detect.scan_source, whole:sub(1, cut) .. whole:sub(cut + 9))
+      if not (okc and okm) then
+        thrown[#thrown + 1] = cut
+      end
+    end
+    ok(#thrown == 0, "scan_source threw at cut " .. table.concat(thrown, ","))
+
+    -- the lib module is the certain level
+    local lib = of(scan('local s = require("lib.lua.patterns.strategy")\n'), "strategy")
+    eq(#lib, 1)
+    eq(lib[1].uses_lib, true)
+    eq(lib[1].module, "lib.lua.patterns.strategy")
+  end
+
   -- uses_lib / certain level ---------------------------------------------------------------------------------
 
   local function uses_lib_cases()
@@ -836,13 +978,16 @@ local ok_, throttle = pcall(require, "lib.nvim.patterns.throttle")
   -- API --------------------------------------------------------------------------------------------------------
 
   local function api_cases()
-    -- the six patterns of the catalogue, in report order, as a copy
+    -- the patterns of the catalogue, in report order, as a copy
     local pats = detect.patterns()
     local names = {}
     for _, p in ipairs(pats) do
       names[#names + 1] = p.name
     end
-    eq(table.concat(names, ","), "registry,debounce,event_bus,retry_backoff,state_machine,memoize")
+    eq(
+      table.concat(names, ","),
+      "registry,debounce,event_bus,retry_backoff,state_machine,memoize,strategy"
+    )
     pats[1].name = "changed"
     eq(detect.patterns()[1].name, "registry", "a copy, not the catalogue")
 
@@ -1244,6 +1389,7 @@ end
     retry_cases,
     state_machine_cases,
     memoize_cases,
+    strategy_cases,
     uses_lib_cases,
     api_cases,
     scan_cases,
