@@ -743,4 +743,106 @@ return function(H)
   collided.m[1] = "n"
   holed_at(collided, 'the map at m: two keys are written as "1"', "number and text key")
   holed_at({ [1] = "a", ["1"] = "b" }, 'two keys are written as "1"', "a built map")
+
+  -- every refusal names its place and a way out; following the way out writes the document
+  local function says(data, needles, label)
+    local out, err = yaml.encode(data)
+    eq(out, nil, label .. ": refused")
+    for _, needle in ipairs(needles) do
+      ok(
+        tostring(err):find(needle, 1, true) ~= nil,
+        label .. ": " .. needle .. " in " .. tostring(err)
+      )
+    end
+  end
+  local function spell(items_of, spellings)
+    getmetatable(items_of).__yaml_raw = spellings
+  end
+
+  local changed_doc = parsed("v: 1\nl:\n- {x: 1}\n- 1.0")
+  table.insert(changed_doc.l, "z")
+  says(changed_doc, {
+    'cannot write list item 1 "{x: 1}" of the list at l: ',
+    "set a new __yaml_raw table on the list's metatable with [1] = { value = the item, text = its YAML spelling }",
+  }, "bare flow text in a changed list")
+  spell(changed_doc.l, { { value = "{x: 1}", text = "{x: 1}" }, { value = 1, text = "1.0" } })
+  eq(yaml.encode(changed_doc), "l:\n  - {x: 1}\n  - 1.0\n  - z\nv: 1", "the way out, bare")
+  spell(changed_doc.l, { { value = "{x: 1}", text = "'{x: 1}'" }, { value = 1, text = "1.0" } })
+  eq(yaml.encode(changed_doc), "l:\n  - '{x: 1}'\n  - 1.0\n  - z\nv: 1", "the way out, quoted")
+
+  local top = parsed("- x\n- '[1]'")
+  table.remove(top, 1)
+  says(top, { 'list item 1 "[1]" of the list at the top level: ' }, "a changed list at the top")
+  spell(top, { { value = "[1]", text = "'[1]'" } })
+  eq(yaml.encode(top), "- '[1]'", "the way out at the top")
+
+  local forms = parsed("v:\n- 1\n- 1.0")
+  forms.v[3] = "new"
+  says(forms, {
+    "cannot write list item 1 of the list at v: ",
+    "had 1 in forms that differ; to write it, set a new __yaml_raw table",
+    "with [1] = ",
+  }, "a number read in two forms")
+  spell(forms.v, { { value = 1, text = "1" }, { value = 1, text = "1.0" } })
+  eq(yaml.encode(forms), "v:\n  - 1\n  - 1.0\n  - new", "the way out for numbers")
+
+  for label, case in pairs({
+    string = { text = "l:\n- '[1]'\n- x", item = "[1]", spelling = "'[1]'", out = "'[1]'" },
+    number = { text = "l:\n- 1\n- 1.0", item = 1, spelling = "1", out = "1" },
+  }) do
+    local turned_map = parsed(case.text)
+    turned_map.l.z = "q"
+    turned_map.l[2] = "y"
+    if case.item == 1 then
+      turned_map.l[2] = 1
+    end
+    says(turned_map, {
+      "of the list at l: ",
+      "set __yaml_read = nil and a new __yaml_raw table",
+      "with [1] = ",
+    }, "a list that is a map, " .. label)
+    getmetatable(turned_map.l).__yaml_read = nil
+    spell(turned_map.l, { { value = case.item, text = case.spelling } })
+    local written = yaml.encode(turned_map)
+    ok(
+      tostring(written):find("l:\n  1: " .. case.out .. "\n", 1, true) == 1,
+      "the way out for a map, " .. label .. ": " .. tostring(written)
+    )
+  end
+
+  local both_places = parsed("a: '[1]'\nb: [1]")
+  both_places.m = { k = "[1]" }
+  says(both_places, {
+    'cannot write "[1]" at m.k: the document had it both bare and quoted; to write it, give ',
+    "__yaml_raw[its key or index] = { value = the string, text = its YAML spelling }",
+  }, "both ways, in a new table")
+  setmetatable(both_places.m, { __yaml_raw = { k = { value = "[1]", text = "'[1]'" } } })
+  eq(yaml.encode(both_places), "a: '[1]'\nb: [1]\nm:\n  k: '[1]'", "the way out for both ways")
+
+  says({ [1] = "a", ["1"] = "b" }, { "; rename or remove one of them" }, "two keys")
+  says(
+    { a = { b = 0 / 0 } },
+    { "cannot encode NaN at a.b; give lib.lua.null.NULL or a string" },
+    "NaN"
+  )
+  says({ a = { math.huge } }, { "cannot encode Infinity at a[1]; give " }, "infinity")
+  says({ id = 2 ^ 60 }, { "not exact", " at id", "; give it as a string" }, "big integer")
+  says(
+    { a = { "x\ny" } },
+    { "newline in this YAML subset at a[1]; remove the line break" },
+    "newline"
+  )
+  says({ a = "x\1" }, { "control character in this YAML subset at a; remove it" }, "control")
+  says({ a = print }, { "of type 'function' at a; give a string" }, "a function")
+  says({ a = { ["x\ny"] = 1 } }, { "or control character at a; rename the key" }, "a key")
+  local loop = { a = {} }
+  loop.a.self = loop.a
+  says(loop, { "cannot encode cyclic table at a.self; remove the reference back" }, "a cycle")
+  local moved_line = parsed("- a\n- b")
+  moved_line[2] = "x\ny"
+  says(
+    moved_line,
+    { "newline in this YAML subset at [2]; remove the line break" },
+    "in a changed list"
+  )
 end
