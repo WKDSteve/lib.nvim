@@ -37,11 +37,11 @@ local function one_end()
     end
   end
   local function cancel(fn)
-    return function()
+    return function(...)
       if not ended then
         ended = true
         if fn then
-          fn()
+          fn(...)
         end
       end
     end
@@ -220,13 +220,13 @@ local function provider_list(provider_list_fn, opts)
         on_select(...)
       end
     end
-    o.on_cancel = function()
+    o.on_cancel = function(...)
       if ended or mine ~= generation then
         return
       end
       ended, told = true, true
       if on_cancel then
-        on_cancel()
+        on_cancel(...)
       end
     end
     return provider_list_fn(o)
@@ -353,6 +353,9 @@ end
 --- A list of items with a handle: see `Lib.Pick.ListOpts` and `Lib.Pick.Handle`. Ends with `on_select` or
 --- `on_cancel`, once.
 ---
+--- With `opts.location` the engine previews the place of a row and opens it by its own keys for a split, a tab and
+--- the quickfix list. Such a key is the one end of the call: `on_cancel(how)`.
+---
 --- With `opts.engine` only that engine (or the first of an order that is there) answers. When none does, nothing
 --- opens, no callback runs, and the result is `nil` and the reason.
 ---@param opts Lib.Pick.ListOpts
@@ -360,6 +363,11 @@ end
 ---@return string|nil reason
 function M.list(opts)
   assert(type(opts) == "table", "lib.nvim.pick.list: opts must be a table")
+  if opts.location then
+    opts = vim.tbl_extend("force", opts, {
+      location = require("lib.nvim.pick.engines.place").bound(opts.location),
+    })
+  end
   if opts.engine ~= nil then
     local entry = active()
     return engines().list(opts, entry and entry.provider, provider_list)
@@ -430,7 +438,8 @@ function M.builtin(name, opts)
 end
 
 --- Without argument: the name of the engine that answers (`"kit"` when no provider is registered). With one:
---- whether `what` (`select`, `files`, `grep`, `smart`, `list`, `builtin`, or `builtin:<name>`) is served.
+--- whether `what` (`select`, `files`, `grep`, `smart`, `list`, `builtin`, `builtin:<name>`, or `location`: that
+--- option of `list`) is served.
 --- Quiet, never an error.
 ---@param what? string
 ---@return string|boolean
@@ -440,6 +449,10 @@ function M.available(what)
     return entry and entry.name or "kit"
   end
   local ok, answer = pcall(function()
+    if what == "location" then
+      -- not asked with `available`: a provider that has never heard of it says yes to any name
+      return not entry or type(entry.provider.list) ~= "function" or entry.provider.location == true
+    end
     local op, builtin_name = what:match("^(builtin):(.+)$")
     op = op or what
     if entry then
@@ -496,6 +509,13 @@ function M.health(report, consumer, engine)
   local entry = active()
   if entry then
     report.ok(("provider `%s` answers lib.nvim.pick"):format(entry.name))
+    if not M.available("location") then
+      report.info(
+        ("provider `%s` does not know the places of rows (`location`): its lists have no preview, split or quickfix list from them; update it"):format(
+          entry.name
+        )
+      )
+    end
   else
     report.info("no provider registered; lib.nvim.ui.kit and lib.nvim.fs.fast answer")
   end

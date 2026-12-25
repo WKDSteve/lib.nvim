@@ -9,6 +9,79 @@ local M = {}
 ---A list was closed in this very tick: its `:stopinsert` is still to come and would hit the list that replaces it.
 local closing = false
 
+---The actions of snacks for a split, a tab and the quickfix list, for the rows of one list. By their names, so a key
+---of the user on one of them does the same.
+---@param ctx Lib.Pick.SnacksPlaces
+---@return table<string, fun(picker: table)>
+function M.place_actions(ctx)
+  local actions = {}
+  ---@param picker table
+  local function leaving(picker)
+    return function(how, run)
+      local left = ctx.leave(how, run)
+      if left then
+        ctx.close(picker)
+      end
+      return left
+    end
+  end
+  for how, names in pairs({
+    edit = { "jump", "edit" },
+    split = { "split", "edit_split" },
+    vsplit = { "vsplit", "edit_vsplit" },
+    tab = { "tab", "edit_tab" },
+    drop = { "drop" },
+    tabdrop = { "tabdrop" },
+  }) do
+    for _, name in ipairs(names) do
+      actions[name] = function(picker)
+        local item = picker:current()
+        if item then
+          -- `pick_win` in front of it has chosen a window
+          ctx.places.open(ctx.row(item), how, leaving(picker), picker.main)
+        end
+      end
+    end
+  end
+  for name, target in pairs({ qflist = false, qflist_all = false, loclist = true }) do
+    actions[name] = function(picker)
+      local marked = name ~= "qflist_all" and picker:selected() or {}
+      local rows = vim.tbl_map(ctx.row, #marked > 0 and marked or picker:items())
+      if #marked > 0 then
+        table.sort(rows)
+      end
+      local win = target and picker.main or nil
+      local filled = ctx.places.quickfix(rows, {
+        title = ("%s (%s)"):format(ctx.title, picker.input:get()),
+        text = ctx.text,
+        win = win,
+      }, leaving(picker))
+      if filled then
+        vim.cmd(win and "botright lopen" or "botright copen")
+      end
+    end
+  end
+  return actions
+end
+
+---The preview of the place of a row.
+---@param ctx Lib.Pick.SnacksPlaces
+---@return fun(ctx: table)
+function M.place_preview(ctx)
+  local place = require("lib.nvim.pick.engines.place")
+  return function(shown)
+    local desc = ctx.places.preview(ctx.row(shown.item))
+    local preview = shown.preview
+    preview:reset()
+    preview:set_lines(desc.lines)
+    if desc.ft then
+      preview:highlight({ ft = desc.ft })
+    end
+    preview:set_title(desc.title)
+    place.show_line(preview.win.win, preview.win.buf, desc.line)
+  end
+end
+
 ---@param call Lib.Pick.EngineCall
 ---@return Lib.Pick.EngineView
 function M.open(call)
@@ -41,6 +114,26 @@ function M.open(call)
     keys[key.key] = { name, mode = { "i", "n" }, desc = key.desc }
   end
 
+  local places ---@type Lib.Pick.SnacksPlaces|nil
+  if call.places then
+    places = {
+      places = call.places,
+      row = function(item)
+        return item.row
+      end,
+      text = function(row)
+        return call.rows[row].shown
+      end,
+      title = call.title,
+      leave = call.leave,
+      close = function(picker)
+        keep_cursor()
+        picker:close()
+      end,
+    }
+    actions = vim.tbl_extend("keep", actions, M.place_actions(places))
+  end
+
   local again = closing
   local function on_show(picker)
     if call.cursor then
@@ -63,7 +156,9 @@ function M.open(call)
     format = function(item)
       return { { item.shown } }
     end,
-    layout = { preset = "select" },
+    -- with places as snacks shows files, else without room for a preview
+    layout = not places and { preset = "select" } or nil,
+    preview = places and M.place_preview(places) or nil,
     main = { current = true },
     -- without rows it would not open, and nothing would report its end
     show_empty = true,

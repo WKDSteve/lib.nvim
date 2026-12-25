@@ -369,6 +369,28 @@ function M.own_list(name)
       end)
     end
 
+    ---The list ends with something the engine itself has done with a row. `run` comes after `on_cancel`.
+    function call.leave(how, run)
+      if over then
+        if told then
+          closing.answered_before()
+        end
+        return false
+      end
+      over, told = true, true
+      vim.schedule(function()
+        closing.after_terminal(function()
+          if opts.on_cancel then
+            opts.on_cancel(how)
+          end
+          if run then
+            run()
+          end
+        end)
+      end)
+      return true
+    end
+
     function call.closed()
       vim.schedule(function()
         if not over then
@@ -377,6 +399,12 @@ function M.own_list(name)
             closing.after_terminal(opts.on_cancel)
           end
         end
+      end)
+    end
+
+    if opts.location then
+      call.places = require("lib.nvim.pick.engines.place").new(opts.location, function(i)
+        return items[i]
       end)
     end
 

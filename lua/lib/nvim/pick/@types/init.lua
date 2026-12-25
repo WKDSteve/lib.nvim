@@ -31,10 +31,19 @@
 ---@field query? string Initial words in the prompt.
 ---@field actions? table<string, Lib.Pick.Action>
 ---@field on_select? fun(item: any, sel: Lib.Pick.Selection) Called once, or `on_cancel` is.
----@field on_cancel? fun()
+---@field on_cancel? fun(how?: string) With `how` (`Lib.Pick.How`) the list was left by a key of the engine that opens the place of a row (`location`): before a file is opened, after the quickfix list is filled. Without it: dismissed.
+---@field location? fun(item: any): Lib.Pick.Location|nil Where the item is. Gives the list a preview (unless `preview` is there) and life to the engine's own keys for a split, a tab and the quickfix list. `<CR>` stays `on_select`. Nil: this item is nowhere.
 ---@field cursor_key? any Open with the cursor on the item with this key.
 ---@field marked_keys? any[] Open with these keys marked.
 ---@field engine? Lib.Pick.Engine|Lib.Pick.Engine[] This engine, or the first of an order that is there, and no other. Not served: `nil` and the reason, nothing opens. Without it the provider or the kit answers.
+
+---@class Lib.Pick.Location
+---@field file string A real name: nothing in it is expanded. A relative one is taken from the working directory the list was opened in.
+---@field lnum? integer 1-based; out of the file: its nearest line.
+---@field col? integer 1-based, in bytes.
+
+---What `on_cancel` is told when the engine opened a place.
+---@alias Lib.Pick.How "edit"|"split"|"vsplit"|"tab"|"drop"|"tabdrop"|"quickfix"|"loclist"
 
 ---@class Lib.Pick.Handle
 ---@field set_items fun(items: any[], o?: { keep_marks?: boolean, keep_cursor?: boolean, cursor_key?: any })
@@ -76,8 +85,49 @@
 ---@field smart? fun(opts: Lib.Pick.FilesOpts)
 ---@field list? fun(opts: Lib.Pick.ListOpts): Lib.Pick.Handle|nil
 ---@field builtin? fun(name: string, opts: Lib.Pick.BuiltinOpts): boolean|nil
+---@field location? boolean `true`: its `list` knows `location`.
 ---@field available? fun(what: string): boolean A provider without it is taken to serve what it has a function for.
 ---@field serves? fun(engine: Lib.Pick.Engine, op: "list"|"select"): boolean|nil, string|nil Whether `list`/`select` can be answered by this very engine: `true`; `false` and why; `nil` for an engine it does not know (lib.nvim tries itself). A provider without it never gets a call that names an engine. With `opts.engine` (one name) `list` answers `nil` and `select` `false`, both with a reason, when nothing opened.
+
+---A location of `lib.nvim.pick.engines.place`: absolute, in range.
+---@class Lib.Pick.Place
+---@field file string
+---@field lnum? integer
+---@field col? integer
+---@field host? string The computer it is on when that is none of the user's; `""`: not clear which.
+
+---@class Lib.Pick.PlacePreview
+---@field title string
+---@field lines string[]
+---@field ft? string
+---@field line? integer
+
+---Ends the call for `how`, closes the list and calls `run` after `on_cancel`. False: the call was over.
+---@alias Lib.Pick.Leave fun(how: string, run?: fun()): boolean
+
+---@class Lib.Pick.Places
+---@field at fun(row: integer|nil): Lib.Pick.Place|nil
+---@field preview fun(row: integer|nil): Lib.Pick.PlacePreview
+---@field open fun(row: integer|nil, how: string, leave: Lib.Pick.Leave, win?: integer): boolean False and a message: nothing was opened, `leave` was not called.
+---@field quickfix fun(rows: integer[], o: { title: string, text: fun(row: integer): string, add?: boolean, win?: integer }, leave: Lib.Pick.Leave): boolean `win`: its location list.
+
+---What the actions of an engine need of a list with places.
+---@class Lib.Pick.PlaceCtx
+---@field places Lib.Pick.Places
+---@field text fun(row: integer): string
+---@field title string
+---@field leave Lib.Pick.Leave
+
+---@class Lib.Pick.TelescopePlaces: Lib.Pick.PlaceCtx
+---@field row fun(entry: table): integer
+---@field close fun()
+
+---@class Lib.Pick.SnacksPlaces: Lib.Pick.PlaceCtx
+---@field row fun(item: table): integer
+---@field close fun(picker: table)
+
+---@class Lib.Pick.FzfPlaces: Lib.Pick.PlaceCtx
+---@field rows fun(selected: string[]|nil): integer[]
 
 ---What an adapter of `lib.nvim.pick.engines` opens.
 ---@class Lib.Pick.EngineCall
@@ -88,6 +138,8 @@
 ---@field rows { index: integer, shown: string, ordinal: string }[]
 ---@field keys { key: string, desc: string, run: fun(sel: Lib.Pick.Selection) }[]
 ---@field choose fun(index: integer|nil, marked: integer[], run?: fun(sel: Lib.Pick.Selection)) A row was chosen, with `run` by a key. Nil: nothing was there to choose.
+---@field places? Lib.Pick.Places With `location`.
+---@field leave Lib.Pick.Leave
 ---@field closed fun() The list is gone; a dismissal when nothing was chosen.
 
 ---@class Lib.Pick.EngineView
@@ -100,6 +152,7 @@
 ---@field calls { op: string, args: any[], opts: table, done?: boolean }[]
 ---@field choose fun(self: Lib.Pick.Fake, idx: integer) Answer the latest `select`.
 ---@field pick fun(self: Lib.Pick.Fake, item: any) Answer the latest list, files, grep, smart or builtin call.
+---@field leave fun(self: Lib.Pick.Fake, how: Lib.Pick.How) End the latest list as a key does that opens the place of a row.
 ---@field cancel fun(self: Lib.Pick.Fake) Cancel the latest open call.
 ---@field engines fun(self: Lib.Pick.Fake, state: table<string, boolean|string>) Which engines are there for a call that names one: `true`, or `false` or a reason. One that is not listed is there.
 ---@field restore fun(self: Lib.Pick.Fake) Unregister it.

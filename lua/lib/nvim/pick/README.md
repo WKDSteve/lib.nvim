@@ -63,6 +63,55 @@ pick.available("files")        -- quiet, never an error; pick.available() names 
 `sel` (in `on_select` and actions) is `{ current, marked, items }`: `items` is
 the marked items, else the current one.
 
+### Places: `location`
+
+`location(item)` says where an item is: `{ file =, lnum =, col = }` (both from 1,
+`col` in bytes) or nil. The list then has a preview of the file at that line, and
+the engine's own keys for a split, a tab and the quickfix list work on its rows.
+`<CR>` stays `on_select`.
+
+```lua
+pick.list({
+  engine = "telescope",
+  title = "Symbols",
+  items = symbols,
+  format = function(s) return s.name end,
+  location = function(s) return { file = s.path, lnum = s.line } end,
+  on_select = function(s) jump(s) end,
+  on_cancel = function(how) if not how then notify("nothing chosen") end end,
+})
+```
+
+* **The end of the call.** Such a key ends it like a dismissal, with one call of
+  `on_cancel`, which is told how: `"split"`, `"vsplit"`, `"tab"`, `"edit"`,
+  `"drop"`, `"tabdrop"`, `"quickfix"`, `"loclist"`. A real dismissal has no
+  argument. `on_select` is not called: lib.nvim opens the file itself, after
+  `on_cancel`; the quickfix list is filled before it. An `on_cancel` that opens
+  another list has to look at `how` first.
+* **The keys are the engine's**, also where the user has put them elsewhere:
+  the actions are taken over, not the keys. A key in `actions` of the call wins.
+
+  | | split, tab | quickfix and location list |
+  | --- | --- | --- |
+  | telescope | every `select_*` and `file_*` action, the row under the cursor | `send_*`, `add_*`, `smart_*`: marked or all shown rows |
+  | snacks | `split`, `vsplit`, `tab`, `drop`, `jump`, the row under the cursor | `qflist`, `qflist_all`, `loclist`: marked or all shown rows |
+  | fzf-lua | the keys of `actions.files` for a split, a tab; the first of marked rows | the keys for them there: marked rows, else the one under the cursor |
+  | kit | none, a preview only | none |
+
+* **The file is a real name**: nothing in it is expanded, a leading `~/` neither.
+  A relative one is taken from the working directory the list was opened in. No
+  engine is handed it. A line or column out of the file is the nearest one.
+* **A file on another computer** ([`fs.foreign_host`](../fs/foreign_host/README.md);
+  the computer of the working directory and of the current file is none) is not
+  looked at by the preview, which says so, and is left out of a quickfix list,
+  with a message. A key for a split asks first. While the question is open, the
+  user may go on: when the window is gone or shows something else, nothing opens.
+* **Nothing to open** (no place, a file that is not there): a message, and the
+  list stays. fzf is gone by then: there the call is dismissed.
+* `preview` of the call, where it can be had, takes the place of this one.
+* A provider that knows it has `location = true`; with another one the option
+  counts for nothing. `pick.available("location")` says so beforehand.
+
 ### A named engine
 
 `list` and `select` take `engine`: one name, or a list in the order of
@@ -99,7 +148,8 @@ pick.serves({ "snacks", "native" }, "select")
 
 The adapters of lib.nvim have the title, query, cursor row, marks, actions that
 close the list, and `text` beside `format`. `set_items` opens the list again:
-cursor and typed words stay, marks are gone. They have **no** preview, no items
+cursor and typed words stay, marks are gone. They have **no** preview but that of
+a [`location`](#places-location), no items
 from a producer, no `selectable`, no `marked_keys` and no action with
 `close = false`: such a call is not served without pickers.nvim, and the reason
 says so. fzf-lua matches the shown text only (`text` does not count beside a
@@ -140,6 +190,7 @@ local off = pick.register("pickers", {
   list = function(opts) return handle end,
   builtin = function(name, opts) return true end,   -- false/nil: the fallback tries
   available = function(what) return true end,       -- optional
+  location = true,                                  -- optional: its `list` knows `location`
   serves = function(engine, op) return true end,    -- optional: false and why; nil for a name it does not know
 })
 ```
@@ -147,6 +198,11 @@ local off = pick.register("pickers", {
 With `serves`, `list` and `select` get calls with `opts.engine`, always one
 name. They open that engine or return `nil`/`false` and why. A provider without
 `serves` never sees such a call: lib.nvim answers it itself.
+
+A provider with adapters of its own finds the places of the rows in
+`lib.nvim.pick.engines.place`, and what an engine does with them in
+`place_actions` and the preview beside it of `lib.nvim.pick.engines.telescope`,
+`.snacks` and `.fzf_lua`.
 
 A provider holds only what it can serve. The last registration answers. A
 provider function that throws is reported once and the fallback answers. A
@@ -156,7 +212,8 @@ same place** (`cursor_key`, `marked_keys` in the options it receives).
 ### Tests and health
 
 `pick.testing.fake()` registers a recording stand-in: `fake.calls`,
-`fake:choose(idx)`, `fake:pick(item)`, `fake:cancel()`, `fake:restore()`. No
+`fake:choose(idx)`, `fake:pick(item)`, `fake:cancel()`, `fake:leave("vsplit")` (a
+key that opens the place of a row), `fake:restore()`. No
 `package.loaded` hacks. Every engine is there for it, unless
 `fake:engines({ telescope = "not installed" })` says otherwise; the name that
 answered is in `fake.calls[n].opts.engine`.
