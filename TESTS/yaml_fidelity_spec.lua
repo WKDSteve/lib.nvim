@@ -265,6 +265,16 @@ return function(H)
   eq(yaml.encode(doc), "- !!str x\n- [1, 2]\n- True\n- .inf", "moved items are not quoted")
   doc[1] = "[3]"
   eq(yaml.encode(doc), "- [3]\n- [1, 2]\n- True\n- .inf", "a new flow text in a decoded document")
+  -- a new string that only looks like flow or tag text is quoted
+  for _, text in ipairs({ "[a", "{a", "!t |", "!x &y", "!t 'x' y", "? [a" }) do
+    local decoded = yaml.simple_parse("k: 1\nl:\n  - 2")
+    decoded.k, decoded.l[1] = text, text
+    local again, why = yaml.simple_parse(yaml.encode(decoded))
+    ok(again ~= nil, text .. ": reads back (" .. tostring(why) .. ")")
+    eq(again and again.k, text, text .. ": as a value")
+    eq(again and again.l[1], text, text .. ": as a list item")
+  end
+
   -- a part of a decoded document keeps what was read, too
   local part = yaml.simple_parse("a:\n  b: [1]\n  !c: 2").a
   eq(yaml.encode(part), "!c: 2\nb: [1]", "subtree keeps its source spelling")
