@@ -21,6 +21,77 @@ local function fzf_key(key)
     .. (NAMES[rest] or rest)
 end
 
+---fzf-lua's keys for a split, a tab and the quickfix list in a list of files (`actions.files` of the user's setup),
+---for the rows of one list. fzf is gone when one of them runs: a row without a file ends the call as a dismissal, and
+---of several marked rows a split opens the first.
+---@param ctx Lib.Pick.FzfPlaces
+---@return table<string, fun(selected: string[])>
+function M.place_actions(ctx)
+  local own = require("fzf-lua.actions")
+  local how = {
+    [own.file_split] = "split",
+    [own.file_vsplit] = "vsplit",
+    [own.file_tabedit] = "tab",
+  }
+  local lists = { [own.file_sel_to_qf] = "quickfix", [own.file_sel_to_ll] = "loclist" }
+  local globals = require("fzf-lua.config").globals
+  local bound = {}
+  for key, action in pairs(globals.actions and globals.actions.files or {}) do
+    local fn = type(action) == "table" and (action.fn or action[1]) or action
+    if type(key) == "string" and fn then
+      if how[fn] then
+        bound[key] = function(selected)
+          local rows = ctx.rows(selected)
+          if rows[1] then
+            ctx.places.open(rows[1], how[fn], ctx.leave)
+          end
+        end
+      elseif lists[fn] then
+        bound[key] = function(selected)
+          local win = lists[fn] == "loclist" and vim.api.nvim_get_current_win() or nil
+          local filled = ctx.places.quickfix(ctx.rows(selected), {
+            title = ctx.title,
+            text = ctx.text,
+            win = win,
+          }, ctx.leave)
+          if filled then
+            vim.cmd(win and "botright lopen" or "botright copen")
+          end
+        end
+      end
+    end
+  end
+  return bound
+end
+
+---The preview of the place of a row, in a window of the editor.
+---@param ctx Lib.Pick.FzfPlaces
+---@return table previewer
+function M.place_previewer(ctx)
+  local place = require("lib.nvim.pick.engines.place")
+  return {
+    _ctor = function()
+      local previewer = require("fzf-lua.previewer.builtin").base:extend()
+      -- the buffer before stays until the next one is filled
+      function previewer:should_clear_preview()
+        return false
+      end
+      function previewer:populate_preview_buf(line)
+        local desc = ctx.places.preview(ctx.rows({ line })[1])
+        local buf = self:get_tmp_buffer()
+        self:set_preview_buf(buf)
+        if not vim.api.nvim_buf_is_valid(buf) then
+          return
+        end
+        place.draw(self.win.preview_winid, buf, desc)
+        self.win:update_preview_title(" " .. desc.title .. " ")
+        self.win:update_preview_scrollbar()
+      end
+      return previewer
+    end,
+  }
+end
+
 ---@param call Lib.Pick.EngineCall
 ---@return Lib.Pick.EngineView
 function M.open(call)
@@ -30,17 +101,35 @@ function M.open(call)
     lines[i] = row.shown .. "\t" .. i
   end
 
+  ---@param selected string[]|nil
+  ---@return integer[]
+  local function rows_of(selected)
+    local rows = {}
+    for _, line in ipairs(selected or {}) do
+      rows[#rows + 1] = tonumber(line:match("\t(%d+)$"))
+    end
+    table.sort(rows)
+    return rows
+  end
   local function chooser(run)
     return function(selected)
-      local places = {}
-      for _, line in ipairs(selected or {}) do
-        places[#places + 1] = tonumber(line:match("\t(%d+)$"))
-      end
-      table.sort(places)
+      local places = rows_of(selected)
       call.choose(places[1], #places > 1 and places or {}, run)
     end
   end
-  local actions = { ["default"] = chooser() }
+  local places = call.places
+    and {
+      places = call.places,
+      rows = rows_of,
+      text = function(row)
+        return call.rows[row].shown
+      end,
+      title = call.title,
+      leave = call.leave,
+    }
+  local actions = places and M.place_actions(places) or {}
+  -- one of the caller's, or <CR>, is the caller's
+  actions["enter"], actions["default"] = nil, chooser()
   for _, key in ipairs(call.keys) do
     actions[fzf_key(key.key)] = chooser(key.run)
   end
@@ -54,6 +143,7 @@ function M.open(call)
       ["--delimiter"] = "\\t",
       ["--with-nth"] = "1",
     },
+    previewer = places and M.place_previewer(places) or nil,
     keymap = call.cursor and { fzf = { load = ("pos(%d)"):format(call.cursor) } } or nil,
     winopts = {
       on_create = function()

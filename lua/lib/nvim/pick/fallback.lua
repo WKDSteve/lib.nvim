@@ -142,7 +142,17 @@ function M.list(opts)
   end
 
   local preview
-  if opts.preview then
+  local places = not opts.preview and opts.location
+  if places then
+    local item_at
+    local drawer = require("lib.nvim.pick.engines.place").new(places, function()
+      return item_at
+    end)
+    preview = function(item, surface)
+      item_at = item
+      draw_preview(surface, drawer.preview(1))
+    end
+  elseif opts.preview then
     preview = function(item, surface)
       local desc = opts.preview(item, surface)
       if type(desc) == "table" then

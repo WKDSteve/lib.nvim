@@ -29,6 +29,104 @@ local function marks_only_matches(sorter)
   }, { __index = sorter })
 end
 
+---Telescope's own actions for a split, a tab and the quickfix list, for the rows of one list. The actions are
+---replaced, not their default keys: a key of the user on one of them does the same. Call it in `attach_mappings`.
+---@param prompt integer
+---@param ctx Lib.Pick.TelescopePlaces
+function M.place_actions(prompt, ctx)
+  local actions = require("telescope.actions")
+  local set = require("telescope.actions.set")
+  local state = require("telescope.actions.state")
+  local refused = false
+
+  local function mine(bufnr)
+    return bufnr == prompt
+  end
+  local function leave(how, run)
+    local left = ctx.leave(how, run)
+    if left then
+      ctx.close()
+    end
+    return left
+  end
+  ---@param picker table
+  ---@param marked boolean
+  ---@return integer[]
+  local function rows_of(picker, marked)
+    local rows = {}
+    if marked then
+      for _, entry in ipairs(picker:get_multi_selection()) do
+        rows[#rows + 1] = ctx.row(entry)
+      end
+      table.sort(rows)
+    else
+      for entry in picker.manager:iter() do
+        rows[#rows + 1] = ctx.row(entry)
+      end
+    end
+    return rows
+  end
+
+  -- every one of them ends here: `select_vertical`, `file_split`, `select_drop`, ...
+  set.edit:replace_if(mine, function(bufnr, how)
+    local picker = state.get_current_picker(bufnr)
+    local entry = picker and picker:get_selection()
+    if entry then
+      ctx.places.open(ctx.row(entry), how, leave)
+    end
+  end)
+  for _, target in ipairs({ "qflist", "loclist" }) do
+    for _, verb in ipairs({ "send", "add" }) do
+      for _, which in ipairs({ "", "selected_", "smart_" }) do
+        local name = which == "smart_" and ("smart_%s_to_%s"):format(verb, target)
+          or ("%s_%sto_%s"):format(verb, which, target)
+        actions[name]:replace_if(mine, function(bufnr)
+          local picker = state.get_current_picker(bufnr)
+          local marked = which == "selected_"
+            or which == "smart_" and #picker:get_multi_selection() > 0
+          refused = not ctx.places.quickfix(rows_of(picker, marked), {
+            title = ("%s (%s)"):format(ctx.title, picker:_get_prompt()),
+            text = ctx.text,
+            add = verb == "add",
+            win = target == "loclist" and picker.original_win_id or nil,
+          }, leave)
+          vim.schedule(function()
+            refused = false
+          end)
+        end)
+      end
+    end
+    -- the second half of telescope's own key: nothing was put there, so nothing is to be seen there
+    actions["open_" .. target]:replace_if(function(bufnr)
+      return mine(bufnr) and refused
+    end, function() end)
+  end
+end
+
+---The preview of the place of a row.
+---@param ctx Lib.Pick.TelescopePlaces
+---@return table
+function M.place_previewer(ctx)
+  local place = require("lib.nvim.pick.engines.place")
+  return require("telescope.previewers").new_buffer_previewer({
+    title = "File Preview",
+    dyn_title = function(_, entry)
+      return ctx.places.preview(ctx.row(entry)).title
+    end,
+    define_preview = function(self, entry)
+      local desc = ctx.places.preview(ctx.row(entry))
+      local win, buf = self.state.winid, self.state.bufnr
+      place.draw(win, buf, desc)
+      -- telescope shows the buffer in the next step
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(buf) then
+          place.show_line(win, buf, desc.line)
+        end
+      end)
+    end,
+  })
+end
+
 ---@param call Lib.Pick.EngineCall
 ---@return Lib.Pick.EngineView
 function M.open(call)
@@ -63,6 +161,21 @@ function M.open(call)
     close()
   end
 
+  ---@type Lib.Pick.TelescopePlaces|nil
+  local places = call.places
+    and {
+      places = call.places,
+      row = function(entry)
+        return entry.value.index
+      end,
+      text = function(row)
+        return call.rows[row].shown
+      end,
+      title = call.title,
+      leave = call.leave,
+      close = close,
+    }
+
   require("telescope.pickers")
     .new({}, {
       prompt_title = call.title,
@@ -75,7 +188,7 @@ function M.open(call)
         end,
       }),
       sorter = marks_only_matches(require("telescope.config").values.generic_sorter({})),
-      previewer = false,
+      previewer = places and M.place_previewer(places) or false,
       attach_mappings = function(bufnr, map)
         prompt = bufnr
         require("lib.nvim.bindings.autocmd").create("BufWipeout", call.closed, {
@@ -86,6 +199,9 @@ function M.open(call)
         actions.select_default:replace(function()
           choose()
         end)
+        if places then
+          M.place_actions(bufnr, places)
+        end
         for _, key in ipairs(call.keys) do
           map({ "i", "n" }, key.key, function()
             choose(key.run)

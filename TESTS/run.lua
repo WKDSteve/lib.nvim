@@ -104,6 +104,8 @@ local specs = {
   "pick_engine_real_telescope_spec.lua",
   "pick_engine_real_snacks_spec.lua",
   "pick_engine_real_fzf_spec.lua",
+  "pick_location_spec.lua",
+  "pick_location_real_spec.lua",
   "pick_core_query_spec.lua",
   "pick_core_fzf_spec.lua",
   "pick_core_topk_spec.lua",

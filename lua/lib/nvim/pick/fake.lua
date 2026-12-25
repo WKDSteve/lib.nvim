@@ -42,6 +42,7 @@ function M.new(pick)
   end
 
   local provider = {
+    location = true,
     serves = function(engine)
       local state = there[engine]
       if state == nil or state == true then
@@ -130,6 +131,20 @@ function M.new(pick)
     )
     call.done = true
     call.on_select(item, { current = item, marked = {}, items = { item } })
+  end
+
+  ---End the latest list as a key of an engine does that opens the place of a row: `on_cancel(how)`. Opens nothing.
+  ---@param how string  `"split"`, `"vsplit"`, `"tab"`, `"quickfix"`, ...
+  function fake:leave(how)
+    local call = assert(pending({ "list" }), "pick fake: no list waits for an answer")
+    assert(
+      call.opts.location,
+      "pick fake: this list has no `location`, such a key does nothing in it"
+    )
+    call.done = true
+    if call.on_cancel then
+      call.on_cancel(how)
+    end
   end
 
   ---Cancel the latest open call.
