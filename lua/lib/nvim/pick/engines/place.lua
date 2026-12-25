@@ -216,6 +216,42 @@ function M.new(location, item_at)
     }
   end
 
+  ---Call `yes` once the user has agreed to the other computer `loc` is on.
+  ---@param loc Lib.Pick.Place
+  ---@param yes fun()
+  local function ask(loc, yes)
+    require("lib.nvim.fs.open.ask_program")(
+      loc.file,
+      function()
+        yes()
+        return true
+      end,
+      say,
+      {
+        own = own,
+        -- by the text alone, as `foreign_host` does, on every system
+        system = "windows",
+        computer_only = true,
+      }
+    )
+  end
+
+  function places.reach(row, run)
+    local loc = places.at(row)
+    if not loc then
+      say("this row is no file, nothing was done")
+      return false
+    end
+    if loc.host then
+      ask(loc, function()
+        run(loc)
+      end)
+    else
+      run(loc)
+    end
+    return true
+  end
+
   function places.open(row, how, leave, win)
     local loc = places.at(row)
     if not loc then
@@ -235,29 +271,17 @@ function M.new(location, item_at)
         return open_now(loc, cmd, mods)
       end
       local from, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
-      require("lib.nvim.fs.open.ask_program")(
-        loc.file,
-        function()
-          -- the user may have gone on until the answer
-          if not api.nvim_win_is_valid(from) or api.nvim_win_get_buf(from) ~= buf then
-            say(
-              "the window was closed or shows another file by now, not opened: "
-                .. vim.fn.strtrans(loc.file)
-            )
-            return false
-          end
-          api.nvim_set_current_win(from)
-          open_now(loc, cmd, mods)
-          return true
-        end,
-        say,
-        {
-          own = own,
-          -- by the text alone, as `foreign_host` does, on every system
-          system = "windows",
-          computer_only = true,
-        }
-      )
+      ask(loc, function()
+        -- the user may have gone on until the answer
+        if not api.nvim_win_is_valid(from) or api.nvim_win_get_buf(from) ~= buf then
+          return say(
+            "the window was closed or shows another file by now, not opened: "
+              .. vim.fn.strtrans(loc.file)
+          )
+        end
+        api.nvim_set_current_win(from)
+        open_now(loc, cmd, mods)
+      end)
     end) == true
   end
 

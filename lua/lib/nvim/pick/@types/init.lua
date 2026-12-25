@@ -116,6 +116,7 @@
 ---@class Lib.Pick.Places
 ---@field at fun(row: integer|nil): Lib.Pick.Place|nil
 ---@field preview fun(row: integer|nil): Lib.Pick.PlacePreview
+---@field reach fun(row: integer|nil, run: fun(loc: Lib.Pick.Place)): boolean For an action that needs the file and does not open it here: `run` at once, after a yes for one on another computer, and never for a no. The question takes the focus: close the list before when `at(row).host` is there. False and a message: no place.
 ---@field open fun(row: integer|nil, how: string, leave: Lib.Pick.Leave, win?: integer): boolean False and a message: nothing was opened, `leave` was not called.
 ---@field quickfix fun(rows: integer[], o: { title: string, text: fun(row: integer): string, add?: boolean, win?: integer }, leave: Lib.Pick.Leave): boolean `win`: its location list.
 

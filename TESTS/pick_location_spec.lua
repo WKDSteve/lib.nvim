@@ -208,6 +208,25 @@ return function(H)
           has(said[#said], "not there, nothing was opened")
           eq(api.nvim_buf_get_name(0), "")
 
+          -- an action that takes the place itself
+          local reached = {}
+          local function run(loc)
+            reached[#reached + 1] = loc.file
+          end
+          reset()
+          looked = {}
+          eq(places.reach(1, run), true)
+          eq({ #asked, reached, looked }, { 1, {}, {} }, "it is asked about before")
+          answer(false)
+          eq({ reached, looked }, { {}, {} }, "a no")
+          answer(true)
+          eq(#reached, 1, "a yes")
+          eq(places.reach(4, run), true)
+          eq({ #asked, reached[2] }, { 1, dir .. "/b.lua" }, "a file on this one: at once")
+          eq(places.reach(6, run), false)
+          eq(#reached, 2)
+          has(said[#said], "this row is no file, nothing was done")
+
           -- the answer comes when the user is elsewhere, or the window is gone
           for _, away in ipairs({ "new | only", "edit elsewhere" }) do
             reset()
