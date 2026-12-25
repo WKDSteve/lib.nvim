@@ -216,7 +216,7 @@ end
 ---@param node Lib.Patterns.Detect.Node
 ---@return string
 function M.name_of(src, node)
-  return function_name({ src = src }, node)
+  return function_name({ src = src, root = node, file_locals = {}, funcs = {} }, node)
 end
 
 ---Parse-time facts shared by all detectors of one file.
