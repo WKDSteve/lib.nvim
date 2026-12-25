@@ -407,6 +407,44 @@ return function(H)
       ended({ log = { "cancel nil" }, wins = 1, at = " 1 0" }, "nothing for the quickfix list")
       eq(list().title, "kept", name)
 
+      -- without `location`: nothing is opened that is named like a row, nothing is listed that is no file
+      for key, does in pairs({
+        [engine.split] = { telescope = "no file", snacks = "select" },
+        ["<C-v>"] = { telescope = "no file", snacks = "select" },
+        ["<C-t>"] = { telescope = "no file", snacks = "select" },
+        ["<M-z>"] = { telescope = "no file", snacks = "select" },
+        ["<M-y>"] = { telescope = "no file", snacks = "select" },
+        ["<M-l>"] = {
+          telescope = "nothing to put in the location",
+          snacks = "nothing to put in the location",
+        },
+        [engine.quickfix] = {
+          telescope = "nothing to put in the quickfix",
+          snacks = "nothing to put in the quickfix",
+        },
+      }) do
+        open("{ location = false, cursor_key = 1 }")
+        lua("_G.KEEP()")
+        keys(key)
+        if does[name] == "select" then
+          ended({ log = { "select 1" }, wins = 1, at = " 1 0" }, "without location: " .. key)
+        else
+          if does[name] then
+            wait("the reason for " .. key, "return #_G.SAID >= 1")
+            ok(lua("return _G.SAID[1]"):find(does[name], 1, true), lua("return _G.SAID[1]"))
+          end
+          vim.wait(200)
+          eq(
+            lua("return { #_G.LOG, _G.floats() > 0, _G.state().wins, #_G.SAID }"),
+            { 0, true, 1, does[name] and 1 or 0 },
+            name .. ": the list stays after " .. key
+          )
+          keys("<C-c>")
+          ended({ log = { "cancel nil" }, wins = 1, at = " 1 0" }, "without location: " .. key)
+        end
+        eq(list().title, "kept", name .. ": the quickfix list after " .. key)
+      end
+
       -- brought back by its engine: it is over
       if engine.resume then
         open("{ cursor_key = 1 }")

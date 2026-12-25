@@ -161,20 +161,20 @@ function M.open(call)
     close()
   end
 
-  ---@type Lib.Pick.TelescopePlaces|nil
-  local places = call.places
-    and {
-      places = call.places,
-      row = function(entry)
-        return entry.value.index
-      end,
-      text = function(row)
-        return call.rows[row].shown
-      end,
-      title = call.title,
-      leave = call.leave,
-      close = close,
-    }
+  ---@type Lib.Pick.TelescopePlaces
+  local places = {
+    -- without places the actions say so: telescope would open a file named like the text of the row
+    places = call.places or require("lib.nvim.pick.engines.place").none(),
+    row = function(entry)
+      return entry.value.index
+    end,
+    text = function(row)
+      return call.rows[row].shown
+    end,
+    title = call.title,
+    leave = call.leave,
+    close = close,
+  }
 
   require("telescope.pickers")
     .new({}, {
@@ -188,7 +188,7 @@ function M.open(call)
         end,
       }),
       sorter = marks_only_matches(require("telescope.config").values.generic_sorter({})),
-      previewer = places and M.place_previewer(places) or false,
+      previewer = call.places and M.place_previewer(places) or false,
       attach_mappings = function(bufnr, map)
         prompt = bufnr
         require("lib.nvim.bindings.autocmd").create("BufWipeout", call.closed, {
@@ -199,9 +199,7 @@ function M.open(call)
         actions.select_default:replace(function()
           choose()
         end)
-        if places then
-          M.place_actions(bufnr, places)
-        end
+        M.place_actions(bufnr, places)
         for _, key in ipairs(call.keys) do
           map({ "i", "n" }, key.key, function()
             choose(key.run)

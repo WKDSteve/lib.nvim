@@ -9,6 +9,9 @@ local M = {}
 ---A list was closed in this very tick: its `:stopinsert` is still to come and would hit the list that replaces it.
 local closing = false
 
+---The actions of snacks that cannot do without a file.
+local NEEDS_FILE = { jump = true, edit = true, qflist = true, qflist_all = true, loclist = true }
+
 ---The actions of snacks for a split, a tab and the quickfix list, for the rows of one list. By their names, so a key
 ---of the user on one of them does the same.
 ---@param ctx Lib.Pick.SnacksPlaces
@@ -114,24 +117,27 @@ function M.open(call)
     keys[key.key] = { name, mode = { "i", "n" }, desc = key.desc }
   end
 
-  local places ---@type Lib.Pick.SnacksPlaces|nil
-  if call.places then
-    places = {
-      places = call.places,
-      row = function(item)
-        return item.row
-      end,
-      text = function(row)
-        return call.rows[row].shown
-      end,
-      title = call.title,
-      leave = call.leave,
-      close = function(picker)
-        keep_cursor()
-        picker:close()
-      end,
-    }
-    actions = vim.tbl_extend("keep", actions, M.place_actions(places))
+  ---@type Lib.Pick.SnacksPlaces
+  local places = {
+    places = call.places or require("lib.nvim.pick.engines.place").none(),
+    row = function(item)
+      return item.row
+    end,
+    text = function(row)
+      return call.rows[row].shown
+    end,
+    title = call.title,
+    leave = call.leave,
+    close = function(picker)
+      keep_cursor()
+      picker:close()
+    end,
+  }
+  for name, action in pairs(M.place_actions(places)) do
+    -- without places a key for a split or a tab is <CR> to snacks; the others raise, or list rows that are no files
+    if not actions[name] and (call.places or NEEDS_FILE[name]) then
+      actions[name] = action
+    end
   end
 
   local again = closing
@@ -157,8 +163,8 @@ function M.open(call)
       return { { item.shown } }
     end,
     -- with places as snacks shows files, else without room for a preview
-    layout = not places and { preset = "select" } or nil,
-    preview = places and M.place_preview(places) or nil,
+    layout = not call.places and { preset = "select" } or nil,
+    preview = call.places and M.place_preview(places) or nil,
     main = { current = true },
     -- without rows it would not open, and nothing would report its end
     show_empty = true,
