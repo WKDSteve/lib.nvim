@@ -11,13 +11,42 @@
 require("lib.nvim.pick.@types")
 
 local fallback = require("lib.nvim.pick.fallback")
-local once = fallback.once
 
 local M = {}
 
 ---@return table  # lib.nvim.pick.engines, loaded by the first call that names an engine
 local function engines()
   return require("lib.nvim.pick.engines")
+end
+
+---The one end of a call, for its `on_select` and its `on_cancel`. A second answer is not passed on: the user is told,
+---because an engine can bring a list back that is over. A dismissal after the end is nothing to tell.
+---@return fun(on_answer: function|nil): function answer
+---@return fun(on_cancel: function|nil): function cancel
+local function one_end()
+  local ended = false
+  local function answer(fn)
+    return function(...)
+      if ended then
+        return require("lib.nvim.pick.engines.closing").answered_before()
+      end
+      ended = true
+      if fn then
+        fn(...)
+      end
+    end
+  end
+  local function cancel(fn)
+    return function()
+      if not ended then
+        ended = true
+        if fn then
+          fn()
+        end
+      end
+    end
+  end
+  return answer, cancel
 end
 
 ---@type { name: string, provider: Lib.Pick.Provider }[]
@@ -93,7 +122,16 @@ end
 ---@return string|nil reason
 function M.select(items, opts, on_choice)
   opts = opts or {}
-  local done = once(on_choice)
+  local answer, cancel = one_end()
+  local chosen, dismissed = answer(on_choice), cancel(function()
+    on_choice(nil, nil)
+  end)
+  local function done(item, idx)
+    if item == nil then
+      return dismissed()
+    end
+    chosen(item, idx)
+  end
   if opts.engine ~= nil then
     local entry = active()
     return engines().select(items, opts, done, entry and entry.provider)
@@ -114,22 +152,8 @@ end
 ---@param opts? Lib.Pick.FilesOpts
 local function find(op, opts)
   opts = vim.deepcopy(opts or {}, true)
-  local on_select, on_cancel = opts.on_select, opts.on_cancel
-  local done_select, done_cancel = once(on_select), once(on_cancel)
-  -- one end only, whichever comes first
-  local ended = false
-  opts.on_select = function(...)
-    if not ended then
-      ended = true
-      done_select(...)
-    end
-  end
-  opts.on_cancel = function()
-    if not ended then
-      ended = true
-      done_cancel()
-    end
-  end
+  local answer, cancel = one_end()
+  opts.on_select, opts.on_cancel = answer(opts.on_select), cancel(opts.on_cancel)
   local fn = served(op)
   if fn then
     local ok, err = pcall(fn, opts)
@@ -170,6 +194,7 @@ end
 local function provider_list(provider_list_fn, opts)
   local generation = 0 -- a list that was replaced must not end the one that replaced it, however late it tells
   local ended = false
+  local told = false -- ended by an answer or a dismissal, not by the caller
   local on_select, on_cancel = opts.on_select, opts.on_cancel
   local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
   local title = opts.title
@@ -182,9 +207,12 @@ local function provider_list(provider_list_fn, opts)
     o.items = open_opts and open_opts.items or opts.items
     o.on_select = function(...)
       if ended or mine ~= generation then
+        if told and mine == generation then
+          require("lib.nvim.pick.engines.closing").answered_before()
+        end
         return
       end
-      ended = true
+      ended, told = true, true
       if on_select then
         on_select(...)
       end
@@ -193,7 +221,7 @@ local function provider_list(provider_list_fn, opts)
       if ended or mine ~= generation then
         return
       end
-      ended = true
+      ended, told = true, true
       if on_cancel then
         on_cancel()
       end
@@ -372,31 +400,18 @@ end
 ---@return boolean opened
 function M.builtin(name, opts)
   opts = opts or {}
-  local ended = false
-  local on_confirm, on_cancel = opts.on_confirm, opts.on_cancel
+  local answer, cancel = one_end()
   local o = vim.tbl_extend("force", {}, opts)
-  if on_confirm then
-    o.on_confirm = function(...)
-      if not ended then
-        ended = true
-        on_confirm(...)
-      end
-    end
+  if opts.on_confirm then
+    o.on_confirm = answer(opts.on_confirm)
   end
-  o.on_cancel = function()
-    if not ended then
-      ended = true
-      if on_cancel then
-        on_cancel()
-      end
-    end
-  end
+  o.on_cancel = cancel(opts.on_cancel)
   local entry = active()
   if entry and type(entry.provider.builtin) == "function" then
     local serves = true
     if type(entry.provider.available) == "function" then
-      local ok, answer = pcall(entry.provider.available, "builtin:" .. name)
-      serves = ok and answer ~= false
+      local ok, there = pcall(entry.provider.available, "builtin:" .. name)
+      serves = ok and there ~= false
     end
     if serves then
       local ok, opened = pcall(entry.provider.builtin, name, o)

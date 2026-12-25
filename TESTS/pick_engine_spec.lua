@@ -466,6 +466,94 @@ return function(H)
     eq(told, 4, "in a terminal of the user: at once")
   end
 
+  -- ── a second answer to a call that is over ──────────────────────────────────
+  do
+    vim.wait(20) -- what the parts above have said on purpose is out by then
+    local notify, notes = vim.notify, {}
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.notify = function(text)
+      notes[#notes + 1] = text
+    end
+    ---@param want integer
+    local function said(want, msg)
+      vim.wait(50, function()
+        return #notes > want
+      end)
+      eq(#notes, want, msg .. ": " .. vim.inspect(notes))
+      ok(want == 0 or notes[1]:find("answered already", 1, true), tostring(notes[1]))
+      notes = {}
+    end
+    local got ---@type table
+    local function keep(o)
+      got = o
+    end
+    local off = pick.register("spec", {
+      select = function(_, _, on_choice)
+        got = { on_choice = on_choice }
+      end,
+      list = function(o)
+        got = o
+        return { close = function() end }
+      end,
+      files = keep,
+      grep = keep,
+      smart = keep,
+      builtin = function(_, o)
+        got = o
+      end,
+    })
+
+    log = {}
+    pick.select({ "a", "b" }, {}, function(item)
+      log[#log + 1] = tostring(item)
+    end)
+    got.on_choice("a", 1)
+    got.on_choice(nil, nil)
+    said(0, "select: a dismissal after the choice")
+    got.on_choice("b", 2)
+    said(1, "select: a second choice")
+    eq(log, { "a" })
+
+    for _, op in ipairs({ "files", "grep", "smart", "list", "builtin" }) do
+      local open = op == "builtin"
+          and function(o)
+            o.on_confirm = o.on_select
+            pick.builtin("x", o)
+          end
+        or pick[op]
+      local answer = op == "builtin" and "on_confirm" or "on_select"
+      open(ends({}))
+      got[answer]("a", { items = { "a" } })
+      got.on_cancel()
+      said(0, op .. ": one answer, and the end of its window")
+      got[answer]("b", { items = { "b" } })
+      said(1, op .. ": a second answer")
+      eq(#log, 1, op .. ": one end")
+      open(ends({}))
+      got.on_cancel()
+      got.on_cancel()
+      said(0, op .. ": dismissed")
+      got[answer]("a", { items = { "a" } })
+      said(1, op .. ": an answer after the dismissal")
+      eq(#log, 1, op .. ": one end")
+    end
+
+    -- the caller ended or replaced it: no second answer
+    local handle = pick.list(ends({}))
+    local first = got
+    handle.set_items({ "c" })
+    first.on_cancel()
+    first.on_select("a", { items = { "a" } })
+    said(0, "list: the one that set_items replaced")
+    handle.close()
+    got.on_cancel()
+    got.on_select("c", { items = { "c" } })
+    said(0, "list: closed by the caller")
+    eq(log, {})
+    off()
+    vim.notify = notify
+  end
+
   -- ── the fake, and health ────────────────────────────────────────────────────
   do
     local fake = pick.testing.fake()

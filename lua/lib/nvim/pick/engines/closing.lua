@@ -48,6 +48,18 @@ function M.keep_cursor()
   end, LEAVE_WAIT_MS)
 end
 
+---Say that a choice or a key changed nothing: its list had its one end before, and an engine has brought it back
+---(`:Telescope resume`, `Snacks.picker.resume()`, `:FzfLua resume`). Only for something the user did in a list that
+---was answered or dismissed. A dismissal is no answer, and a list that its caller closed or replaced has had none.
+function M.answered_before()
+  vim.schedule(function()
+    vim.notify(
+      "lib.nvim.pick: this list has been answered already, nothing was done. Open it anew.",
+      vim.log.levels.WARN
+    )
+  end)
+end
+
 ---Call `fn` once the terminal mode of a closed list is over, at once when there is none. A list in a terminal is gone
 ---a moment before its mode is, and the end of that mode takes an Insert mode with it that was started by then.
 ---@param fn fun()
