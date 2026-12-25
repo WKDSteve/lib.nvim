@@ -28,7 +28,14 @@
 ---     a documented "calls back when finished" contract) should pass it.
 ---     Note this differs from `vim.ui.select`, which signals cancellation by
 ---     calling its single callback with `nil`.
+---   - Exactly one of the two is called, once. In kit's own chooser a pick is
+---     delivered after the list closed and Neovim reported the way back into
+---     the window under it (`lib.nvim.ui.kit.after_close`), never in the call
+---     that picked it. It is delivered also when another window or buffer
+---     became current in between, so a caller that acts on "the" window
+---     remembers which one it was when it asked.
 
+local after_close = require("lib.nvim.ui.kit.after_close")
 local chooser = require("lib.nvim.ui.kit.chooser")
 local hook = require("lib.nvim.ui.kit.hook")
 local modal = require("lib.nvim.ui.kit.modal")
@@ -184,15 +191,17 @@ function M.open(opts)
       if not on_select then
         return
       end
+      local picked = items[idx_or_idxs]
       if multi then
-        local mapped = {}
+        picked = {}
         for i, idx in ipairs(idx_or_idxs) do
-          mapped[i] = items[idx]
+          picked[i] = items[idx]
         end
-        on_select(mapped, idx_or_idxs)
-      else
-        on_select(items[idx_or_idxs], idx_or_idxs)
       end
+      -- Someone may wait for the answer, so it always comes, also when the focus changed in between.
+      after_close.run(function()
+        on_select(picked, idx_or_idxs)
+      end)
     end,
     multi_select = multi,
     title = title,

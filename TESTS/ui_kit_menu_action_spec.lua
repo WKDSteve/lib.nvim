@@ -187,7 +187,7 @@ return function(H)
       [[vim.api.nvim_create_autocmd("CursorMoved", { once = true, callback = function() error("x") end })]]
     )
     eq(pick(NOTE, "<CR>"), "closed line 5 n", "the typeahead was emptied")
-    lua("require('lib.nvim.ui.kit.menu')._run_waiting(1)")
+    lua("require('lib.nvim.ui.kit.after_close')._run_waiting(1)")
     eq(lua("return #_G.log"), 2, "a call that comes too late does nothing")
 
     -- ── a second pick before the first action ran ──────────────────────────
