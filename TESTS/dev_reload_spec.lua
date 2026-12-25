@@ -201,4 +201,37 @@ return function(H)
     pcall(vim.fn.delete, base, "rf")
     assert(test_ok, test_err)
   end
+
+  -- An own `lua_dir` that leads through a link: the buffer has the resolved name.
+  do
+    local base = vim.fn.tempname()
+    vim.fn.mkdir(base .. "/real/lua", "p")
+    base = vim.fs.normalize(assert(vim.uv.fs_realpath(base)), { expand_env = false })
+    local linked, why =
+      vim.uv.fs_symlink(base .. "/real", base .. "/link", { dir = true, junction = true })
+    if not linked then
+      print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
+    else
+      local reloaded = {}
+      local ran, err = pcall(function()
+        with_patched(reload, "module", function(name)
+          reloaded[#reloaded + 1] = name
+          return true
+        end, function()
+          reload.watch({ group = "dev_reload_spec_own_dir", lua_dir = base .. "/link/lua" })
+          for _, file in ipairs({ "/real/lua/sub/own.lua", "/real/outside.lua" }) do
+            vim.api.nvim_buf_delete(open_and_write(base .. file), { force = true })
+          end
+        end)
+      end)
+      pcall(vim.api.nvim_del_augroup_by_name, "dev_reload_spec_own_dir")
+      vim.fn.delete(base, "rf")
+      assert(ran, err)
+      eq(
+        table.concat(reloaded, ","),
+        "sub.own",
+        "watch(): an own lua_dir behind a link reloads its modules, and only those"
+      )
+    end
+  end
 end

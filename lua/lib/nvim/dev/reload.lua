@@ -47,7 +47,9 @@ end
 ---`stdpath("config")` is a symlink into a repo, that baked-in spelling never
 ---matched a buffer name in the *other* spelling, and a save silently reloaded
 ---nothing. `opts.lua_dir`, when given, is an explicit override with no
----connection to `stdpath("config")` and is honoured literally, as before.
+---connection to `stdpath("config")`. It fails the same way when it leads
+---through a link, so its resolved spelling counts as well -- looked up once,
+---here, and not for a folder on another computer.
 ---@param opts { lua_dir?: string, pattern?: string, group?: string }|nil
 ---  `lua_dir` -- the config's Lua root; default: resolved per save through
 ---  `lib.nvim.fs.stdpath_config_root`, which is `stdpath("config")/lua` for a
@@ -58,10 +60,18 @@ function M.watch(opts)
   opts = opts or {}
   local autocmd = require("lib.nvim.bindings.autocmd")
   local stdpath_config_root = require("lib.nvim.fs.stdpath_config_root")
-  local explicit_lua_dir = opts.lua_dir and (vim.fs.normalize(opts.lua_dir) .. "/") or nil
+  local literal = require("lib.nvim.fs.literal")
+  local explicit_lua_dir, explicit_real
+  if opts.lua_dir then
+    local dir = vim.fs.normalize(opts.lua_dir)
+    explicit_lua_dir = dir .. "/"
+    if not require("lib.nvim.fs.foreign_host")(dir) then
+      explicit_real = literal.normalize(require("lib.nvim.fs.normkey")(dir)) .. "/"
+    end
+  end
 
   autocmd.create("BufWritePost", function(args)
-    local abs = require("lib.nvim.fs.literal").normalize(vim.api.nvim_buf_get_name(args.buf))
+    local abs = literal.normalize(vim.api.nvim_buf_get_name(args.buf))
 
     local lua_dir = explicit_lua_dir
     if not lua_dir then
@@ -80,6 +90,9 @@ function M.watch(opts)
       lua_dir = root .. "/lua/"
     end
 
+    if explicit_real and abs:sub(1, #explicit_real) == explicit_real then
+      lua_dir = explicit_real
+    end
     if abs:sub(1, #lua_dir) ~= lua_dir then
       return
     end
