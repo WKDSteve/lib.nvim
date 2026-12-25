@@ -506,6 +506,7 @@ local specs = {
   "contract_ops_spec.lua",
   "contract_host_spec.lua",
   "cli_script_template_spec.lua",
+  "check_consumers_spec.lua",
   "min_version_spec.lua",
   "action_pins_spec.lua",
   "terminal_host_osc_spec.lua",
