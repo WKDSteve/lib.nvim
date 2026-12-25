@@ -85,6 +85,57 @@ return function(H)
     end)
     eq(sync_result, { "now", 2 }, "an answer given inside start is returned at once, all values")
 
+    -- below a C call inside the coroutine nothing can be suspended: an error, and no dialog is opened.
+    -- Neovim 0.13 runs an autocommand like that; `gsub` does on every version.
+    local below, below_err, went_on
+    async.run(function()
+      below, below_err = pcall(string.gsub, "x", "x", function()
+        async.confirm({ question = "Delete?" })
+      end)
+      went_on = async.confirm({ question = "Really?" })
+    end)
+    eq(below, false, "below a C call it raises")
+    ok(
+      tostring(below_err):find("cannot wait here", 1, true),
+      "and says why: " .. tostring(below_err)
+    )
+    ok(confirm.is_open(), "the coroutine goes on and can wait")
+    confirm.confirm()
+    eq(went_on, true, "and gets the answer")
+    confirm.close()
+
+    local started = false
+    async.run(function()
+      pcall(string.gsub, "x", "x", function()
+        async.await(function(deliver)
+          started = true
+          deliver()
+        end)
+      end)
+    end)
+    eq(started, false, "a refused start is not called")
+
+    local own
+    async.run(function()
+      string.gsub("x", "x", function()
+        async.run(function()
+          own = async.confirm({ question = "Own run?" })
+        end)
+      end)
+    end)
+    confirm.confirm()
+    eq(own, true, "a run of its own can wait there")
+
+    local isyieldable = coroutine.isyieldable
+    rawset(coroutine, "isyieldable", nil)
+    local without
+    async.run(function()
+      without = async.confirm({ question = "PUC?" })
+    end)
+    rawset(coroutine, "isyieldable", isyieldable)
+    confirm.confirm()
+    eq(without, true, "works in a Lua without coroutine.isyieldable")
+
     -- only the first delivery counts
     local second
     async.run(function()

@@ -468,7 +468,8 @@ kit.ask({ question = "File the answer?", on_answer = function(yes) end })
 open the dialog, suspend the coroutine and return the answer when the user gives it, while the editor
 keeps running. A dismissed dialog gives what its callback form gives (`false` / `nil`; input and form
 return `nil, true`). `kit.async.await(start)` is the building block for anything else. The functions
-raise outside a coroutine that `run` started; an error inside it is reported with its traceback.
+raise outside a coroutine that `run` started, and in an autocommand that such a coroutine triggers (there
+is nothing to suspend there: start a `run` of its own); an error inside it is reported with its traceback.
 
 ```lua
 kit.async.run(function()
