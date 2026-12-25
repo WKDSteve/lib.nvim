@@ -1,9 +1,10 @@
 # lib.nvim — Binding Cheatsheet
 
-Every user command and autocommand `lib.nvim` installs. This file is
-documentation only; the source of truth is `lua/lib/nvim_usrcmds/`
-(`usrcmds.lua`, `autocmds.lua`, `actions.lua`). A change there must be
-reflected here.
+The user commands, keymaps and autocommands `lib.nvim` installs, and the
+commands it creates when a caller asks for them. This file is documentation
+only; the source of truth for `:Lib` and the flat commands is
+`lua/lib/nvim_usrcmds/` (`usrcmds.lua`, `autocmds.lua`, `actions.lua`). A
+change there must be reflected here.
 
 `lib.nvim` is a library, not a feature plugin, so its binding surface is
 deliberately small and every part of it is opt-in.
@@ -25,8 +26,15 @@ claiming a key on their behalf, so `lua/lib/nvim_usrcmds/` has no
 split every plugin here uses.
 
 `lib.nvim.bindings.keymap` is a wrapper *for callers* around `vim.keymap.set`; it binds
-nothing itself. Every actual `vim.keymap.set` call in the tree is buffer-local
-to a window this library opened itself, closed again with the window:
+nothing itself. The library's own keys are buffer-local: in the windows it
+opens (the `ui.kit` components, the notify history, the dependency and project
+reports, the image preview float, the companion window) or in the buffer a
+caller hands it (`contextmenu.bind_buffer`, the log view). The only global keys
+come from two experimental modules that bind nothing until a caller turns them
+on: `lib.nvim.lastcmd.setup({ experimental = true })` (default `<M-.>`) and
+`lib.nvim.bindings.keymap.modifier.setup({ experimental = true })`.
+
+Some of the buffer-local keys, as examples:
 
 | key | buffer | desc |
 | --- | --- | --- |
@@ -35,6 +43,10 @@ to a window this library opened itself, closed again with the window:
 | `<C-s>` | notify history (`notify/popup.lua`'s `show_history()`) | Toggle collapsed/full entries — same effect as `popup.toggle_full()` |
 
 ## User commands
+
+None of the commands in the next two tables exists before
+`require("lib.nvim_usrcmds").setup()` has been called: nothing in `plugin/`
+calls it.
 
 Two surfaces over the same actions, deliberately: the flat commands predate the
 verb and are kept for muscle memory; the verb is the composer-built one with
@@ -46,7 +58,7 @@ verb and are kept for muscle memory; the verb is the composer-built one with
 | command | option | desc |
 | --- | --- | --- |
 | `:CwdHere` | `cwd_here` | Set the local cwd to the directory of the current buffer |
-| `:PowershellProfile` | `powershell_profile` | Open the active PowerShell profile in Neovim |
+| `:PowershellProfile` | `powershell_profile` | Open the `$PROFILE` of Windows PowerShell (`powershell`, not `pwsh`) in Neovim |
 
 `powershell_profile` defaults to `vim.fn.has("win32") == 1` — the command does
 not exist on other platforms unless you ask for it.
@@ -62,8 +74,8 @@ action the flat set would also omit.
 | `:Lib helptags` | Regenerate all helptags now |
 | `:Lib cwd-here` | `lcd` to the current buffer's directory |
 | `:Lib cache stats` | Hit rate, entries and evictions of every in-memory cache namespace (always there) |
-| `:Lib ps-profile` | Open the active PowerShell profile |
-| `:Lib deps show [{plugin}]` | List a plugin's declared external tools, why each matters, and what is missing |
+| `:Lib ps-profile` | Same as `:PowershellProfile` |
+| `:Lib deps show [{plugin}]` | A plugin's declared external tools, why each matters, and what is missing; without `{plugin}`, the names of the plugins that declare any |
 | `:Lib deps status` | Every declared tool across every plugin, and what's missing here |
 | `:Lib deps install [{plugin}]` | Offer to install missing external tools — one plugin's, or every plugin's (asks first) |
 | `:Lib deps project [{action}]` | Scan this directory's files and show which treesitter parsers and tools are missing for them (`refresh`: scan again; `install`: ask once, then install) |
@@ -109,6 +121,20 @@ Not installed by `setup()`: `lib.nvim.logger` registers it once after the first 
 
 See [FEATURES/LOGGING.md](FEATURES/LOGGING.md).
 
+### Commands a caller asks for
+
+These exist only after the module's own function has been called (the base name
+is an argument of that function):
+
+| command | created by |
+| --- | --- |
+| `:LibBindingsAudit`, `…Keys`, `…Gaps`, `…Prefixes`, `…Naming`, `…Checklist` | `lib.nvim.bindings.audit.create_usercmd()` |
+| `:LibKeymapConflicts[!]`, `:LibKeymapRuntime [defaults\|duplicates]` | `lib.nvim.bindings.keymap.create_usercmd()` |
+| `:LibAutocmdDocs`, `:LibAutocmdDocsCheck` | `lib.nvim.bindings.autocmd.docs.create_usercmd()` |
+| `:LibUsercmdDocs`, `:LibUsercmdDocsCheck` | `lib.nvim.bindings.usercmd.docs.create_usercmd()` |
+| `:LibDuplicateScan`, `:LibHandrolledScan`, `:LibNotifyScan` | `create_usercmd()` of `lib.nvim.dev.duplicates`, `.handrolled_scan`, `.notify_scan` |
+| `:SystemInfo` | `lib.nvim.system.setup({ info_usercmd = true })` or `lib.nvim.system.info.create_usercmd()` |
+
 ## Autocommands
 
 `setup()` of `lib.nvim_usrcmds` creates one, in the augroup `LibNvimUsrCmdsHelptags`:
@@ -137,6 +163,10 @@ and both are worth knowing before touching it:
 `plugin/lib_ui_kit_theme.lua` adds a second one at startup: `ColorScheme` in the augroup
 `lib_ui_kit_theme` defines the `Kit*` highlight groups again after `:colorscheme` cleared them
 (it does nothing while `lib.nvim.ui.kit.theme` is not loaded).
+
+Besides these two, modules create autocommands of their own while they are in use
+(cleanup on `VimLeavePre`, `lib.nvim.deps.project.setup({ auto = true })` on
+`DirChanged`, and so on).
 
 ## Switching things off
 

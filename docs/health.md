@@ -4,7 +4,9 @@
 :checkhealth lib
 ```
 
-Reports the Neovim version, the configured strategy, and whether a representative set of modules resolves.
+Reports the Neovim version and libuv, the configured strategy, whether a representative set of modules and the
+aggregator resolve, the loggers created so far with their file, and the notification minimum levels that are set
+(with a warning for an ignored entry or a name no notifier carries).
 
 The **named roots** section (`lib.nvim.fs.roots`) lists every configured root (`$REPOS_DIR`, `$NVIM_CONFIG_DIR`,
 `extra` and registered ones) with what became of it: a root that is not set, whose function raised, that is relative,
