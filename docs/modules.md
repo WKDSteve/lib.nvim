@@ -28,6 +28,20 @@ aggregator exists for convenience, not as the entry point.
 > If you depend on it, pin a commit through your plugin manager's lockfile and
 > upgrade deliberately.
 
+## Two jobs not to write by hand
+
+**Newest request wins** (a picker preview, search-as-you-type, a status that can be asked again before
+it answered): `require("lib.nvim.async").latest_wins()`. `gate:ticket(key)` returns `valid()`, which
+the callback checks before it applies a late answer; a ticket only supersedes older ones of the same
+key. This is not [`debounce`](../lua/lib/nvim/debounce/README.md): a debounce delays and merges calls
+so that fewer of them start, a latest-wins gate lets every call start at once and drops the answers
+that are out of date. The two combine. See [`lib.nvim.async`](../lua/lib/nvim/async/README.md).
+
+**Subscribe and unsubscribe** (a list of callbacks of your own):
+[`lib.lua.listeners`](../lua/lib/lua/listeners/README.md). `list:add(fn)` returns the function that
+unsubscribes it, and `list:each(...)` stays correct when a listener is added or removed during the
+walk.
+
 ## Detail, by namespace
 
 ## `lib.lua.*` — Lua
