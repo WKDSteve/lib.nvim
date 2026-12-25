@@ -74,6 +74,7 @@ local MODULE_MAP = {
   memo = "lib.lua.memo",
 
   -- Table
+  tables = "lib.lua.tables",
   array = "lib.lua.tables.array",
   core = "lib.lua.tables.core",
   dict = "lib.lua.tables.dict",

@@ -11,6 +11,7 @@
 
 ---@class Lib
 --- === Namespaces (whole submodules) ===
+---@field tables Lib.Tables
 ---@field array Lib.Tables.Array
 ---@field core Lib.Tables.Core
 ---@field dict Lib.Tables.Dict
