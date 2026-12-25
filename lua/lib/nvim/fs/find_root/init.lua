@@ -9,6 +9,9 @@
 ---
 --- Markers may be globs (`*.rockspec`) — see `find_upward_dir.matcher`.
 ---
+--- A folder that is slow to list for a glob does not hold the caller up: until
+--- it has answered, `find` gives what is known without it and caches nothing.
+---
 --- With `cache_chain = true` the walk is performed here instead of being
 --- delegated to `vim.fs.find`, which lets *every* directory passed on the way
 --- up be cached, not just the one that was queried. That turns the second
@@ -133,9 +136,10 @@ return function(opts)
   ---@internal
   ---True when `dir` directly contains any marker.
   ---@param dir string
+  ---@param walk Lib.Fs.FindUpwardDir.Walk
   ---@return boolean
-  local function holds_marker(dir)
-    return matcher.holds(matches, dir)
+  local function holds_marker(dir, walk)
+    return matcher.holds(matches, dir, walk, markers)
   end
 
   ---@internal
@@ -161,8 +165,9 @@ return function(opts)
   ---With `max_depth` an answer is about the directory it was asked for: a folder further up may look
   ---higher than the walk from `dir` did, and a root known up there may be too far away from here.
   ---@param dir string
+  ---@param walk Lib.Fs.FindUpwardDir.Walk
   ---@return string|nil
-  local function find_chain(dir)
+  local function find_chain(dir, walk)
     local visited = {}
     local current = dir
     local root
@@ -190,7 +195,7 @@ return function(opts)
       visited[#visited + 1] = current
 
       -- an unreadable directory is a "no marker here"
-      if holds_marker(current) then
+      if holds_marker(current, walk) then
         root = current
         break
       end
@@ -205,7 +210,9 @@ return function(opts)
       steps = steps + 1
     end
 
-    if cache then
+    matcher.finish(walk)
+    -- a guess made without a slow folder is asked for again
+    if cache and not walk.incomplete then
       local value = root or false
       for i, seen in ipairs(visited) do
         if not cut or i == 1 then
@@ -239,20 +246,21 @@ return function(opts)
     end
 
     local from = start_at(dir)
+    local walk = matcher.walk()
 
     if cache_chain then
-      local root = find_chain(from)
+      local root = find_chain(from, walk)
       -- The chain caches what it walked; when skip_dirs moved the start, the
       -- queried directory itself was never visited and still needs its entry.
-      if cache and from ~= dir then
+      if cache and from ~= dir and not walk.incomplete then
         cache:put(dir, root or false)
       end
       return root
     end
 
-    local root = find_upward_dir(markers, from, { stop = stop_dir(from) })
+    local root = find_upward_dir(markers, from, { stop = stop_dir(from), walk = walk })
 
-    if cache then
+    if cache and not walk.incomplete then
       cache:put(dir, root or false)
     end
     return root
@@ -264,6 +272,7 @@ return function(opts)
     if cache then
       cache = lru.new(capacity)
     end
+    matcher.forget()
   end
 
   return { find = find, clear = clear }

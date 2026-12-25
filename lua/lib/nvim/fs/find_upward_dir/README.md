@@ -25,5 +25,18 @@ find_upward_dir({ "*.rockspec" }, "/repo/src")            --> nearest ancestor w
 find_upward_dir({ ".git" }, "/repo/src", { stop = "/" })  --> gives up at "/" (exclusive; "/" itself isn't searched)
 ```
 
+A directory that is slow to list for a glob holds the caller up for 200 ms at
+most. Until its listing has arrived in the background it counts as one without a
+glob marker, so the result can be `nil` or an ancestor further up. To tell such a
+guess from an answer, pass a walk:
+
+```lua
+local walk = require("lib.nvim.fs.find_upward_dir.matcher").walk()
+local root = find_upward_dir({ "*.rockspec" }, "/repo/src", { walk = walk })
+if walk.incomplete then
+  -- a slow directory has not answered yet: ask again later, do not cache `root`
+end
+```
+
 Returns `nil` when no ancestor matches before `opts.stop` (or the filesystem
 root) is reached.

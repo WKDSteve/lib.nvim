@@ -415,6 +415,7 @@ local specs = {
   "fs_entry_key_spec.lua",
   "fs_moved_buffers_spec.lua",
   "fs_real_names_spec.lua",
+  "fs_find_root_slow_spec.lua",
   "normkey_spec.lua",
   "small_helpers_spec.lua",
   "stdpath_config_root_spec.lua",
