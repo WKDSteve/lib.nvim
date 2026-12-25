@@ -513,6 +513,12 @@ return function(H)
     got.on_choice("b", 2)
     said(1, "select: a second choice")
     eq(log, { "a" })
+    ---@diagnostic disable-next-line: param-type-mismatch
+    pick.select({ "a", "b" }, {}, nil)
+    eq({ pcall(got.on_choice, nil, nil) }, { true }, "select: dismissed without an on_choice")
+    ---@diagnostic disable-next-line: param-type-mismatch
+    pick.select({ "a", "b" }, {}, nil)
+    eq({ pcall(got.on_choice, "a", 1) }, { true }, "select: answered without an on_choice")
 
     for _, op in ipairs({ "files", "grep", "smart", "list", "builtin" }) do
       local open = op == "builtin"

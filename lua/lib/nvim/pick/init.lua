@@ -123,8 +123,11 @@ end
 function M.select(items, opts, on_choice)
   opts = opts or {}
   local answer, cancel = one_end()
-  local chosen, dismissed = answer(on_choice), cancel(function()
-    on_choice(nil, nil)
+  local chosen = answer(on_choice)
+  local dismissed = cancel(function()
+    if on_choice then
+      on_choice(nil, nil)
+    end
   end)
   local function done(item, idx)
     if item == nil then
