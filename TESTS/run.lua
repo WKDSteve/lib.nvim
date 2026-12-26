@@ -467,6 +467,7 @@ local specs = {
   "cross_executable_spec.lua",
   "core_has_exec_spec.lua",
   "cross_detached_spec.lua",
+  "cross_stop_job_spec.lua",
   "cross_open_default_spec.lua",
   "cross_batch_argv_spec.lua",
   "cross_open_default_role_spec.lua",

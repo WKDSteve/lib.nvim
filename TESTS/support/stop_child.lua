@@ -14,7 +14,7 @@ return function(chan)
   local code = vim.fn.jobwait({ chan }, 5000)[1]
   if code == -1 then
     io.stdout:write("stop_child: the child did not quit, it is stopped\n")
-    pcall(vim.fn.jobstop, chan)
+    require("lib.nvim.cross.stop_job")(chan)
   end
   return code
 end

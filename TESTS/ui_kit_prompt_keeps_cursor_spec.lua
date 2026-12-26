@@ -475,7 +475,7 @@ return function(H)
   typed.with(function(child)
     child.lua(setup .. [[
       vim.cmd("enew")
-      vim.fn.jobstart({ vim.v.progpath, "-u", "NONE", "-i", "NONE", "-n", "--headless" }, { term = true })
+      vim.g.term_job = vim.fn.jobstart({ vim.v.progpath, "-u", "NONE", "-i", "NONE", "-n", "--headless" }, { term = true })
       vim.keymap.set("t", "<F5>", function() ask("input") end)
       vim.cmd("startinsert")]])
     child.type("<F5>")
@@ -486,5 +486,7 @@ return function(H)
     )
     child.type("a<CR>")
     eq(child.lua("return got[1] .. vim.bo.buftype"), "closedterminal", "back in the terminal")
+    -- the terminal job first: the quitting child would end it per jobstop
+    child.lua("require('lib.nvim.cross.stop_job')(vim.g.term_job, 5000)")
   end)
 end

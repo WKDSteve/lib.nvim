@@ -174,7 +174,8 @@ function M.spawn(opts)
     -- does not know about: stop it and report like any other start failure.
     local open_ok, open_err = pcall(opts.on_open, bufnr, winid, job)
     if not open_ok then
-      pcall(vim.fn.jobstop, job)
+      -- waited for: deleting the buffer of an open job stops it with jobstop (lib.nvim.cross.stop_job)
+      require("lib.nvim.cross.stop_job")(job, 2000)
       discard(winid, bufnr)
       return nil, ("on_open failed for %s: %s"):format(argv[1], tostring(open_err))
     end

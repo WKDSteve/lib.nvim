@@ -460,7 +460,7 @@ function M.stop()
   for _, handler in pairs(waiting) do
     pcall(handler, "lost", "stopped")
   end
-  pcall(vim.fn.jobstop, chan)
+  require("lib.nvim.cross.stop_job")(chan)
   state.chan, state.pid, state.info = nil, nil, nil
 end
 
