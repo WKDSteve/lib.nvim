@@ -20,9 +20,8 @@ executable.warm()                    --> build the $PATH index in the background
 ```
 
 `mason_bin` appends a `.cmd` suffix on native Windows (matching how Mason
-installs its shims there) and confirms the resolved path actually exists via
-`uv.fs_stat` before returning it; on any other platform, or when the file is
-missing, it returns the unsuffixed path only if that path exists, else `nil`.
+installs its shims there) and returns the path only if `uv.fs_stat` finds it,
+else `nil`.
 
 `exists`/`path` are memoized per name — a tool installed or removed *during*
 a session isn't noticed until the cache is dropped. Call `clear()` after

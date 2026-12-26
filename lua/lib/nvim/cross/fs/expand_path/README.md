@@ -9,7 +9,8 @@ comes back in the registry's canonical spelling.
 Behavior:
 
 - `path` that is not a non-empty string is returned unchanged.
-- A leading `~` is replaced with `vim.uv.os_homedir()` (falling back to
+- A `~` that is the whole path or is followed by a separator (not `~other/x`
+  or Word's `~$doc.docx`) is replaced with `vim.uv.os_homedir()` (falling back to
   `vim.loop.os_homedir()`); if the home directory can't be determined, the
   `~` is left as-is.
 - `%VAR%` references are substituted from `vim.env`; an unset variable is

@@ -8,7 +8,7 @@ has_win_sep(s) then ...`), not `== true`.
 ```lua
 local has_win_sep = require("lib.nvim.cross.fs.separators.has_win_sep")
 
-has_win_sep([[E:\repos]])  --> "E:\" (truthy)
+has_win_sep([[E:\repos]])  --> [[E:\]] (truthy)
 has_win_sep("C:/repos")    --> "C:/" (truthy)
 has_win_sep("c:repos")     --> nil   -- no separator after the drive letter
 has_win_sep("/etc/repos")  --> nil
