@@ -3,6 +3,7 @@
 --- exactly only below 2^53, and on Windows many file numbers are larger. They arrive rounded, so two files can show
 --- the same one. The answer has three values: yes, no, and nil for "cannot be told".
 --- Both results must be read with no move of the file in between: it is not for a result kept from before a move.
+--- Read both the same way (both with `stat`, or both with `lstat`): mixed, a link gives false because the types differ.
 
 ---From here on a number may stand for several file numbers.
 local EXACT = 2 ^ 53

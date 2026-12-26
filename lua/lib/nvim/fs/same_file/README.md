@@ -39,6 +39,9 @@ end, may be another spelling: `nil`.
 
 `ctime` and `nlink` are not compared: a rename and a hard link change them.
 
+Read both results the same way (both with `stat`, or both with `lstat`): mixed, a link gives `false` because the
+types differ.
+
 ## What it cannot tell
 
 Above 2^53 the answer `false` for differing creation times, and both answers from the paths, hold only for what was
