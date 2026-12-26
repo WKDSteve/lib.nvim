@@ -274,7 +274,10 @@ return function(H)
     H.ok(answers[1].ok and answers[1].out == "out", "a measured run gives the same result")
     H.eq(started[1], commands[1], "the command reaches vim.system untouched")
     H.eq(answers[4].code, -1, "a spawn that fails is still a failed run")
-    H.contains(answers[4].out, "ENOENT: spec double", "with the reason of vim.system")
+    H.ok(
+      answers[4].out:find("ENOENT: spec double", 1, true) ~= nil,
+      "with the reason of vim.system"
+    )
 
     telemetry_wrap.teardown()
     H.eq(run_argv._probe.start_with, nil, "teardown() takes the seam out again")
