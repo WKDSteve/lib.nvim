@@ -633,6 +633,46 @@ return function(H)
       "identity: a folder with something new in it"
     )
     eq(trash.identity(at("none")), nil, "identity: nothing there")
+    -- Windows rounds file numbers: another folder at the same place can show the same one
+    do
+      put("k/dir/in", "IN")
+      local born = 1
+      H.with_patched(uv, "fs_lstat", function(path)
+        local st = real.lstat(path)
+        if st and st.type == "directory" then
+          st.ino, st.birthtime = 2 ^ 53 + 8, { sec = born, nsec = 0 }
+        end
+        return st
+      end, function()
+        local seen = trash.identity(at("k/dir"))
+        eq(trash.is_same(at("k/dir"), seen), true, "identity: the same rounded folder")
+        born = 61
+        eq(trash.is_same(at("k/dir"), seen), false, "identity: another folder with the same number")
+      end)
+    end
+    -- the trash program deleted a held file, and something new with a number that looks the same took its place
+    do
+      empty_bin()
+      put("l/x", "OLD")
+      local held = bin.hold({ at("l/x") })
+      ok(held[1] ~= nil, "settle: the file is held")
+      held[1].sure = true -- the volume counts its links, so nothing is opened to make sure
+      assert(uv.fs_unlink(at("l/x")))
+      put("l/x", "NEW")
+      local out
+      H.with_patched(uv, "fs_lstat", function(path)
+        local st = real.lstat(path)
+        if st and path == at("l/x") then
+          st.ino, st.dev = held[1].ino, held[1].dev
+        end
+        return st
+      end, function()
+        out = bin.settle(held, { { ok = true } })
+      end)
+      eq(out[1].ok, false, "settle: reported")
+      eq(cat("l/x"), "NEW", "settle: the new file stays")
+      eq(vim.fn.readfile(out[1].path)[1], "OLD", "settle: the old one is kept under the other name")
+    end
     eq(trash.is_same(at("none"), nil), false, "identity: nothing is not the same as nothing")
 
     -- ── after a yes ─────────────────────────────────────────────────────────
