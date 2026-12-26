@@ -47,7 +47,8 @@
 
 The `lib.lua.time.diff` module offers a simple, precise method to measure time intervals in Lua code. It uses `vim.uv.hrtime()` for nanosecond precision (default) and allows multiple measurement points within a time span.
 
-Every call to `require("lib.lua.time.diff")` creates an independent timer instance with its own state.
+`require("lib.lua.time.diff")` returns a factory, not a timer: call it (`require("lib.lua.time.diff")()`) to get
+an independent timer instance with its own state.
 
 **Default unit:** nanoseconds (ns). All methods can optionally accept another unit (`"ms"`, `"us"`, `"s"`).
 
@@ -58,7 +59,7 @@ The module offers extensive statistics about the measured intervals:
 ### Basic functions
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 -- Set multiple checkpoints
 for i = 1, 5 do
@@ -98,7 +99,7 @@ The `calc_diff()` function is very flexible and can process various kinds of inp
 ### 1. Between two checkpoints (index)
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 diff.check()  -- Checkpoint 1
 diff.check()  -- Checkpoint 2
@@ -163,10 +164,10 @@ print("Checkpoint 1 vs 100ms:", d5, "ms")
 
 ## Installation
 
-The module lives under `lua/lib/time/diff/init.lua`. You import it as usual:
+The module lives under `lua/lib/lua/time/diff/init.lua`. You import it as usual:
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 ```
 
 ---
@@ -176,7 +177,7 @@ local diff = require("lib.lua.time.diff")
 ### 1. Start the timer
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 diff.start()  -- Starts the time measurement
 ```
 
@@ -265,7 +266,7 @@ The module automatically creates properties for all existing checkpoints:
 Example:
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 diff.check()  -- First checkpoint
 diff.check()  -- Second checkpoint
@@ -275,7 +276,7 @@ print(diff.second)  -- Second checkpoint in ns
 print(diff.last)    -- Last checkpoint in ns (same as second)
 
 -- If only one checkpoint exists:
-local diff2 = require("lib.lua.time.diff")
+local diff2 = require("lib.lua.time.diff")()
 diff2.check()
 print(diff2.first)  -- Works
 print(diff2.second) -- nil (not present)
@@ -290,7 +291,7 @@ print(diff2.second) -- nil (not present)
 ```lua
 -- Default: nanoseconds
 print(diff.results())
--- Output: "Check 1: 12345678ns | Check 2: 23456789ns | ... | Total: 45678901ns | Fastest: 10000000ns | Longest: 15000000ns | Average: 12500000ns | Range: 5000000ns"
+-- Output: "Check 1: 12345678.000ns | Check 2: 23456789.000ns | ... | Total: 45678901.000ns | Fastest: ... | Longest: ... | Average: ... | Range: ..."
 
 -- Explicit milliseconds
 print(diff.results("ms"))
@@ -367,7 +368,7 @@ diff.reset_iterator("Checkpoint")
 while true do
   local output = diff.next(nil, "ms")  -- With a unit
   if not output then break end
-  print(output)  -- "Checkpoint 12.345ms"
+  print(output)  -- "Checkpoint 1: 12.345ms" (the index is currently added even without `show_index`)
 end
 ```
 
@@ -403,11 +404,11 @@ print(diff.next(nil, "ms"))  -- "Checkpoint 3: 45.678ms"
 
 ## Multiple independent timers
 
-Every `require` call creates a new instance:
+Every call of the factory creates a new instance:
 
 ```lua
-local timer1 = require("lib.lua.time.diff")
-local timer2 = require("lib.lua.time.diff")
+local timer1 = require("lib.lua.time.diff")()
+local timer2 = require("lib.lua.time.diff")()
 
 timer1.start()
 -- ... code ...
@@ -457,7 +458,7 @@ print(timer2.result())
 If `check()` is called without using `start()` first:
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 -- start() is called automatically, but on a manual reset:
 diff.start()
 diff.check()  -- OK
@@ -466,7 +467,7 @@ diff.check()  -- OK
 If an invalid unit is passed:
 
 ```lua
-diff.check("invalid")  -- Error: "Invalid unit: invalid"
+diff.check("invalid")  -- Error: "[lib.lua.time.diff] invalid unit: invalid (must be ns, us, ms, or s)"
 ```
 
 ---
@@ -474,7 +475,7 @@ diff.check("invalid")  -- Error: "Invalid unit: invalid"
 ## Example: benchmark a function
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 diff.start()
 
@@ -505,7 +506,7 @@ print("Average interval:", diff.average("ms"), "ms")
 ## Example: iterator with labels
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 -- Set three checkpoints
 for i = 1, 3 do
@@ -530,7 +531,7 @@ end
 ## Example: advanced statistics
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 -- Simulate variable execution times
 for i = 1, 10 do
@@ -560,7 +561,7 @@ print("Checkpoint 5 vs Median:", diff.calc_diff(5, "median", "ms"), "ms")
 ## Example: performance analysis
 
 ```lua
-local diff = require("lib.lua.time.diff")
+local diff = require("lib.lua.time.diff")()
 
 -- Benchmark multiple operations
 local operations = {
