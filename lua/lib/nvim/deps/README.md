@@ -616,7 +616,7 @@ plugin author will see it rather than pretended to be validation.
 
 `show()` opens a `lib.nvim.ui.kit` `viewer` popup when kit is installed
 (soft dependency — falls back to a plain read-only scratch split,
-`view.show_split`, otherwise), with three keymaps:
+`view.show_split`, otherwise), with these keymaps (kit popup only):
 
 | Key | Effect |
 |---|---|
