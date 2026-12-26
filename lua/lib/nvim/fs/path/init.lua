@@ -3,6 +3,7 @@
 --- ensuring a directory exists.
 
 local unpack = require("lib.lua.functions.varargs").unpack
+local literal = require("lib.nvim.fs.literal")
 
 local M = {}
 
@@ -51,11 +52,13 @@ function M.from_repo_relative(raw)
   return candidates[#candidates]
 end
 
+---`vim.fs.joinpath`, but a first part that begins like a UNC path keeps both of its leading slashes. What a later
+---part begins with does not count, nor does anything behind an empty first part: joinpath has its way there.
 ---@param parts string[]
 ---@return string
 function M.joinpath(parts)
   if vim.fs and vim.fs.joinpath then
-    return vim.fs.joinpath(unpack(parts))
+    return literal.keep_unc(vim.fs.joinpath(unpack(parts)), parts[1])
   end
 
   -- Fallback: use platform separator
