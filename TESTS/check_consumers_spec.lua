@@ -88,6 +88,9 @@ io.stdout:write(vim.json.encode({ checks = checks }))
   end
 
   local function check()
+    -- as on a hosted runner: no $REPOS_DIR, `--repos=` alone says where the repositories are
+    local repos_dir = vim.env.REPOS_DIR
+    vim.env.REPOS_DIR = nil
     local r = vim
       .system({
         vim.v.progpath,
@@ -105,7 +108,8 @@ io.stdout:write(vim.json.encode({ checks = checks }))
         "--testing=" .. dir .. "/runner.lua",
       }, { text = true })
       :wait()
-    return r.code, r.stdout or ""
+    vim.env.REPOS_DIR = repos_dir
+    return r.code, (r.stdout or "") .. (r.stderr or "")
   end
 
   commit("K8 warn only a warning\n")

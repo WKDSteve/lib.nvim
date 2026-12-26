@@ -627,7 +627,8 @@ end
 local progress = not vim.tbl_contains({ "", "0", "false" }, outer_env.CI or "")
   or outer_env.LIB_TESTS_PROGRESS == "1"
 local default_limit = tonumber(outer_env.LIB_TESTS_SPEC_TIMEOUT) or 300
-local spec_limit = dofile(dir .. "support/spec_limit.lua")
+-- loaded with the watchdog only: a copy of this runner alone (run_select_spec) starts without TESTS/support
+local spec_limit = progress and dofile(dir .. "support/spec_limit.lua") or nil
 local watchdog = progress and vim.uv.new_timer() or nil
 
 local failed = {}

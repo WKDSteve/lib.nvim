@@ -21,9 +21,12 @@ local opts = {
   -- K10 measures time (red under load), K16 asks about the vault: neither says anything about lib.nvim
   skip = "K10,K16",
 }
+-- `repos` and `testing` have no value of their own when the environment names none
+local known =
+  { candidate = true, base = true, consumers = true, repos = true, testing = true, skip = true }
 for _, a in ipairs(_G.arg or {}) do
   local key, value = a:match("^%-%-([%a]+)=(.*)$")
-  if not key or (opts[key] == nil and key ~= "testing") then
+  if not key or not known[key] then
     io.stderr:write("check_consumers: unexpected argument " .. a .. "\n")
     os.exit(2)
   end
