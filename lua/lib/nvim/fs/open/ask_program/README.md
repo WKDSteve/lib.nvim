@@ -53,6 +53,9 @@ name behind a `#` or `?` and for one that is escaped twice
 ([`is_program.link`](../is_program/README.md)), too. When it cannot be said what
 the address names, the question says so. `open` is called as it is: the address
 is not replaced by a path. A question that `open` itself asks here about the
-program just agreed to is answered already.
+program just agreed to is answered already. It is the same program when it is
+named the same way, read against the same working directory or drive, and a
+link still leads where it led; on Windows `/` and `\` count as one. Any other
+spelling is asked about again.
 
 Any other address (`https:`, `mailto:`) is passed through.
