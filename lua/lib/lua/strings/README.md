@@ -2,8 +2,7 @@
 
 Aggregates every string helper under `lib.lua.strings.*` onto one flat table.
 Pure Lua throughout — no `vim` API — so it works outside Neovim too.
-`init.lua` does the flattening itself (eager `require`s, not lazy), unlike
-`lib.lua.tables`/`lib.lua.json` which go through `lib.lua.lazy`.
+`init.lua` does the flattening itself, with eager `require`s.
 
 ```lua
 local strings = require("lib.lua.strings")
@@ -19,7 +18,7 @@ strings.contains("hello", "ell")        --> true
 strings.split("a,b,,c", ",")            --> { "a", "b", "", "c" }
 strings.join({ "a", "b" }, "-")         --> "a-b"
 strings.replace_all("aXaXa", "X", "-")  --> "a-a-a"
-strings.normalize_ws("  a   b  ")       --> "a b"
+strings.normalize_ws                    --> nil (see below)
 strings.capitalize("foo")               --> "Foo"
 strings.uncapitalize("Foo")             --> "foo"
 strings.slugify("Hello, World!")        --> "hello-world"
@@ -35,6 +34,11 @@ strings.count_lines("a\nb\nc")          --> 3
 strings.nul_safe("a\0b")                --> "a\1b"
 strings.strip_bom("\239\187\191{}")    --> "{}", true
 ```
+
+`normalize_ws` is currently **not** on the aggregator: `init.lua` overwrites it
+with a field `links.lua` does not have. Use
+`require("lib.lua.strings.core").normalize_ws("  a   b  ")` (`"a b"`) or
+`lib.lua.strings.transform`.
 
 `trim`/`is_empty_or_space` tolerate non-string input (`trim(nil) == ""`,
 `is_empty_or_space(nil) == true`); the rest assume a real string, but for
@@ -87,7 +91,7 @@ output, not just simple colored text.
 strings.uri_decode("a%20b")              --> "a b"
 strings.normalize_anchor("# Hello, World!")  --> "hello-world"
 strings.has_scheme("mailto:x@y.com")     --> true
-strings.is_web_url("https://x.com")      --> true (also ftp://, mailto:)
+strings.is_web_url("https://x.com")      --> "https://" (truthy; also ftp://, mailto:), else nil
 strings.url_under_cursor(line, col)      --> URL string under `col`, or nil
 ```
 
