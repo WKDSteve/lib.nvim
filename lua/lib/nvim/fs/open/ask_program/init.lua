@@ -172,6 +172,47 @@ end
 ---@type table<string, true>
 local agreed = {}
 
+---What a yes is remembered under. Two places never share a key; one place written in two ways may have two, and is
+---then asked about once more: on Windows only the kind of separator does not count.
+---
+---The key holds the text, what it is read against (the working directory for a relative path, its drive for one that
+---starts at the root of "the current drive"), and what a link led to.
+---@param program string  A path, or the address when no path says what it names
+---@param address string|nil  The `file:` address
+---@param real string|nil  `fs_realpath` of the program
+---@param system "windows"|"wsl"|"other"
+---@return string|nil key  nil: the yes is not remembered
+local function consent_key(program, address, real, system)
+  local cwd = uv.cwd() or ""
+  if program == address then
+    return table.concat({ "address", cwd, program }, "\0")
+  end
+  local windows = system == "windows"
+  local against = ""
+  if windows then
+    if program:find("^%a:") and not program:find("^%a:[/\\]") then
+      return nil -- `C:name` is read against a folder of that drive, which nothing here says
+    elseif program:find("^[/\\][/\\]") or program:find("^%a:") then
+      against = ""
+    elseif program:find("^[/\\]") then
+      against = cwd:match("^%a:") or cwd:match("^[/\\][/\\][^/\\]+[/\\][^/\\]+") or cwd
+    else
+      against = cwd
+    end
+  elseif program:sub(1, 1) ~= "/" then
+    against = cwd
+  end
+  ---@param path string
+  local function spelled(path)
+    -- behind `\\?\` and `\\.\` a separator is not always only a separator
+    if not windows or path:find("^[/\\][/\\][?.][/\\]") then
+      return path
+    end
+    return (path:gsub("\\", "/"))
+  end
+  return table.concat({ "path", spelled(against), spelled(program), spelled(real or "") }, "\0")
+end
+
 ---@param path string
 ---@param open fun(): boolean
 ---@param warn? fun(message: string)
@@ -194,14 +235,14 @@ local function ask_program(path, open, warn, system, computer_only)
   elseif computer_only or not require("lib.nvim.fs.open.is_program").path(path, system) then
     return open()
   end
-  local key = program:gsub("^[/\\]+", "/")
-  if agreed[key] then
+  local real = stat and uv.fs_realpath(program)
+  local key = consent_key(program, address, real, system)
+  if key and agreed[key] then
     return open()
   end
 
   local full = program == address and program or absolute(program)
   local names = vim.fn.strtrans(full)
-  local real = stat and uv.fs_realpath(program)
   if real and literal.normalize(real) ~= literal.normalize(full) then
     names = names .. "\nwhich is\n" .. vim.fn.strtrans(real)
   end
@@ -215,9 +256,13 @@ local function ask_program(path, open, warn, system, computer_only)
     "Start a program",
     warn,
     function()
-      agreed[key] = true
+      if key then
+        agreed[key] = true
+      end
       local ok, err = pcall(open)
-      agreed[key] = nil
+      if key then
+        agreed[key] = nil
+      end
       if not ok then
         error(err, 0)
       end
