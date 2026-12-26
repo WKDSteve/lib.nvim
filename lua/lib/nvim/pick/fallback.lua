@@ -433,18 +433,22 @@ function M.grep(opts)
             end
             buffered = buffered .. data
             local batch = {}
+            -- the rest is cut off once, after the last line: cutting it per line copies a chunk of a
+            -- thousand lines some five hundred times over
+            local from = 1
             while true do
-              local nl = buffered:find("\n", 1, true)
+              local nl = buffered:find("\n", from, true)
               if not nl then
                 break
               end
-              local item = parse_vimgrep((buffered:sub(1, nl - 1):gsub("\r$", "")))
-              buffered = buffered:sub(nl + 1)
+              local item = parse_vimgrep((buffered:sub(from, nl - 1):gsub("\r$", "")))
+              from = nl + 1
               if item and shown < 5000 then
                 shown = shown + 1
                 batch[#batch + 1] = item
               end
             end
+            buffered = buffered:sub(from)
             if #batch > 0 then
               vim.schedule(function()
                 emit(batch)

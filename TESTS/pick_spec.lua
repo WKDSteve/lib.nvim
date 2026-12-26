@@ -357,6 +357,47 @@ return function(H)
     eq(fallback._parse_vimgrep("no match here"), nil)
   end
 
+  -- A chunk of `rg` output holds a thousand lines and more: what is copied out of it grows with its size,
+  -- not with its square (counted in bytes, no time is taken). rg is a stand-in here.
+  do
+    local system, sub = vim.system, string.sub
+    local stdout
+    vim.system = function(_, o)
+      stdout = o.stdout
+      return { kill = function() end }
+    end
+    pick.grep({ query = "needle", roots = { "." } })
+    vim.system = system
+    local lines = {}
+    for i = 1, 400 do
+      lines[i] = ("src/file%d.lua:%d:1:needle %d\r\n"):format(i, i, i)
+    end
+    local out = table.concat(lines)
+    local cut = math.floor(#out / 2) + 3 -- in the middle of a line
+    local first, second = out:sub(1, cut), out:sub(cut + 1)
+    local copied = 0
+    ---@diagnostic disable-next-line: duplicate-set-field
+    string.sub = function(...) -- luacheck: ignore 122
+      local part = sub(...)
+      copied = copied + #part
+      return part
+    end
+    local fine, err = pcall(function()
+      stdout(nil, first)
+      stdout(nil, second)
+    end)
+    string.sub = sub -- luacheck: ignore 122
+    ok(fine, tostring(err))
+    local r = wait_rows(400)
+    eq(r and #r, 400, "every line of both chunks is a hit, the cut one too")
+    ok(
+      r and r[400]:find("needle 400", 1, true) and not r[400]:find("\r"),
+      "in order, without the CR"
+    )
+    ok(copied < 4 * #out, "a chunk is not copied once per line: " .. copied .. " bytes of " .. #out)
+    close_all()
+  end
+
   -- ── builtin (fallback) ──────────────────────────────────────────────────────
   do
     eq(pick.builtin("no_such_builtin", {}), false, "an unknown builtin is not opened")
