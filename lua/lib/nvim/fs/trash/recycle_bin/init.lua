@@ -26,6 +26,7 @@ local is_wsl = require("lib.nvim.cross.platform.is_wsl")
 local literal = require("lib.nvim.fs.literal")
 local ps_escape = require("lib.nvim.cross.powershell").escape_single
 local run_argv = require("lib.nvim.cross.run_argv")
+local same_file = require("lib.nvim.fs.same_file")
 
 local uv = vim.uv or vim.loop
 
@@ -390,17 +391,61 @@ end
 -- ── the second link ───────────────────────────────────────────────────────────
 
 ---@internal
+---Whether `st`, taken now, shows the file as `hold` saw it. The program may have moved files in between, and NTFS hands
+---the creation time of the name on to what is moved there: so not `same_file`, only what a move leaves alone.
+---@param h Lib.Fs.RecycleBin.Held
+---@param st uv.fs_stat.result
+---@return boolean
+local function as_held(h, st)
+  local was = h.stat
+  return st.dev == was.dev
+    and st.ino == was.ino
+    and st.size == was.size
+    and st.mtime.sec == was.mtime.sec
+    and st.mtime.nsec == was.mtime.nsec
+end
+
+---@internal
 ---Whether `h.path` is there, asked for by opening it: attributes may be cached, an open is not.
 ---@param h Lib.Fs.RecycleBin.Held
+---@param keep uv.fs_stat.result|nil  the second link as it is now
 ---@return boolean
-local function opens(h)
+local function opens(h, keep)
   local fd = uv.fs_open(h.path, "r", 0)
   if not fd then
     return false
   end
   local stat = uv.fs_fstat(fd)
   uv.fs_close(fd)
-  return stat ~= nil and stat.ino == h.ino and stat.dev == h.dev
+  if not stat then
+    return false
+  end
+  if keep then
+    return same_file(stat, keep, h.path, h.guard) == true
+  end
+  return as_held(h, stat)
+end
+
+---@internal
+---Whether what lies at the held path is still the held file. The numbers alone do not tell: Windows' are often
+---rounded, and another file at the path would cost the second link, which may be the last one.
+---@param h Lib.Fs.RecycleBin.Held
+---@param here uv.fs_stat.result|nil  the path as it is now
+---@param keep uv.fs_stat.result|nil  the second link as it is now
+---@return boolean|nil  nil: it cannot be told (then there still are two names, or the count is an old one)
+local function in_place(h, here, keep)
+  if not here or here.ino ~= h.ino or here.dev ~= h.dev then
+    return false
+  end
+  if not keep then
+    return as_held(h, here)
+  end
+  -- one of the two names is gone (an old count is too high, never too low): what is at the path is something else
+  if keep.nlink < h.nlink then
+    return false
+  end
+  -- both as they are now: a file written to meanwhile still is itself
+  return same_file(keep, here, h.guard, h.path)
 end
 
 ---Give every regular file of `paths` a second link. `settle` has to follow.
@@ -418,14 +463,18 @@ function M.hold(paths, skip)
   end
   -- counted once all are there: two of `paths` can be links of one file
   for i, guard in pairs(linked) do
-    local here, there = uv.fs_lstat(paths[i]), uv.fs_lstat(guard)
-    if here and there and there.nlink >= 2 and here.ino == there.ino and here.dev == there.dev then
+    local path_of = paths[i]
+    local here, there = uv.fs_lstat(path_of), uv.fs_lstat(guard)
+    -- the link was made just now: only what is surely another file (the path was swapped meanwhile) is none to hold.
+    -- "Cannot be told" is the usual answer for a rounded file number, and the second link is what protects the file.
+    if here and there and there.nlink >= 2 and same_file(here, there, path_of, guard) ~= false then
       held[i] = {
         path = paths[i],
         guard = guard,
         nlink = there.nlink,
         ino = there.ino,
         dev = there.dev,
+        stat = there,
         sure = M.counts_links(paths[i]),
       }
     else
@@ -446,10 +495,15 @@ function M.settle(held, results)
   for i, h in pairs(held) do
     local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
     local ok = results[i] ~= nil and results[i].ok
-    if here and here.ino == h.ino and here.dev == h.dev then
+    local at_place = in_place(h, here, keep)
+    -- Cannot be told, but the count is Windows' own and the file still has its two names: removing the second one
+    -- loses nothing, whatever lies at the path.
+    if at_place or (at_place == nil and h.sure) then
       -- not sure: only when it can be opened. After a timeout the program may still be at it, and take it yet.
       local late = results[i] ~= nil and results[i].late
-      fate[i] = not late and (h.sure or opens(h)) and "untouched" or "unclear"
+      fate[i] = not late and (h.sure or opens(h, keep)) and "untouched" or "unclear"
+    elseif at_place == nil then
+      fate[i] = "unclear"
     elseif not keep then
       fate[i] = "unknown"
     elseif keep.nlink < h.nlink then

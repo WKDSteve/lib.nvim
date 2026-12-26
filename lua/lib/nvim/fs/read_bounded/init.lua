@@ -15,6 +15,8 @@
 --- local c2 = read_bounded(path, 4096, { follow_symlinks = false })
 ---```
 
+local same_file = require("lib.nvim.fs.same_file")
+
 local uv = vim.uv or vim.loop
 
 ---@class Lib.Fs.ReadBoundedOpts
@@ -70,7 +72,13 @@ return function(path, max_bytes, opts)
     or fstat.type ~= "file"
     or fstat.size > max_bytes
     -- (refused a link: the open must have reached the file the lstat saw)
-    or (not follow and (fstat.ino ~= stat.ino or fstat.dev ~= stat.dev))
+    or (
+      not follow
+      -- `same_file` sees more where the file number is rounded (Windows) and the two numbers look alike. "Cannot be
+      -- told" is its usual answer there, so only a clear no refuses. Without the paths: what is asked here is whether
+      -- the one name has been given to another file in between, and the name cannot tell that.
+      and (fstat.ino ~= stat.ino or fstat.dev ~= stat.dev or same_file(stat, fstat) == false)
+    )
   then
     uv.fs_close(fd)
     return nil, "not a regular file within the limit: " .. path

@@ -626,7 +626,12 @@ return function(H)
     id = trash.identity(at("i"))
     put("i/z", "")
     assert(uv.fs_utime(at("i"), 1000, 1000))
-    eq(trash.is_same(at("i"), id), true, "identity: a folder with something new in it")
+    -- where the number does not name the folder (rounded, Windows) nothing about it may have changed
+    eq(
+      trash.is_same(at("i"), id),
+      id.ino ~= 0 and math.abs(id.ino) < 2 ^ 53,
+      "identity: a folder with something new in it"
+    )
     eq(trash.identity(at("none")), nil, "identity: nothing there")
     eq(trash.is_same(at("none"), nil), false, "identity: nothing is not the same as nothing")
 
