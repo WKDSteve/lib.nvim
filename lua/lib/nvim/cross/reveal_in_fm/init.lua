@@ -106,12 +106,12 @@ local function win_script()
 end
 
 ---@internal
----PowerShell executable for the raise step. Windows PowerShell is preferred
----over pwsh purely because it is guaranteed to be present; either works.
+---PowerShell executable for the raise step: pwsh first, as `cross.fs.lock` does, else Windows PowerShell,
+---which every Windows has. Their execution policies are separate, and the one of pwsh allows local scripts by default.
 ---@param wsl boolean
 ---@return string|nil
 local function powershell(wsl)
-  for _, exe in ipairs(wsl and { "powershell.exe", "pwsh.exe" } or { "powershell", "pwsh" }) do
+  for _, exe in ipairs(wsl and { "pwsh.exe", "powershell.exe" } or { "pwsh", "powershell" }) do
     if vim.fn.executable(exe) == 1 then
       return exe
     end

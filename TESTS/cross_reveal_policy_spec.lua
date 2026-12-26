@@ -14,7 +14,7 @@ return function(H)
 
   ---`reveal(target)` on `os_name` ("windows"|"wsl"), the helper ending with `result`.
   ---@return string[] argv, table seen  What was started, what happened after it.
-  local function started(os_name, target, opts, result)
+  local function started(os_name, target, opts, result, missing)
     local argv
     local seen = { bare = {}, warned = {} }
     local function platform(name)
@@ -29,8 +29,8 @@ return function(H)
     local loaded = package.loaded
     H.with_patched(loaded, "lib.nvim.cross.platform.is_windows", platform("windows"), function()
       H.with_patched(loaded, "lib.nvim.cross.platform.is_wsl", platform("wsl"), function()
-        H.with_patched(vim.fn, "executable", function()
-          return 1
+        H.with_patched(vim.fn, "executable", function(name)
+          return (missing and missing[name]) and 0 or 1
         end, function()
           H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
             return "W:" .. path:gsub("/", "\\")
@@ -71,7 +71,7 @@ return function(H)
   -- 5.1 wraps its text; the decision does not depend on the text at all
   local refusal =
     { code = 1, stdout = "", stderr = "FullyQualifiedErrorId : Unauthoriz\r\nedAccess" }
-  for os_name, exe in pairs({ windows = "powershell", wsl = "powershell.exe" }) do
+  for os_name, exe in pairs({ windows = "pwsh", wsl = "pwsh.exe" }) do
     local argv, seen = started(os_name, file, { reuse = true }, { code = 0, stderr = "" })
     eq(argv[1], exe, os_name .. ": the program")
     eq(
@@ -99,8 +99,14 @@ return function(H)
     eq(#broke.bare + #broke.warned, 0, os_name .. ": a failure of the script itself is left alone")
   end
 
+  -- the order of cross.fs.lock: pwsh first, Windows PowerShell where there is no pwsh
+  local old = started("windows", file, nil, nil, { pwsh = true })
+  eq(old[1], "powershell", "windows without pwsh")
+  old = started("wsl", file, nil, nil, { ["pwsh.exe"] = true })
+  eq(old[1], "powershell.exe", "wsl without pwsh")
+
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
-    local argv = started("windows", 'C:\\no"such')
+    local argv = started("windows", 'C:\\no"such', nil, nil, { pwsh = true })
     local function under(policy)
       return vim
         .system(argv, { text = true, timeout = 90000, env = { PSExecutionPolicyPreference = policy } })

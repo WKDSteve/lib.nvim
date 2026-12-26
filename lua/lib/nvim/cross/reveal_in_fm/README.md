@@ -27,7 +27,7 @@ and preview paths — are *open with the default app*, i.e.
   and `/select,C:/x/y` in particular opens the wrong folder instead of
   failing. A space after the comma makes explorer.exe drop the path and open
   Documents; without the quotes it splits the path at a comma.
-- **WSL**: the same script through `powershell.exe`, after converting the
+- **WSL**: the same script through `pwsh.exe` or `powershell.exe`, after converting the
   target with `wslpath -w`. When the target has no
   Windows-side equivalent, falls back to the Linux managers below.
 - **macOS**: `open -R <file>` / `open <dir>`. A bundle (`X.app`) is a folder that
@@ -65,7 +65,7 @@ than any change in this module.
 `AppActivate` uses internally — applied to a handle looked up directly
 instead of a guessed window title.
 
-The script is run with `-File` and without `-ExecutionPolicy Bypass`. Where the
+The script runs in `pwsh`, else in Windows PowerShell, with `-File` and without `-ExecutionPolicy Bypass`. Where the
 execution policy of the machine refuses it (`Restricted`, `AllSigned`, or
 `RemoteSigned` for a script on a network path such as the one of WSL), the
 module warns and opens the window with the plain `explorer.exe` call below.
