@@ -203,7 +203,9 @@ return function(H, name)
               vim.cmd("redraw")
               local seen, rows = {}, {}
               for lnum, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+                -- a row begins with fzf's bar, before 0.5x with ">" or a blank; there the count has a line of its own
                 local col = line:match("^▌%s*()%S")
+                  or (not line:find("%d+/%d+") and line:match("^[> ] ()%S"))
                 if col then
                   local at = vim.fn.screenpos(w, lnum, col)
                   local attr = vim.fn.screenattr(at.row, at.col)
