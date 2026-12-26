@@ -6,29 +6,55 @@
 ---     NTFS has hard links too, so Windows goes the same way.
 ---   * Where there is no hard link (FAT, some network shares, a file of somebody else) and for a symlink, the name is
 ---     taken first with an empty file: the exclusive open succeeds only for a free name, and from then on it is ours.
----     The rename then replaces that empty file, unless somebody has written into it by then.
+---     A mark is written into it: the rename then replaces that file, unless it does not hold the mark any more.
 ---   * A folder has no hard links either: an empty folder takes the name, and a rename replaces a folder only while
 ---     it is empty. Windows replaces no folder, so there the rename alone does it.
 ---   * `Foo` to `foo` where the file system ignores case: the name is there, but it is the file's own, and nobody else
 ---     can take it. A plain rename.
 
 local respelling = require("lib.nvim.cross.fs.mutate._respelling")
+local same_file = require("lib.nvim.fs.same_file")
 
 local WINDOWS = package.config:sub(1, 1) == "\\"
 
----Whether the name is still held by the empty file or folder made here, not by something of somebody else.
+---The text that marks the empty file as ours. File numbers and times cannot: Windows' numbers are often rounded, and
+---files made right after each other agree in every time.
+---@return string
+local function new_mark()
+  local uv = vim and (vim.uv or vim.loop)
+  return ("claim %s %s\n"):format(
+    tostring({}),
+    tostring(uv and uv.hrtime and uv.hrtime() or os.clock())
+  )
+end
+
+---@param io table
+---@param path string
+---@param mark string
+---@return boolean holds  whether `path` is a file with exactly this text
+local function holds(io, path, mark)
+  local st = io.fs_lstat(path)
+  if not st or st.type ~= "file" or st.size ~= #mark then
+    return false
+  end
+  local fd = io.fs_open(path, "r", 0)
+  if not fd then
+    return false
+  end
+  local text = io.fs_read(fd, #mark, 0)
+  io.fs_close(fd)
+  return text == mark
+end
+
+---Whether the name is still held by the empty folder made here, not by something of somebody else. A folder is only
+---taken this way outside of Windows, and only replaced or removed while it is empty.
 ---@param io table
 ---@param to string
----@param folder boolean
 ---@param claim uv.fs_stat.result|nil
 ---@return boolean still_ours
-local function is_claim(io, to, folder, claim)
+local function is_folder_claim(io, to, claim)
   local now = io.fs_lstat(to)
-  return now ~= nil
-    and claim ~= nil
-    and now.ino == claim.ino
-    and now.dev == claim.dev
-    and (folder or now.size == 0)
+  return now ~= nil and claim ~= nil and now.ino == claim.ino and now.dev == claim.dev
 end
 
 ---@param io table  # libuv, or `lib.nvim.fs.write._io`
@@ -61,8 +87,11 @@ return function(io, from, to)
         end
         return true
       end
-      local now = io.fs_lstat(to)
-      if now and now.ino == st.ino and now.dev == st.dev then
+      -- the second name is taken back only while both names are surely one file: what turned up there instead, or a
+      -- file that lost the old name meanwhile, stays
+      local old, now = io.fs_lstat(from), io.fs_lstat(to)
+      -- removing a name of a file that has two or more loses nothing, so "cannot be told" is good enough then
+      if old and now and (now.nlink or 0) > 1 and same_file(old, now, from, to) ~= false then
         io.fs_unlink(to)
       end
       return nil, gone_err, gone_code
@@ -76,21 +105,36 @@ return function(io, from, to)
   if folder and WINDOWS then
     return io.fs_rename(from, to)
   end
-  local fd, made
+  local claim, mark
   if folder then
+    local made
     made, err, code = io.fs_mkdir(to, 448) -- 0700
+    if not made then
+      return nil, code == "EEXIST" and taken or err, code
+    end
+    claim = io.fs_lstat(to)
   else
+    local fd
     fd, err, code = io.fs_open(to, "wx", 384) -- 0600
-    made = fd ~= nil
-  end
-  if not made then
-    return nil, code == "EEXIST" and taken or err, code
-  end
-  local claim = io.fs_lstat(to)
-  if fd then
+    if not fd then
+      return nil, code == "EEXIST" and taken or err, code
+    end
+    mark = new_mark()
+    local written
+    written, err, code = io.fs_write(fd, mark, 0)
     io.fs_close(fd)
+    if written ~= #mark then
+      io.fs_unlink(to)
+      return nil, err or "ENOSPC: the name could not be taken: " .. to, code or "ENOSPC"
+    end
   end
-  if not is_claim(io, to, folder, claim) then
+  local function still_ours()
+    if folder then
+      return is_folder_claim(io, to, claim)
+    end
+    return holds(io, to, mark)
+  end
+  if not still_ours() then
     return nil, taken, "EEXIST"
   end
   local renamed
@@ -98,7 +142,7 @@ return function(io, from, to)
   if renamed then
     return true
   end
-  if is_claim(io, to, folder, claim) then
+  if still_ours() then
     local remove = folder and io.fs_rmdir or io.fs_unlink
     remove(to)
   end

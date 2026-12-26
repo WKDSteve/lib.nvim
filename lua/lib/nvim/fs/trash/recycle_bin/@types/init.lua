@@ -13,6 +13,7 @@
 ---@field nlink integer  How many links there are while `path` is where it was, or in the bin.
 ---@field ino integer
 ---@field dev integer
+---@field stat uv.fs_stat.result  The second link when it was made.
 ---@field sure boolean  Whether the link count is up to date at any time (`counts_links`).
 
 ---@class Lib.Fs.RecycleBin.Bin

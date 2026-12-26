@@ -29,6 +29,25 @@ local function absolute(path)
   return (path:gsub("(.)[/\\]+$", "%1"))
 end
 
+---How many entries of `folder` have the letters of `name`, in whatever case. 0 when it cannot be listed.
+---@param folder string
+---@param name string
+---@return integer
+local function entries_named(folder, name)
+  local lower, upper = vim.fn.tolower(name), vim.fn.toupper(name)
+  local entries, found = uv.fs_scandir(folder), 0
+  while entries do
+    local entry = uv.fs_scandir_next(entries)
+    if not entry then
+      break
+    end
+    if vim.fn.tolower(entry) == lower or vim.fn.toupper(entry) == upper then
+      found = found + 1
+    end
+  end
+  return found
+end
+
 ---Does the folder of `entry` ignore upper and lower case? Asked with the entry itself: is it there under its name with
 ---the case of every letter turned round? The platform does not tell: macOS has volumes that know the case, Linux mounts
 ---some that do not. Only looks, and only on this computer.
@@ -63,19 +82,40 @@ local function folder_ignores_case(entry)
   if other.ino ~= there.ino or other.dev ~= there.dev then
     return false
   end
-  -- one file under both names: two hard links, or one entry
-  if there.type == "directory" or there.nlink == 1 then
-    return true
+  -- One number under both names: one entry, two hard links, or two files whose numbers look alike (Windows' are often
+  -- rounded). The folder tells: with two entries of that name it knows the case.
+  local found = entries_named(folder, turned)
+  if found > 0 then
+    return found == 1
   end
-  return require("lib.nvim.cross.fs.mutate").is_respelling(entry, folder .. turned) or nil
+  return nil -- it cannot be listed
 end
 
----@param a string
----@param b string
+---Are `a` and `b`, one path but for upper and lower case, one folder? Every part that differs has to be one entry
+---under both spellings. The file number does not tell: it is often rounded on Windows drives (also seen from WSL).
+---@param a string  with forward slashes
+---@param b string  with forward slashes
 ---@return boolean
 local function one_folder(a, b)
-  local one, two = uv.fs_stat(a), uv.fs_stat(b)
-  return one ~= nil and two ~= nil and one.ino == two.ino and one.dev == two.dev
+  if not uv.fs_stat(a) or not uv.fs_stat(b) then
+    return false
+  end
+  local left, right = vim.split(a, "/", { plain = true }), vim.split(b, "/", { plain = true })
+  if #left ~= #right then
+    return false
+  end
+  local is_respelling = require("lib.nvim.cross.fs.mutate").is_respelling
+  for i, name in ipairs(left) do
+    local other = right[i]
+    -- a drive letter has no folder above it that could be listed
+    if name ~= other and not (i == 1 and name:find("^%a:$")) then
+      local above = table.concat(left, "/", 1, i - 1) .. "/"
+      if not is_respelling(above .. name, above .. other) then
+        return false
+      end
+    end
+  end
+  return true
 end
 
 ---The buffers of the entry `from`, and of the files below it when it is a folder, each with the name

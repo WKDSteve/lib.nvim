@@ -176,6 +176,7 @@ local specs = {
   "terminal_ask_spec.lua",
   "fs_read_bounded_spec.lua",
   "fs_same_file_spec.lua",
+  "fs_same_file_callers_spec.lua",
   "fs_jsonl_spec.lua",
   "frontmatter_spec.lua",
   "view_file_spec.lua",

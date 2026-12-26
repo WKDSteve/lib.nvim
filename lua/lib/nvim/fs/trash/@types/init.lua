@@ -15,9 +15,11 @@
 ---@class Lib.Fs.Trash.Identity
 ---@field type string
 ---@field dev integer
----@field ino integer
----@field size? integer  Not of a folder.
----@field mtime? { sec: integer, nsec: integer }  Not of a folder.
+---@field ino integer  On Windows often rounded: alone it does not name the item (`lib.nvim.fs.same_file`).
+---@field size integer
+---@field mtime { sec: integer, nsec: integer }
+---@field ctime { sec: integer, nsec: integer }
+---@field birthtime { sec: integer, nsec: integer }
 
 ---@class Lib.Fs.Trash
 ---@field trash fun(path: string, cb: fun(ok: boolean, err: string|nil, result: Lib.Fs.Trash.Result|nil)) Send `path` to the OS trash/recycle bin, asynchronously.

@@ -55,7 +55,7 @@ trash, which refuses what it cannot take; for the Recycle Bin of a file below
 | `M.trash_many(paths, cb)`     | —, calls `cb(results)`    | Several, async; on Windows with one program. One `{ ok, err?, no_trash?, path? }` per path |
 | `M.identity(path)`            | table\|nil                | What lies there, to be compared later      |
 | `M.for_good(path, no_trash, identity, cb)` | —, calls `cb(result)` | Delete what has no trash, after a yes; only when it still is what the question was about |
-| `M.is_same(path, identity)`   | `boolean`                 | Whether it is still that: ask before deleting what a question was about |
+| `M.is_same(path, identity)`   | `boolean`                 | Whether it is still that: ask before deleting what a question was about. Where the file number is rounded (Windows) nothing about the item may have changed, also not the content of a folder |
 
 ## Restore
 

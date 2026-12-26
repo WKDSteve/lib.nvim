@@ -256,19 +256,45 @@ function M.identity(path)
   if not stat then
     return nil
   end
-  local id = { type = stat.type, dev = stat.dev, ino = stat.ino }
-  if stat.type ~= "directory" then
-    id.size, id.mtime = stat.size, stat.mtime
-  end
-  return id
+  return {
+    type = stat.type,
+    dev = stat.dev,
+    ino = stat.ino,
+    size = stat.size,
+    mtime = stat.mtime,
+    ctime = stat.ctime,
+    birthtime = stat.birthtime,
+  }
 end
 
+---From here on a number may stand for several file numbers (Windows' are often that large).
+local EXACT = 2 ^ 53
+
 ---Whether `path` is still what `identity` saw: the same item, a file also not written to. false for no identity.
+---
+---An identity is from before, so `lib.nvim.fs.same_file` (two looks of one moment) is not for it. Where the file
+---number does not name the item (rounded, or none), nothing about it may have changed: what was made or moved there
+---since has another change time. A folder that was written to is refused then, too.
 ---@param path string
 ---@param id Lib.Fs.Trash.Identity?
 ---@return boolean
 function M.is_same(path, id)
-  return id ~= nil and vim.deep_equal(M.identity(path), id)
+  local now = id and M.identity(path)
+  if not id or not now then
+    return false
+  end
+  if id.type ~= now.type or id.dev ~= now.dev or id.ino ~= now.ino then
+    return false
+  end
+  local named = id.ino ~= 0 and id.ino < EXACT
+  if named and id.type == "directory" then
+    return true
+  end
+  if id.size ~= now.size or not vim.deep_equal(id.mtime, now.mtime) then
+    return false
+  end
+  return named
+    or (vim.deep_equal(id.ctime, now.ctime) and vim.deep_equal(id.birthtime, now.birthtime))
 end
 
 ---Delete what has no trash, after the person agreed that it goes for good. Only what the question was about: when
