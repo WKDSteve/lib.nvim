@@ -32,6 +32,16 @@
 --- function in `setup()`; a call costs what it did before. The keys themselves
 --- are unchanged: counts stored earlier go on under the same key.
 ---
+--- PROCESS STARTS PER PROGRAM
+--- The counts of `cross.run_argv.run_async_captured` say how often it ran and how
+--- long it held the editor, not what it started (a string argument is stored as a
+--- hash). `setup()` therefore keeps a second instance, `<namespace>.spawns`, with
+--- one key per program and calling plugin, `git@gitsuite`: calls are start
+--- attempts, the time is that of the start alone. Only the name of the program is
+--- kept, never its directory or an argument. A namespace of its own, so that the
+--- totals of `<namespace>` do not count a start twice. It runs while the main
+--- instance does.
+---
 --- Idempotent: a second `setup()` call before `teardown()` returns the
 --- existing instance rather than creating a second live "lib.nvim"
 --- namespace (two instances writing the same cache file, `runtime-analysis.
@@ -48,6 +58,95 @@ local M = {}
 local instance = nil
 ---@type string[]
 local lib_keys = {}
+---@type RA.Telemetry.Instance|nil
+local spawns = nil
+
+--- Distinct `program@plugin` keys of one session; what comes after is one key.
+local MAX_SPAWN_KEYS = 128
+--- Frames that are on the way to a start, not the one that asked for it.
+local PASSED_THROUGH = { lib = true, vim = true, ["runtime-analysis"] = true }
+
+---@internal
+---The program of `cmd`, without its directory: never an argument.
+---@param cmd any
+---@return string
+local function program_name(cmd)
+  local first = type(cmd) == "table" and cmd[1]
+  if type(first) ~= "string" then
+    return "?"
+  end
+  -- a command line handed over as one string is no program: keep no piece of it
+  if first:find("%s") and not (vim.uv or vim.loop).fs_stat(first) then
+    return "?"
+  end
+  local name = first:match("[^/\\]*$"):lower():gsub("%.exe$", "")
+  return name ~= "" and name:sub(1, 40) or "?"
+end
+
+---@internal
+---The first directory below `lua/` of the nearest caller outside lib.nvim: the
+---name of a plugin, not a path. "lib" when only lib.nvim is on the stack (a
+---callback of its own), "?" for code from no `lua/` tree.
+---@return string
+local function caller_plugin()
+  local own = false
+  for level = 2, 40 do
+    local info = debug.getinfo(level, "S")
+    if not info then
+      break
+    end
+    local source = info.source:gsub("\\", "/")
+    local root = source:match("^@.*/lua/([^/]+)") or source:match("^@lua/([^/]+)")
+    if root then
+      root = root:gsub("%.lua$", "")
+      if not PASSED_THROUGH[root] then
+        return root
+      end
+      own = own or root == "lib"
+    end
+  end
+  return own and "lib" or "?"
+end
+
+---@internal
+---Count the starts of `run_argv.run_async_captured` in `spawns` (see the module
+---doc-comment).
+---@param telemetry table
+---@param opts { persist?: boolean, dir?: string }
+local function count_spawns(telemetry, opts)
+  spawns = telemetry.new({
+    namespace = instance.namespace .. ".spawns",
+    persist = opts.persist,
+    dir = opts.dir,
+    remind_after = false,
+  })
+  spawns.start()
+
+  local timed, keys = {}, 0
+  local function forward(spawn, ...)
+    return spawn(...)
+  end
+
+  require("lib.nvim.cross.run_argv")._probe.start_with = function(cmd, spawn)
+    if not (instance and instance.is_running() and spawns and spawns.is_running()) then
+      return nil
+    end
+    local key = program_name(cmd) .. "@" .. caller_plugin()
+    if not timed[key] then
+      if keys >= MAX_SPAWN_KEYS then
+        key = "other"
+      end
+      if not timed[key] then
+        keys = keys + 1
+        timed[key] = spawns.wrap_fn(forward, key, { time = true })
+      end
+    end
+    local start = timed[key]
+    return function(...)
+      return start(spawn, ...)
+    end
+  end
+end
 
 ---@internal
 ---The lib module whose file defines `fn`, read from its debug info: modules such
@@ -171,6 +270,7 @@ function M.setup(opts)
     time = opts.timing or nil,
     errors = opts.errors ~= false or nil, -- counted unless opted out, like `telemetry.auto()`
   })
+  count_spawns(telemetry, opts)
 
   return instance
 end
@@ -184,6 +284,12 @@ function M.teardown()
   end
   instance.stop()
   instance.unwrap()
+  if spawns then
+    require("lib.nvim.cross.run_argv")._probe.start_with = nil
+    spawns.stop()
+    spawns.unwrap()
+    spawns = nil
+  end
 
   if #lib_keys > 0 then
     local ok_lib, lib = pcall(require, "lib")

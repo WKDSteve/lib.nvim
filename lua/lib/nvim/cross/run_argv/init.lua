@@ -813,6 +813,14 @@ function M.run_blocking_result(cmd, input, opts)
   }
 end
 
+--- Measurement seam of `lib.strategies.telemetry_wrap`. While `start_with` is set,
+--- `run_async_captured` asks it for the function that starts the process:
+--- `start_with(cmd, spawn)` returns a stand-in for `spawn` (same arguments, result
+--- and errors), or nil for `spawn` itself. A table rather than a function field,
+--- so that a deep wrap of this module does not count the seam.
+---@type { start_with?: fun(cmd: string[], spawn: function): function|nil }
+M._probe = {}
+
 --- Asynchronous counterpart to `run_blocking_captured`: spawns `cmd` and hands
 --- the outcome to `on_done` instead of blocking the UI thread until the process
 --- exits.
@@ -911,8 +919,17 @@ function M.run_async_captured(cmd, on_done, input, opts)
   -- so that case reaches on_done like every other failure, instead of an
   -- uncaught error escaping into the caller's stack.
   local errs = new_errsink(opts)
+  local start = spawn
+  local start_with = M._probe.start_with
+  if start_with then
+    -- a measurement must not change the run: whatever goes wrong there, start as usual
+    local ok, stand_in = pcall(start_with, cmd, spawn)
+    if ok and stand_in then
+      start = stand_in
+    end
+  end
   local ok_spawn, spawned = pcall(
-    spawn,
+    start,
     cmd,
     system_opts(input, opts, sink, errs, true),
     function(res)
