@@ -18,12 +18,12 @@ return function(H)
       return { {} }
     end, function()
       H.with_patched(vim.uv, "fs_stat", function(path, ...)
+        if files and files[path] then
+          return { type = "file", mode = files[path] }
+        end
         if type(path) == "string" and foreign_host(path) then
           looks[#looks + 1] = path
           return nil
-        end
-        if files and files[path] then
-          return { type = "file", mode = files[path] }
         end
         return real_stat(path, ...)
       end, function()
@@ -94,6 +94,15 @@ return function(H)
     eq(asked, "", "nothing to ask: " .. target)
     ok(opened == 1, "opened: " .. target)
   end
+
+  -- WSL: what is left may be a file of Linux, but the handler of Windows gets the whole text and reads a computer in it
+  local there = { ["//tmp/x.txt"] = tonumber("100644", 8) }
+  local cut, ran_cut = kinds("url://tmp/x.txt", nil, "wsl", there)
+  eq(cut, "computer", "wsl: url: in front asks about the computer, also when the rest is there")
+  eq(ran_cut, 0, "wsl: not opened on no")
+  local bare, ran_bare = kinds("//tmp/x.txt", nil, "wsl", there)
+  eq(bare, "", "wsl: without url: a file that is there is a path of Linux")
+  eq(ran_bare, 1, "wsl: and it is opened")
 
   -- `url:` in front of a `file:` address
   local asked = kinds("url:file:///C:/lib-none/x.exe")

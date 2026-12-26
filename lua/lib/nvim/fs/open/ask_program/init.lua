@@ -12,7 +12,8 @@
 --- A `file:` address is asked about like the path it stands for; `open` still gets nothing but its own call.
 ---
 --- The handler of Windows takes `url:` off the front and opens what is left, so both questions are about what is left:
---- `url:\\server\share\x.exe` and `url:C:\dir\x.exe` are asked about like the paths.
+--- `url:\\server\share\x.exe` and `url:C:\dir\x.exe` are asked about like the paths. From WSL the handler gets the
+--- whole text, so there the computer in what is left is asked about even where Linux has a file of that name.
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -61,15 +62,17 @@ end
 ---@param path string
 ---@param address string|nil  The `file:` address in it
 ---@param system "windows"|"wsl"|"other"
+---@param cut boolean  `url:` was taken off `path`; `open` still gets the text with it
 ---@return boolean
-local function leaves(path, address, system)
+local function leaves(path, address, system, cut)
   if system == "windows" then
     return true
   end
   if system == "wsl" then
     -- An address goes to Windows as it is. A path is one of Linux, and `cross.open_default` has `wslpath` rewrite it.
     -- One that is not there cannot be: `xdg-open` gets the text as it is, and may be a way to a program of Windows.
-    return address ~= nil or not uv.fs_stat(path)
+    -- The same holds for a text with `url:` in front, whatever Linux has under the rest of it.
+    return cut or address ~= nil or not uv.fs_stat(path)
   end
   -- `//x/y` is an ordinary path, also behind `file:`; only the place for a computer names one
   return address ~= nil and address:find("^file:[/\\][/\\][^/\\]") ~= nil
@@ -99,14 +102,15 @@ end
 ---@param path string
 ---@param opts Lib.Fs.AskProgram.Opts
 ---@param system "windows"|"wsl"|"other"
+---@param cut boolean  As in `leaves`
 ---@return string|nil host  `""`: another one, but not clear which
-local function other_computer(path, opts, system)
+local function other_computer(path, opts, system, cut)
   if opts.host_asked then
     return nil
   end
   local foreign_host = require("lib.nvim.fs.foreign_host")
   local host, address = foreign_host(path), as_file(path)
-  if not host or not leaves(path, address, system) or on_localhost(address, system) then
+  if not host or not leaves(path, address, system, cut) or on_localhost(address, system) then
     return nil
   end
   -- an unclear one is nobody's own
@@ -304,8 +308,10 @@ return function(path, open, warn, opts)
   -- A `file:` address is left to `as_file`, which takes `url:` off itself. A handler of Windows may drop a blank
   -- or quote at its end, which would hide the extension here.
   local rest
+  local cut = false
   if not as_file(path) then
     rest = behind_url(path)
+    cut = rest ~= path
   elseif system ~= "other" then
     rest = path:gsub("[%s\"']+$", "")
   else
@@ -314,7 +320,7 @@ return function(path, open, warn, opts)
   if rest ~= path and (system ~= "other" or not uv.fs_stat(path)) then
     path = rest
   end
-  local host = other_computer(path, opts, system)
+  local host = other_computer(path, opts, system, cut)
   if not host then
     return ask_program(path, open, warn, system, opts.computer_only)
   end
