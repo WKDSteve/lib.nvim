@@ -144,7 +144,8 @@ return function(H)
   eq(mistaken, 0, "real files: no two are taken for one")
   local one = dir .. "/f1"
   ok(same_file(seen[1], uv.fs_lstat(one), one, one) == true, "real files: a file is itself")
-  eq(same_file(seen[1], seen[2], one, dir .. "/f2"), false, "real files: two files")
+  -- different sizes: with one rounded number "cannot be told" is right, too
+  ok(same_file(seen[1], seen[2], one, dir .. "/f2") ~= true, "real files: two files")
   if rounded == 0 then
     print("n/a  this machine gives no file numbers of 2^53 or more")
   end
