@@ -5,7 +5,8 @@
 # leaves behind would hold the output of the step open, and the step would never end. So the suite is started through
 # the shell (`Start-Process` without redirection), which passes no handle on. It writes into a file and says its exit
 # code in another one; the step only reads files, and ends the suite itself after the limit. Whatever was started
-# since and is still there is listed, green or not.
+# since and is still there is listed, green or not. Every 30 s the free memory and the number of processes are said; a
+# suite that leaves less than $SUITE_MIN_FREE_KB (500 MB) free is ended, before the runner stops answering.
 #
 #   scripts/ci-windows-suite.sh <out-dir> [<limit in seconds>]
 #
@@ -15,6 +16,7 @@
 set -u
 out=$1
 limit=${2:-1200}
+min_free=${SUITE_MIN_FREE_KB:-512000}
 command_line=${SUITE_COMMAND:-nvim -n -i NONE --headless -u NONE -l TESTS/run.lua}
 
 mkdir -p "$out"
@@ -48,8 +50,8 @@ $all = Get-CimInstance Win32_Process
 $names = @{}
 foreach ($p in $all) { $names[[int]$p.ProcessId] = $p.Name }
 $all | Where-Object { $_.CreationDate -ge $since -and $_.ProcessId -ne $PID } | ForEach-Object {
-  "{0} pid={1} parent={2} ({3}) since={4:HH:mm:ss} {5}" -f $_.Name, $_.ProcessId, $_.ParentProcessId,
-    $names[[int]$_.ParentProcessId], $_.CreationDate, $_.CommandLine
+  "{0} pid={1} parent={2} ({3}) since={4:HH:mm:ss} mem={5}MB {6}" -f $_.Name, $_.ProcessId, $_.ParentProcessId,
+    $names[[int]$_.ParentProcessId], $_.CreationDate, [int]($_.WorkingSetSize / 1MB), $_.CommandLine
 }
 '
 
@@ -69,8 +71,20 @@ show() {
   fi
 }
 
+# MemFree of /proc/meminfo is the free physical memory of Windows; read with builtins, which needs no new process
+free_kb() {
+  local key value _
+  while read -r key value _; do
+    if [ "$key" = "MemFree:" ]; then
+      echo "$value"
+      return
+    fi
+  done </proc/meminfo
+}
+
 rc=
 SECONDS=0
+said=0
 while [ -z "$rc" ]; do
   show
   if [ -f "$exitfile" ]; then
@@ -79,7 +93,17 @@ while [ -z "$rc" ]; do
     echo "::error::the suite did not end within $limit s"
     rc=124
   else
-    sleep 2
+    free=$(free_kb)
+    if [ "${free:-$min_free}" -lt "$min_free" ]; then
+      echo "::error::only $((free / 1024)) MB of memory are free, the suite is ended"
+      rc=125
+    else
+      if [ $((SECONDS - said)) -ge 30 ]; then
+        said=$SECONDS
+        echo "[$SECONDS s] free memory $((free / 1024)) MB, $(tasklist //nh | wc -l) processes"
+      fi
+      sleep 2
+    fi
   fi
 done
 sed -n "$((shown + 1)),\$p" "$log"
@@ -87,7 +111,7 @@ sed -n "$((shown + 1)),\$p" "$log"
 echo "--- processes started since the suite that are still there ---"
 powershell.exe -NoProfile -NonInteractive -Command "$list" | tee "$out/processes.txt"
 echo "--- end of the list ---"
-if [ "$rc" = 124 ]; then
+if [ "$rc" = 124 ] || [ "$rc" = 125 ]; then
   taskkill //PID "$pid" //T //F
 fi
 exit "${rc:-1}"
