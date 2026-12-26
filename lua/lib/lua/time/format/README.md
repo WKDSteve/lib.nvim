@@ -12,7 +12,8 @@ C locale (a German locale writes `Di` for Tuesday).
 ```lua
 local format = require("lib.lua.time.format")
 
--- ts = Tuesday 2026-07-14 14:32:05 UTC
+-- ts = Tuesday 2026-07-14 14:32:05 UTC. `os.time` reads its table as local time,
+-- so the line below gives exactly that instant only on a machine set to UTC.
 local ts = os.time({ year = 2026, month = 7, day = 14, hour = 14, min = 32, sec = 5 })
 
 format.format_timestamp(ts, "iso", { utc = true })      -- "2026-07-14T14:32:05"
