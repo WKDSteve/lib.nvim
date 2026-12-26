@@ -41,8 +41,14 @@ return function(path, base)
   -- Windows drive letters (or, in principle, differing UNC hosts) mean there
   -- is no relative path between the two at all; POSIX paths always share the
   -- single "/" root, so this only ever bails out on Windows.
+  -- A share is a root of its own: "//server/share" is neither "/" nor another share. Server and share names
+  -- take no notice of the case.
   ---@internal
   local function root_of(p)
+    local host, share = p:match("^//([^/]+)/*([^/]*)")
+    if host then
+      return ("//%s/%s"):format(host, share):lower()
+    end
     return p:match("^(%a:)/") or (p:sub(1, 1) == "/" and "/") or ""
   end
   if root_of(base_cmp) ~= root_of(path_cmp) then
@@ -58,6 +64,9 @@ return function(path, base)
   end
 
   local i = 1
+  if base_cmp:sub(1, 2) == "//" then
+    i = 3 -- server and share: the same by the check above, whatever their case
+  end
   while base_segs[i] and path_segs[i] and base_segs[i] == path_segs[i] do
     i = i + 1
   end

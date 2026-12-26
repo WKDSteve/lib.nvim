@@ -140,6 +140,9 @@ function M.token_at(line, col)
   end
 end
 
+-- keeps both slashes of a UNC folder, which `vim.fs.joinpath` makes one of
+local join = require("lib.nvim.fs.find_upward_dir.matcher").join
+
 ---@param opts Lib.Git.CommitRefOpts
 ---@return string[]
 local function roots_of(opts)
@@ -150,7 +153,7 @@ local function roots_of(opts)
   if not base or base == "" then
     return {}
   end
-  return { base, vim.fs.joinpath(base, "repos") }
+  return { base, join(base, "repos") }
 end
 
 ---@param repo string
@@ -158,8 +161,8 @@ end
 ---@return string|nil
 local function find_repo(repo, opts)
   for _, root in ipairs(roots_of(opts)) do
-    local dir = vim.fs.joinpath(root, repo)
-    if vim.uv.fs_stat(vim.fs.joinpath(dir, ".git")) then
+    local dir = join(root, repo)
+    if vim.uv.fs_stat(join(dir, ".git")) then
       return dir
     end
   end
