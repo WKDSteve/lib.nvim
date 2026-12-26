@@ -155,34 +155,76 @@ return function(H)
     end
   end
 
-  -- The helper script in the cache folder is this version's, whatever lay there before.
+  -- The script is a file of the plugin: nothing is written and started from a folder of the user.
   do
-    local cache = dir .. "cache"
-    vim.fn.mkdir(cache, "p")
-    local script = cache .. "/lib_nvim_fs_lock.ps1"
-    write_file(script, "# of an older version")
-    local ran
+    local ran, opts
     H.with_patched(vim.fn, "has", function(what)
       return what == "win32" and 1 or 0
     end, function()
-      H.with_patched(vim.fn, "stdpath", function()
-        return cache
+      H.with_patched(vim, "system", function(argv, o)
+        ran, opts = argv, o
       end, function()
-        H.with_patched(vim, "system", function(argv)
-          ran = argv
-        end, function()
-          lock.who(dir .. "unlocked.txt", function() end)
-        end)
+        lock.who(dir .. "unlocked.txt", function() end)
       end)
     end)
-    ok(ran and vim.tbl_contains(ran, script), "who: runs the script of the cache folder")
-    eq(ran[4], "-File", "who: the script file")
+    eq(ran[4], "-File", "who: a script file")
+    local script = vim.fs.normalize(ran[5])
+    ok(
+      vim.endswith(script, "lua/lib/nvim/cross/fs/lock/lock.ps1"),
+      "who: the script of the plugin: " .. script
+    )
+    ok(vim.uv.fs_stat(script) ~= nil, "who: it is there")
+    ok(
+      not vim.startswith(script, vim.fs.normalize(vim.fn.stdpath("cache"))),
+      "who: not from the cache folder"
+    )
+    ok(
+      opts.cwd ~= vim.fs.dirname(dir .. "unlocked.txt"),
+      "who: not started in the folder asked about"
+    )
     for _, word in ipairs({ "-ExecutionPolicy", "Bypass", "-Command", "-EncodedCommand" }) do
       ok(not vim.tbl_contains(ran, word), "who: without " .. word)
     end
+  end
+
+  -- What the answer means: nobody only when the script says so; a script that never ran is not "nobody".
+  do
+    local function answer(result)
+      local holders, err, done = nil, nil, false
+      H.with_patched(vim.fn, "has", function(what)
+        return what == "win32" and 1 or 0
+      end, function()
+        H.with_patched(vim, "system", function(_, _, on_exit)
+          on_exit(result)
+        end, function()
+          lock.who(dir .. "unlocked.txt", function(h, e)
+            holders, err, done = h, e, true
+          end)
+          vim.wait(2000, function()
+            return done
+          end, 5)
+        end)
+      end)
+      return holders, err
+    end
+    local holders, err =
+      answer({ code = 0, stdout = "LIB_PS_STARTED\r\nNO_HOLDER\r\n", stderr = "" })
+    ok(holders and #holders == 0 and err == nil, "who: nobody")
+    holders, err =
+      answer({ code = 0, stdout = "LIB_PS_STARTED\r\n7\tnvim\tNeovim\r\n", stderr = "" })
     ok(
-      table.concat(vim.fn.readfile(script), "\n"):find("RmStartSession", 1, true) ~= nil,
-      "who: a script of another version is replaced"
+      holders and holders[1].pid == 7 and #holders == 1 and err == nil,
+      "who: the marker is no holder"
+    )
+    holders, err = answer({ code = 0, stdout = "", stderr = "" })
+    ok(holders == nil and (err or ""):find("no answer", 1, true), "who: silence is not nobody")
+    holders, err = answer({ code = 1, stdout = "", stderr = "anything else" })
+    ok(holders == nil and (err or ""):find("did not run", 1, true), "who: a script that never ran")
+    _, err =
+      answer({ code = 1, stdout = "", stderr = "FullyQualifiedErrorId : Unauthoriz\r\nedAccess" })
+    ok(
+      (err or ""):find("execution policy", 1, true),
+      "who: a wrapped refusal is named: " .. tostring(err)
     )
   end
 

@@ -22,15 +22,28 @@ function M.escape_single(s)
   return escaped
 end
 
---- Whether `stderr` of `powershell -File <script>` says that the execution policy refused the script. lib.nvim does
---- not pass `-ExecutionPolicy Bypass`, so under `Restricted` or `AllSigned` this is what happens. The id of Windows
---- PowerShell and the help topic every version names are the same in every language.
+--- The line a script of lib.nvim prints first. A script that ends without success and without it never ran.
+M.STARTED = "LIB_PS_STARTED"
+
+--- Whether `stdout` of a script of lib.nvim shows that it started. This does not depend on the wording or the language
+--- of an error.
+---@param stdout string|nil
+---@return boolean
+function M.started(stdout)
+  return (stdout or ""):find(M.STARTED, 1, true) ~= nil
+end
+
+--- Whether `stderr` of `powershell -File <script>` names the execution policy as the reason. lib.nvim does not pass
+--- `-ExecutionPolicy Bypass`, so under `Restricted` or `AllSigned` this is what happens. Windows PowerShell wraps its
+--- error text at the width of the console, also inside a word, so the line breaks are taken out first. Only for the
+--- text of a message: whether the script ran says `started`.
 ---@param stderr string|nil
 ---@return boolean
 function M.is_policy_refusal(stderr)
-  stderr = stderr or ""
-  return stderr:find("about_Execution_Policies", 1, true) ~= nil
-    or stderr:find("PSSecurityException", 1, true) ~= nil
+  local text = (stderr or ""):gsub("[\r\n]+", "")
+  return text:find("about_Execution_Policies", 1, true) ~= nil
+    or text:find("PSSecurityException", 1, true) ~= nil
+    or text:find("FullyQualifiedErrorId%s*:%s*UnauthorizedAccess%f[^%a,]") ~= nil
 end
 
 return M

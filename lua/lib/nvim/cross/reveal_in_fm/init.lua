@@ -134,19 +134,21 @@ end
 ---second or two, nothing ever waits on it, and if Neovim quits in that window
 ---there is no window left to raise.
 ---@param argv string[]
----@param refused fun()  Called when the execution policy refused the script.
+---@param not_run fun(stderr: string|nil)  Called when the script never ran (e.g. refused by the execution policy).
 ---@return boolean ok
 ---@return string|nil err
-local function spawn_helper(argv, refused)
-  local function ended(code, stderr)
-    if code ~= 0 and require("lib.nvim.cross.powershell").is_policy_refusal(stderr) then
-      vim.schedule(refused)
+local function spawn_helper(argv, not_run)
+  local function ended(code, stdout, stderr)
+    if code ~= 0 and not require("lib.nvim.cross.powershell").started(stdout) then
+      vim.schedule(function()
+        not_run(stderr)
+      end)
     end
   end
 
   if vim.system then
     local ok, err = pcall(vim.system, argv, { text = true }, function(res)
-      ended(res.code, res.stderr)
+      ended(res.code, res.stdout, res.stderr)
     end)
     if not ok then
       return false, tostring(err)
@@ -156,16 +158,18 @@ local function spawn_helper(argv, refused)
 
   -- Neovim < 0.10. The handlers are load-bearing: they are what makes
   -- jobstart set up the pipes the child needs.
-  local stderr = {}
+  local stdout, stderr = {}, {}
   local jid = vim.fn.jobstart(argv, {
     stdout_buffered = true,
     stderr_buffered = true,
-    on_stdout = function() end,
+    on_stdout = function(_, data)
+      stdout = data
+    end,
     on_stderr = function(_, data)
       stderr = data
     end,
     on_exit = function(_, code)
-      ended(code, table.concat(stderr, "\n"))
+      ended(code, table.concat(stdout, "\n"), table.concat(stderr, "\n"))
     end,
   })
   if jid <= 0 then
@@ -384,10 +388,13 @@ return function(target, opts)
   end
 
   if via_helper then
-    return spawn_helper(cmd, function()
-      require("lib.nvim.notify").create("[lib.nvim.cross.reveal_in_fm]").warn(
-        "PowerShell refused win_reveal.ps1 (execution policy, not bypassed): the window may open behind others"
-      )
+    return spawn_helper(cmd, function(stderr)
+      local why = require("lib.nvim.cross.powershell").is_policy_refusal(stderr)
+          and "PowerShell refused win_reveal.ps1 (execution policy, not bypassed)"
+        or "PowerShell did not run win_reveal.ps1"
+      require("lib.nvim.notify")
+        .create("[lib.nvim.cross.reveal_in_fm]")
+        .warn(why .. ": the window may open behind others")
       if without_helper then
         without_helper()
       end
