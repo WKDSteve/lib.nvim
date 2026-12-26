@@ -285,7 +285,6 @@ local fn = memo.memoize(
 It provides targeted, pragmatic tools for real Neovim configurations and complements other `lib.*` modules such as:
 
 * `lib.nvim.fs`
-
 * `lib.nvim.require`
 * `lib.nvim.notify`
 

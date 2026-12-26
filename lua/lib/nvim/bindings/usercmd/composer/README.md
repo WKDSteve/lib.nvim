@@ -494,9 +494,7 @@ composer.document()               -- every registered verb → default path
 sets the default path and mode. `mode = "section"` updates a delimited
 `<!-- lib.nvim:composer --> … <!-- /lib.nvim:composer -->` block inside a larger
 file so hand-written prose survives regeneration; `"replace"` (default)
-overwrites the whole file. Every `composer.setup` call sets the two docs options
-anew, also a call that only passes `help`: what it leaves out is back at the
-default.
+overwrites the whole file.
 
 A `setup` call without `docs` (one that only sets `help`, say) leaves these
 options alone. A `docs` table replaces them: a key it leaves out is back at its
