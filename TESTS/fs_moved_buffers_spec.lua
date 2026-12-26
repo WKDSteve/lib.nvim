@@ -274,7 +274,7 @@ return function(H)
 
   -- How often the folders of the buffers are looked up, and that what was found is forgotten in time.
 
-  ---How often `body` asked libuv to resolve a folder ending in `tail`.
+  ---How often `body` asked libuv to resolve a folder whose path ends in `tail`.
   local function resolved(tail, body)
     local realpath, count = uv.fs_realpath, 0
     uv.fs_realpath = function(path, ...)
@@ -298,7 +298,7 @@ return function(H)
       assert(uv.fs_rename(real .. from, real .. to))
     end
     eq(
-      resolved("/old/sub", function()
+      resolved(real .. "/old/sub", function()
         move("/a.txt", "/a2.txt")
         move("/b.txt", "/b2.txt")
       end),
@@ -307,7 +307,7 @@ return function(H)
     )
     vim.wait(10)
     eq(
-      resolved("/old/sub", function()
+      resolved(real .. "/old/sub", function()
         move("/a2.txt", "/a.txt")
       end),
       1,
