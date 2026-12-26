@@ -170,6 +170,27 @@ return function(H)
     eq(vim.uv.fs_stat(file).size, size, "lines far up in a shared file are found")
   end
 
+  -- The search goes back a few MiB only, so that exit never reads a huge file through. A line that lies before
+  -- that is appended again: twice is better than not at all.
+  do
+    local file = tmp("-buried.jsonl")
+    local log = new(file)
+    log.info("a")
+    log.info("b")
+    local f = assert(io.open(file, "ab"))
+    local block = ('{"msg":"noise","pad":"' .. ("y"):rep(1000) .. '"}\n'):rep(1024)
+    for _ = 1, 6 do
+      f:write(block)
+    end
+    f:close()
+    local size = vim.uv.fs_stat(file).size
+    eq(log.flush(), true, "buried: flush succeeds")
+    local grown = vim.uv.fs_stat(file).size
+    ok(grown > size, "buried: lines out of reach are appended again")
+    log.flush()
+    eq(vim.uv.fs_stat(file).size, grown, "buried: and found at the end from then on")
+  end
+
   -- A file edited to CRLF still counts as holding its lines.
   do
     local file = tmp("-crlf.jsonl")
