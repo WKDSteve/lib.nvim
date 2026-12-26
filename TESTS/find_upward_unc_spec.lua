@@ -2,24 +2,100 @@
 --
 -- `vim.fs.joinpath` makes one slash of the two such a path starts with. Every query here goes to a stand-in that
 -- records the path and answers "not there": nothing is looked up, on this computer or on a network.
+--
+-- Both systems are played on every system: `matcher.WINDOWS` alone is not enough, the walk goes up with
+-- `vim.fs.dirname` and joins with `vim.fs.joinpath`, which differ too. The stand-ins below are compared with the
+-- real ones of the system the spec runs on. `vim.fs.normalize` is only reached for a marker that is found: never here.
 
 local find_upward_dir = require("lib.nvim.fs.find_upward_dir")
 local matcher = require("lib.nvim.fs.find_upward_dir.matcher")
 
 local uv = vim.uv or vim.loop
 
----What `fn` asked the file system for, in order.
+---`vim.fs.dirname` as runtime/lua/vim/fs.lua of Neovim 0.11 and 0.12 has it, for one system or the other.
+---@param windows boolean
+---@param file string
+---@return string
+local function dirname_lua(windows, file)
+  if windows then
+    file = file:gsub("\\", "/")
+    if file:match("^%w:/?$") then
+      return file
+    end
+  end
+  if not file:match("/") then
+    return "."
+  elseif file == "/" or file:match("^/[^/]+$") then
+    return "/"
+  end
+  local dir = file:match("/$") and file:sub(1, #file - 1) or file:match("^(/?.+)/")
+  if windows and dir:match("^%w:$") then
+    return dir .. "/"
+  end
+  return dir
+end
+
+---`vim.fs.joinpath` for two parts, neither empty.
+---@param windows boolean
+---@param dir string
+---@param name string
+---@return string
+local function joinpath(windows, dir, name)
+  local path = dir .. "/" .. name
+  return (path:gsub(windows and "[/\\][/\\]*" or "//+", "/"))
+end
+
+---What the walk can run on. Neovim 0.13 takes `dirname` from `fnamemodify(":h")`: on Windows a share is then its
+---own parent, before it the walk could go on above the share. Elsewhere both give the same for these paths.
+local ELSEWHERE = {
+  windows = false,
+  dirname = function(file)
+    return dirname_lua(false, file)
+  end,
+}
+local WINDOWS = {
+  {
+    name = "Windows up to 0.12",
+    windows = true,
+    dirname = function(file)
+      return dirname_lua(true, file)
+    end,
+  },
+  {
+    name = "Windows from 0.13",
+    windows = true,
+    dirname = function(file)
+      local path = file:gsub("\\", "/")
+      if path:find("^//[^/?.][^/]*/[^/]+/?$") then
+        return path
+      end
+      return dirname_lua(true, path)
+    end,
+  },
+}
+
+---What `fn` asked the file system for, in order, on the system it plays.
 ---@param H table
----@param windows boolean Which system `matcher` plays.
+---@param system { windows: boolean, dirname: fun(file: string): string }
 ---@param fn fun()
 ---@return string[]
-local function asked(H, windows, fn)
+local function asked(H, system, fn)
   local seen = {}
   local function missing(path)
     seen[#seen + 1] = path
     return nil, "ENOENT: no such file or directory", "ENOENT"
   end
-  H.with_patched(matcher, "WINDOWS", windows, function()
+  local function join(dir, name)
+    return joinpath(system.windows, dir, name)
+  end
+  local function play(run)
+    H.with_patched(matcher, "WINDOWS", system.windows, function()
+      H.with_patched(vim.fs, "dirname", system.dirname, function()
+        H.with_patched(vim.fs, "joinpath", join, run)
+      end)
+    end)
+  end
+  play(function()
     H.with_patched(uv, "fs_stat", missing, function()
       H.with_patched(uv, "fs_lstat", missing, function()
         H.with_patched(uv, "fs_access", function(path)
@@ -52,70 +128,111 @@ return function(H)
     eq(table.concat(got, "  "), table.concat(want, "  "), msg)
   end
 
-  -- ── the walk without `cache_chain` ─────────────────────────────────────────
+  for _, system in ipairs(WINDOWS) do
+    -- ── the walk without `cache_chain` ─────────────────────────────────────────
+    same(
+      asked(H, system, function()
+        find_upward_dir({ ".git" }, "//server/share/x/y")
+      end),
+      { "//server/share/x/y/.git", "//server/share/x/.git", "//server/share/.git" },
+      system.name .. ": both slashes, and the walk ends at the share"
+    )
+    same(
+      asked(H, system, function()
+        find_upward_dir({ ".git" }, "//server/share/")
+      end),
+      { "//server/share/.git" },
+      system.name .. ": the share itself, written with a slash at the end"
+    )
+    same(
+      asked(H, system, function()
+        find_upward_dir({ ".git" }, "//?/UNC/server/share/x")
+      end),
+      { "//?/UNC/server/share/x/.git", "//?/UNC/server/share/.git" },
+      system.name .. ": a share in its device spelling"
+    )
+    same(
+      asked(H, system, function()
+        find_upward_dir({ ".git" }, "//?/C:/x")
+      end),
+      { "//?/C:/x/.git", "//?/C:/.git" },
+      system.name .. ": a drive in its device spelling"
+    )
+    -- with a glob each folder is listed, under the name the walk has for it
+    same(
+      asked(H, system, function()
+        find_upward_dir({ "*.rockspec" }, "//server/share/x")
+      end),
+      { "//server/share/x", "//server/share" },
+      system.name .. ": a glob ends at the share too"
+    )
+
+    -- ── the plain names beside a glob whose listing has not come ───────────────
+    same(
+      asked(H, system, function()
+        H.with_patched(matcher, "BUDGET_MS", 0, function()
+          local names = { "*.rockspec", ".git" }
+          matcher.holds(matcher.build(names), "//server/share/x", matcher.walk(), names)
+        end)
+      end),
+      { "//server/share/x/.git" },
+      system.name .. ": holds, a plain name asked beside an unlisted glob"
+    )
+    -- ── and the walk with `cache_chain`, which asks through the same helper ────
+    same(
+      asked(H, system, function()
+        matcher.holds(matcher.build({ ".git" }), "//server/share/x", nil, { ".git" })
+      end),
+      { "//server/share/x/.git" },
+      system.name .. ": holds, a set of plain names"
+    )
+  end
+
   same(
-    asked(H, true, function()
-      find_upward_dir({ ".git" }, "//server/share/x/y")
-    end),
-    { "//server/share/x/y/.git", "//server/share/x/.git", "//server/share/.git" },
-    "Windows: both slashes, and the walk ends at the share"
-  )
-  same(
-    asked(H, true, function()
-      find_upward_dir({ ".git" }, "//server/share/")
-    end),
-    { "//server/share/.git" },
-    "Windows: the share itself, written with a slash at the end"
-  )
-  same(
-    asked(H, true, function()
-      find_upward_dir({ ".git" }, "//?/UNC/server/share/x")
-    end),
-    { "//?/UNC/server/share/x/.git", "//?/UNC/server/share/.git" },
-    "Windows: a share in its device spelling"
-  )
-  same(
-    asked(H, true, function()
-      find_upward_dir({ ".git" }, "//?/C:/x")
-    end),
-    { "//?/C:/x/.git", "//?/C:/.git" },
-    "Windows: a drive in its device spelling"
-  )
-  same(
-    asked(H, false, function()
+    asked(H, ELSEWHERE, function()
       find_upward_dir({ ".git" }, "//server/share/x")
     end),
     { "//server/share/x/.git", "//server/share/.git", "//server/.git", "/.git" },
     "elsewhere the walk goes on to the root, as it did"
   )
-  -- with a glob each folder is listed, under the name the walk has for it
-  same(
-    asked(H, true, function()
-      find_upward_dir({ "*.rockspec" }, "//server/share/x")
-    end),
-    { "//server/share/x", "//server/share" },
-    "Windows: a glob ends at the share too"
-  )
 
-  -- ── the plain names beside a glob whose listing has not come ───────────────
-  same(
-    asked(H, true, function()
-      H.with_patched(matcher, "BUDGET_MS", 0, function()
-        local names = { "*.rockspec", ".git" }
-        matcher.holds(matcher.build(names), "//server/share/x", matcher.walk(), names)
-      end)
-    end),
-    { "//server/share/x/.git" },
-    "holds: a plain name asked beside an unlisted glob"
-  )
-  -- ── and the walk with `cache_chain`, which asks through the same helper ────
-  same(
-    asked(H, true, function()
-      matcher.holds(matcher.build({ ".git" }), "//server/share/x", nil, { ".git" })
-    end),
-    { "//server/share/x/.git" },
-    "holds: a set of plain names"
-  )
+  -- ── the stand-ins are what the system here does ────────────────────────────
+  if package.config:sub(1, 1) == "\\" then
+    ---@param path string
+    local function bare(path)
+      return (path:gsub("\\", "/"):gsub("(.)/+$", "%1"))
+    end
+    for _, path in ipairs({
+      "//server/share/x/y",
+      "//server/share/x",
+      "//?/C:/x",
+      "//?/UNC/server/share/x",
+    }) do
+      eq(
+        bare(vim.fs.dirname(path)),
+        bare(WINDOWS[1].dirname(path)),
+        "dirname here, " .. vim.inspect(path)
+      )
+    end
+    local share = "//server/share"
+    local above = bare(vim.fs.dirname(share))
+    H.ok(
+      above == bare(WINDOWS[1].dirname(share)) or above == bare(WINDOWS[2].dirname(share)),
+      "dirname here, of a share: " .. above
+    )
+    eq(vim.fs.joinpath(share, ".git"), joinpath(true, share, ".git"), "joinpath here")
+  else
+    for _, start in ipairs({ "//server/share/x/y", "//server/share/", "/a/b" }) do
+      local path = start
+      repeat
+        local parent = ELSEWHERE.dirname(path)
+        eq(vim.fs.dirname(path), parent, "dirname here, " .. vim.inspect(path))
+        eq(vim.fs.joinpath(path, ".git"), joinpath(false, path, ".git"), "joinpath here")
+        local done = parent == path
+        path = parent
+      until done
+    end
+  end
 
   -- ── every other path is joined as before ───────────────────────────────────
   do
