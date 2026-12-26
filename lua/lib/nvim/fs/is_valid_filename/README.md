@@ -8,8 +8,9 @@ string"`), the empty string (`"filename is empty"`), a whitespace-only string
 `` \ / : * ? " < > | `` or an embedded NUL byte (`"filename contains invalid
 characters"`).
 
-The rejected character set is exactly what Windows forbids in a filename.
-That set is also rejected on POSIX, even though POSIX itself only forbids `/`
+The rejected set is the printable characters Windows forbids in a filename, plus
+NUL. Other things Windows refuses are not checked: control characters 1-31,
+reserved device names such as `CON`, and a trailing dot or space. The set is also rejected on POSIX, even though POSIX itself only forbids `/`
 and NUL — staying cross-platform-safe here is worth more than allowing the
 few extra bytes POSIX would technically permit.
 

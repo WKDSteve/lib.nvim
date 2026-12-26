@@ -5,7 +5,7 @@ trailing `/` is dropped (a bare root keeps it: `/`, `C:/`).
 
 ```lua
 local norm = require("lib.nvim.fs.norm")
-norm("c:\Users\me\\") --> "C:/Users/me"
+norm("c:\\Users\\me\\") --> "C:/Users/me"
 norm("C:/")             --> "C:/"
 norm("/")               --> "/"
 ```
