@@ -33,6 +33,18 @@ local function absolute(path)
   return (uv.cwd() or ".") .. "/" .. path
 end
 
+---`text` from its first ASCII letter on, in lower case, without `url:` prefixes: what a handler that drops quotes,
+---"<", a byte order mark or a no-break space in front may read. Taking too much off only asks more often.
+---@param text string
+---@return string
+local function bare_address(text)
+  local rest = text:gsub("^[^A-Za-z]+", ""):lower()
+  while rest:find("^url:") do
+    rest = rest:sub(5):gsub("^[^a-z]+", "")
+  end
+  return rest
+end
+
 ---Whether `text` is an address that is never looked at as a path. Windows takes `..` out of a name by its text alone:
 ---"file:///C:/x/calc.exe#/../../README.md" is there as a file, while the handler gets the address. An address with
 ---none of these forms can only be there under its own name (a stream of a file: `name:stream`).
@@ -43,7 +55,7 @@ local function never_a_path(text, system)
   if system == "other" then
     return false
   end
-  local bare = text:gsub("^[%s%c\"'<]+", ""):lower()
+  local bare = text:gsub("^[^A-Za-z]+", ""):lower()
   if not bare:find("^%a[%w+.-]+:") then
     return false
   end
@@ -294,6 +306,9 @@ local function ask_program(path, open, warn, system, computer_only, cut)
       return open()
     end
     stat = program ~= address and uv.fs_stat(program) or nil
+  elseif system ~= "other" and bare_address(path):find("^file:") then
+    -- a `file:` address with something in front that `as_file` does not take off, and a handler might
+    unclear = true
   elseif not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
     -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
     return open()

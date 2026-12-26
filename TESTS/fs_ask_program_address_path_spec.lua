@@ -81,6 +81,21 @@ return function(H)
     H.ok(looked ~= "", system .. " a path is looked at")
   end
 
+  -- a `file:` address with something in front of it that only a handler may take off is asked about
+  local bom, nbsp = "\239\187\191", "\194\160"
+  for _, system in ipairs({ "windows", "wsl" }) do
+    for _, front in ipairs({ '"', "'", "<", bom, nbsp, '"url:', "url:" .. bom, "<url:<" }) do
+      for _, opts in ipairs({ {}, { computer_only = true } }) do
+        local target = front .. "file:///C:/lib-none/calc.exe"
+        local question, opened = run(target, system, opts)
+        H.ok(question ~= "", system .. " asked: " .. target)
+        eq(opened, 0, system .. " not opened on no: " .. target)
+      end
+    end
+  end
+  local question = run('"file:///C:/lib-none/calc.exe', "other")
+  H.ok(not question:find("not clear", 1, true), "other: a quote is part of a name: " .. question)
+
   -- elsewhere a `..` leads through folders that are there, and a file may have any name
   local _, _, looked = run("own:thing/README.md", "other")
   H.ok(looked ~= "", "other: looked at as a path")
