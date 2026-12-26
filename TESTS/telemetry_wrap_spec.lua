@@ -223,4 +223,81 @@ return function(H)
   end
   H.eq(entries, 1, "no second entry for the same function")
   vim.fn.delete(dir, "rf")
+
+  -- --------------------------------- process starts per program and caller
+  -- `vim.system` is a double: no process is started.
+  local run_argv = require("lib.nvim.cross.run_argv")
+  H.eq(run_argv._probe.start_with, nil, "nothing is measured without setup()")
+
+  local spawn_dir = vim.fn.tempname()
+  vim.fn.mkdir(spawn_dir, "p")
+  local orig_system = vim.system
+  local started, refuse = {}, false
+  vim.system = function(cmd, _, on_exit)
+    if refuse then
+      error("ENOENT: spec double", 0)
+    end
+    started[#started + 1] = cmd
+    on_exit({ code = 0, signal = 0, stdout = "out", stderr = "" })
+    return { pid = 0 }
+  end
+
+  -- a caller whose source lies in the `lua/` tree of a plugin
+  local from_plugin = assert(
+    loadstring(
+      "local run_argv, cmd, done = ...; run_argv.run_async_captured(cmd, done)",
+      "@/elsewhere/spec.nvim/lua/spec_plugin/init.lua"
+    )
+  )
+
+  local ok_spawns, spawn_err = pcall(function()
+    telemetry_wrap.setup({ namespace = "spec.telemetry_wrap.spawned", dir = spawn_dir })
+    local answers = {}
+    local function done(ok_, out, code)
+      answers[#answers + 1] = { ok = ok_, out = out, code = code }
+    end
+    local commands = {
+      { "/opt/tools/Git.EXE", "--token=abc" },
+      { "git", "status" },
+      { "git status --porcelain" },
+    }
+    for _, cmd in ipairs(commands) do
+      from_plugin(run_argv, cmd, done)
+    end
+    refuse = true
+    from_plugin(run_argv, { "nowhere" }, done)
+    vim.wait(2000, function()
+      return #answers == 4
+    end, 10)
+
+    H.eq(#answers, 4, "every run is answered")
+    H.ok(answers[1].ok and answers[1].out == "out", "a measured run gives the same result")
+    H.eq(started[1], commands[1], "the command reaches vim.system untouched")
+    H.eq(answers[4].code, -1, "a spawn that fails is still a failed run")
+    H.contains(answers[4].out, "ENOENT: spec double", "with the reason of vim.system")
+
+    telemetry_wrap.teardown()
+    H.eq(run_argv._probe.start_with, nil, "teardown() takes the seam out again")
+
+    local stored =
+      require("runtime-analysis.telemetry").load("spec.telemetry_wrap.spawned.spawns", {
+        dir = spawn_dir,
+      }).functions
+    local keys_found = vim.tbl_keys(stored)
+    table.sort(keys_found)
+    H.eq(
+      table.concat(keys_found, " "),
+      "?@spec_plugin git@spec_plugin nowhere@spec_plugin",
+      "one key per program and plugin: no directory, no argument"
+    )
+    H.eq(stored["git@spec_plugin"].calls, 2, "starts are counted per program")
+    H.eq(stored["git@spec_plugin"].timing.n, 2, "and timed")
+  end)
+
+  telemetry_wrap.teardown()
+  vim.system = orig_system
+  vim.fn.delete(spawn_dir, "rf")
+  if not ok_spawns then
+    error(spawn_err, 0)
+  end
 end

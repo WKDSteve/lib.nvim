@@ -181,6 +181,12 @@ here instead. `on_done` always runs on the main loop (`vim.schedule`), so
 it's safe to touch buffers/windows/`vim.fn.*` from it. Falls back to
 `vim.fn.system` + `vim.schedule` on Neovim without `vim.system`.
 
+**What gets started.** While `lib.strategies.telemetry_wrap` is set up, every
+start of this function is also counted and timed per program and calling plugin
+(`git@gitsuite`) in the telemetry namespace `lib.nvim.spawns`
+(`:RATelemetry`): the name of the program only, no directory and no argument.
+Without it, the cost is one table lookup per call.
+
 ```lua
 local handle = run_argv.run_async_captured({ "git", "fetch" }, function(ok, output, code)
   if not ok then

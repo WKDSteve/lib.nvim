@@ -171,6 +171,8 @@ This repo keeps a thin caller, `lib.strategies.telemetry_wrap`, for
 instrumenting `require("lib")`'s own metatable-hidden aggregate specifically.
 It gives every key the module that defines the function (`module_id`), so docmap.nvim finds `strings.trim` in
 `lib.lua.strings.core`; keys stored before that keep their name and their counts.
+It also keeps `<namespace>.spawns`: starts and start time of `cross.run_argv.run_async_captured` per program name and
+calling plugin (`git@gitsuite`), never a directory or an argument.
 
 ### Design patterns (`lib.nvim.patterns.*`)
 

@@ -106,6 +106,44 @@ return function(H)
     h.stop() -- after the end: no error, nothing signalled
   end
 
+  -- the measurement seam: a stand-in starts the process; one that raises or declines changes nothing
+  do
+    local seen
+    local cases = {
+      {
+        "a stand-in",
+        function(cmd, spawn)
+          return function(...)
+            seen = cmd
+            return spawn(...)
+          end
+        end,
+      },
+      {
+        "a seam that raises",
+        function()
+          error("seam boom")
+        end,
+      },
+      {
+        "a seam that declines",
+        function()
+          return nil
+        end,
+      },
+    }
+    local orig = run_argv._probe.start_with
+    for _, case in ipairs(cases) do
+      run_argv._probe.start_with = case[2]
+      local okr, r = pcall(run, TEN_KB, {})
+      run_argv._probe.start_with = orig
+      ok(okr, case[1] .. ": the run does not raise (" .. tostring(r) .. ")")
+      eq(r.code, 0, case[1] .. ": the exit code")
+      eq(#r.out, 10000, case[1] .. ": the output")
+    end
+    eq(seen, TEN_KB, "a stand-in: the seam is asked with the command")
+  end
+
   -- the tree kill starts taskkill by its absolute path, never a `taskkill.exe` of the current directory
   if vim.fn.has("win32") == 1 then
     local path = run_argv._taskkill():gsub("\\", "/"):lower()
