@@ -14,5 +14,6 @@ Where possible pass the value as an environment variable or an argument
 instead of splicing it into the script text.
 
 Scripts are run with `-File` and **without** `-ExecutionPolicy Bypass`: the
-execution policy of the machine decides. `is_policy_refusal(stderr)` tells that
-it refused the script (`Restricted`, `AllSigned`), so the caller can say so.
+execution policy of the machine decides. A script prints `STARTED` first, so
+`started(stdout)` tells whether it ran at all; `is_policy_refusal(stderr)` tells
+that the policy was the reason, for the message.

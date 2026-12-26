@@ -68,7 +68,9 @@ return function(H)
     return argv, seen
   end
 
-  local refusal = { code = 1, stderr = "... see about_Execution_Policies ..." }
+  -- 5.1 wraps its text; the decision does not depend on the text at all
+  local refusal =
+    { code = 1, stdout = "", stderr = "FullyQualifiedErrorId : Unauthoriz\r\nedAccess" }
   for os_name, exe in pairs({ windows = "powershell", wsl = "powershell.exe" }) do
     local argv, seen = started(os_name, file, { reuse = true }, { code = 0, stderr = "" })
     eq(argv[1], exe, os_name .. ": the program")
@@ -85,8 +87,16 @@ return function(H)
     eq(#refused.warned, 1, os_name .. ": a refusal is said")
     eq(#refused.bare, 1, os_name .. ": and the window opens without the helper")
 
-    local _, broke = started(os_name, file, nil, { code = 1, stderr = "something else" })
-    eq(#broke.bare + #broke.warned, 0, os_name .. ": another failure is left alone")
+    local _, unknown =
+      started(os_name, file, nil, { code = 1, stdout = "", stderr = "something else" })
+    eq(
+      #unknown.bare,
+      1,
+      os_name .. ": a script that never ran opens the window, whatever the reason"
+    )
+    local ran = { code = 1, stdout = "LIB_PS_STARTED\r\n", stderr = "no window found" }
+    local _, broke = started(os_name, file, nil, ran)
+    eq(#broke.bare + #broke.warned, 0, os_name .. ": a failure of the script itself is left alone")
   end
 
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
@@ -101,6 +111,9 @@ return function(H)
       (ran.stderr or ""):find('refusing a path containing a double quote: C:\\no"such', 1, true),
       "RemoteSigned: the script ran: " .. tostring(ran.stderr)
     )
+    local mark = require("lib.nvim.cross.powershell").started
+    ok(mark(ran.stdout), "RemoteSigned: the start marker")
+    ok(not mark(under("Restricted").stdout), "Restricted: no start marker")
     ok(
       require("lib.nvim.cross.powershell").is_policy_refusal(under("Restricted").stderr),
       "Restricted: the refusal is recognized"

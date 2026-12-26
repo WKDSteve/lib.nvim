@@ -29,10 +29,19 @@ return function(H)
     "refusal: the exception"
   )
   ok(
-    not refused("Access to the path is denied.\n + FullyQualifiedErrorId : UnauthorizedAccess"),
+    not refused(
+      "Access to the path is denied.\n + FullyQualifiedErrorId : UnauthorizedAccess,Microsoft.PowerShell.Commands.GetItemCommand"
+    ),
     "an access error of a script is no refusal"
   )
   ok(not refused(nil), "no stderr is no refusal")
+  ok(
+    refused("+ FullyQualifiedErrorId : Unauthoriz\r\nedAccess"),
+    "refusal: Windows PowerShell wraps inside a word"
+  )
+  ok(refused("see about_Execution_Poli\ncies at"), "refusal: the topic, wrapped")
+  local started = require("lib.nvim.cross.powershell").started
+  ok(started("LIB_PS_STARTED\r\n") and not started("") and not started(nil), "the start marker")
 
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
     local name = "x\226\128\153; Write-Output INJECTED; \226\128\153"

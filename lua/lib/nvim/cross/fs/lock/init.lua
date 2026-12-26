@@ -18,9 +18,6 @@
 local M = {}
 
 local uv, fn = vim.uv or vim.loop, vim.fn
-local atomic = require("lib.nvim.fs.write.atomic")
-local mkdirp = require("lib.nvim.fs.mkdirp")
-local read = require("lib.nvim.fs.read")
 
 ---@internal
 ---@return boolean
@@ -28,114 +25,22 @@ local function is_windows()
   return fn.has("win32") == 1 or fn.has("win64") == 1
 end
 
--- P/Invoke shim for the Restart Manager, compiled per call by `Add-Type`.
--- Shipped as a file rather than a `-Command` string: the C# is full of quotes
--- that would otherwise need escaping through two layers. Run with `-File` and
--- without an execution policy switch: the policy of the machine decides.
-local PS_SCRIPT = [==[
-param([Parameter(Mandatory=$true)][string]$Path)
-
-Add-Type -ErrorAction Stop @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-
-public static class RmLock {
-  [StructLayout(LayoutKind.Sequential)]
-  struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
-
-  const int CCH_RM_MAX_APP_NAME = 255;
-  const int CCH_RM_MAX_SVC_NAME = 63;
-
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  struct RM_PROCESS_INFO {
-    public RM_UNIQUE_PROCESS Process;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCH_RM_MAX_APP_NAME + 1)] public string strAppName;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCH_RM_MAX_SVC_NAME + 1)] public string strServiceShortName;
-    public int ApplicationType;
-    public uint AppStatus;
-    public uint TSSessionId;
-    [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
-  }
-
-  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-  static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
-  [DllImport("rstrtmgr.dll")]
-  static extern int RmEndSession(uint pSessionHandle);
-  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-  static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames,
-    uint nApplications, [In] RM_UNIQUE_PROCESS[] rgApplications, uint nServices, string[] rgsServiceNames);
-  [DllImport("rstrtmgr.dll")]
-  static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo,
-    [In, Out] RM_PROCESS_INFO[] rgAffectedApps, ref uint lpdwRebootReasons);
-
-  public static List<string> Who(string path) {
-    var result = new List<string>();
-    uint handle; uint res;
-    if (RmStartSession(out handle, 0, Guid.NewGuid().ToString()) != 0) throw new Exception("RmStartSession failed");
-    try {
-      if (RmRegisterResources(handle, 1, new string[] { path }, 0, null, 0, null) != 0)
-        throw new Exception("RmRegisterResources failed");
-      uint pnProcInfo = 0, pnProcInfoNeeded = 0, rebootReasons = 0;
-      res = (uint)RmGetList(handle, out pnProcInfoNeeded, ref pnProcInfo, null, ref rebootReasons);
-      if (res == 234 /* ERROR_MORE_DATA */) {
-        var info = new RM_PROCESS_INFO[pnProcInfoNeeded];
-        pnProcInfo = pnProcInfoNeeded;
-        if (RmGetList(handle, out pnProcInfoNeeded, ref pnProcInfo, info, ref rebootReasons) == 0) {
-          for (int i = 0; i < pnProcInfo; i++) {
-            int pid = info[i].Process.dwProcessId;
-            string name = info[i].strAppName;
-            try { name = System.Diagnostics.Process.GetProcessById(pid).ProcessName; } catch {}
-            result.Add(pid + "\t" + name + "\t" + info[i].strAppName);
-          }
-        }
-      } else if (res != 0) throw new Exception("RmGetList failed with " + res);
-    } finally { RmEndSession(handle); }
-    return result;
-  }
-}
-'@
-
-$holders = [RmLock]::Who($Path)
-if ($holders.Count -eq 0) { "NO_HOLDER" } else { $holders }
-]==]
+-- The helper script ships next to this file (see `lock.ps1`).
+---@return string|nil path
+local function helper_script()
+  local source = debug.getinfo(1, "S").source
+  if source:sub(1, 1) ~= "@" then
+    return nil
+  end
+  local path = vim.fn.fnamemodify(source:sub(2), ":p:h") .. "/lock.ps1"
+  return uv.fs_stat(path) and path or nil
+end
 
 ---Whether holder lookup is available on this platform. `probe` works
 ---everywhere; only `who`/`report`'s holder list is Windows-only.
 ---@return boolean
 function M.supported()
   return is_windows()
-end
-
----@internal
----Materialize the helper script under `stdpath("cache")`. A file that is there is only taken when it
----holds this very text: it can be the one of an older lib.nvim, or one cut short while it was written.
----
----`stdpath("cache")` is where Neovim *would* keep its cache, not a directory
----it promises already exists: nothing creates it until something writes
----there, so on a fresh machine -- a CI runner, a first run after a clean
----install -- it is simply absent. `writefile` does not create parents, so it
----failed with `E482: Can't open file ... no such file or directory`, and
----`who`/`report` then reported "cannot write helper script" on a perfectly
----healthy Windows box. Creating the directory first is the whole fix.
----@return string|nil path
----@return string|nil err
-local function ensure_script()
-  local dir = fn.stdpath("cache")
-  local path = dir .. "/lib_nvim_fs_lock.ps1"
-  if read(path) == PS_SCRIPT then
-    return path, nil
-  end
-  local made, mkerr = mkdirp(dir)
-  if not made then
-    return nil, tostring(mkerr)
-  end
-  -- atomic: another Neovim's PowerShell may be reading it
-  local ok, err = atomic(path, PS_SCRIPT)
-  if not ok then
-    return nil, tostring(err)
-  end
-  return path, nil
 end
 
 ---Attempt the very operation that fails in the wild — a rename — and undo it
@@ -203,9 +108,9 @@ function M.who(path, cb, opts)
     return
   end
 
-  local script, serr = ensure_script()
+  local script = helper_script()
   if not script then
-    cb(nil, "cannot write helper script: " .. tostring(serr))
+    cb(nil, "the helper script lock.ps1 of lib.nvim is missing")
     return
   end
 
@@ -218,27 +123,31 @@ function M.who(path, cb, opts)
     -- holds that folder, and the folder asked about is usually the one Neovim
     -- stands in (a move of it just failed). Inheriting it, the lookup itself
     -- held the folder for its whole run and made the user's retry fail too.
-    { text = true, timeout = timeout, cwd = vim.fs.dirname(script) },
+    { text = true, timeout = timeout, cwd = vim.env.SystemRoot or uv.os_tmpdir() },
     vim.schedule_wrap(function(res)
       if res.code == 124 then -- vim.system reports its own timeout kill as 124
         cb(nil, ("holder lookup timed out after %d ms"):format(timeout))
         return
       end
-      if res.code ~= 0 and require("lib.nvim.cross.powershell").is_policy_refusal(res.stderr) then
-        cb(
-          nil,
-          "PowerShell refused the helper script: the execution policy of this machine does not allow it "
-            .. "(Restricted and AllSigned refuse local, unsigned scripts), and lib.nvim does not bypass it"
-        )
+      local ps = require("lib.nvim.cross.powershell")
+      if res.code ~= 0 and not ps.started(res.stdout) then
+        local why = ps.is_policy_refusal(res.stderr)
+            and "the execution policy of this machine does not allow it (it refuses unsigned scripts), " .. "and lib.nvim does not bypass it"
+          or vim.trim(res.stderr or "")
+        cb(nil, "PowerShell did not run the helper script: " .. why)
         return
       end
       if res.code ~= 0 then
         cb(nil, vim.trim(res.stderr or "") ~= "" and vim.trim(res.stderr) or "query failed")
         return
       end
-      local out = vim.trim(res.stdout or "")
-      if out == "" or out == "NO_HOLDER" then
+      local out = vim.trim((res.stdout or ""):gsub(vim.pesc(ps.STARTED), ""))
+      if out == "NO_HOLDER" then
         cb({}, nil)
+        return
+      end
+      if out == "" then -- the script always says something; silence is not "nobody"
+        cb(nil, "holder lookup gave no answer")
         return
       end
       ---@type Lib.Cross.Fs.Lock.Holder[]
