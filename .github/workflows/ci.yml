@@ -173,6 +173,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # A lib commit that passes its own suite can still turn its consumers red. Three of them run their conformance
+  # (which loads every module) against the new commit before `ci-verified` moves to it; a consumer that was already red
+  # with the old `ci-verified` does not hold it back (scripts/check_consumers.lua). On `main` only: a pull request
+  # publishes nothing.
+  consumers:
+    name: consumers against this commit
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # the script exports `origin/ci-verified` and HEAD as the old and the new lib
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          repository: WKDSteve/testing.nvim
+          path: .deps/testing.nvim
+          ref: ci-verified
+      - uses: actions/checkout@v5
+        with:
+          repository: WKDSteve/emojis.nvim
+          path: .deps/emojis.nvim
+      - uses: actions/checkout@v5
+        with:
+          repository: WKDSteve/tasks.nvim
+          path: .deps/tasks.nvim
+      - uses: actions/checkout@v5
+        with:
+          repository: WKDSteve/hover.nvim
+          path: .deps/hover.nvim
+          ref: ci-verified
+      - uses: rhysd/action-setup-vim@6bdd3f21930f4d3603cae241f2addd0df566dad8 # v1
+        with:
+          neovim: true
+          version: stable
+      - run: |
+          nvim -n -i NONE --headless -u NONE -l scripts/check_consumers.lua \
+            --candidate=HEAD --base=origin/ci-verified \
+            --consumers=emojis.nvim,tasks.nvim,hover.nvim \
+            --repos="$GITHUB_WORKSPACE/.deps" --testing="$GITHUB_WORKSPACE/.deps/testing.nvim/scripts/testing.lua"
+
   # Consumers across the fleet checkout this repo as a CI dependency. Pointing
   # them at `main` directly means a broken commit here goes red in ~30 other
   # repos before anyone notices it's this repo's fault. `ci-verified` only
@@ -186,7 +228,7 @@ jobs:
   # here is exactly the kind of thing consumers must not inherit silently.
   publish-ci-verified:
     name: publish ci-verified branch
-    needs: [stylua, luacheck, tests]
+    needs: [stylua, luacheck, tests, consumers]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
