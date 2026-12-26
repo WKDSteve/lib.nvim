@@ -2,6 +2,7 @@
 --- Are two stat results those of one file? Device and inode alone do not tell: a Lua number holds a whole number
 --- exactly only below 2^53, and on Windows many file numbers are larger. They arrive rounded, so two files can show
 --- the same one. The answer has three values: yes, no, and nil for "cannot be told".
+--- Both results must be read with no move of the file in between: it is not for a result kept from before a move.
 
 ---From here on a number may stand for several file numbers.
 local EXACT = 2 ^ 53

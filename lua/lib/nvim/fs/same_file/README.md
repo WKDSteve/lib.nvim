@@ -29,6 +29,10 @@ Above 2^53 two different files with the same rounded number, creation time, size
 (copies that keep the times; NTFS also gives a file created again under the same name within 15 seconds the old
 creation time). Only the exact file number would tell, which `fs_stat` does not give.
 
+It is not for a result kept from before a move. Read both results with no move of the file in between: on NTFS a
+moved file takes the creation time of a file that had the target name seconds before, so "the creation times differ,
+therefore `false`" proves nothing across a move.
+
 ## What a caller does with `nil`
 
 - Before it overwrites or replaces the target: treat it as **another** file.

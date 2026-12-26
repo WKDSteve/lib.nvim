@@ -427,6 +427,7 @@ return function(path: string, max_bytes: integer, opts?: { follow_symlinks?: boo
 ```
 return function(a: uv.fs_stat.result|nil, b: uv.fs_stat.result|nil): boolean|nil same, string|nil why
 --- one file or two; nil when it cannot be told (file numbers of 2^53 or more arrive rounded)
+--- not for a result kept from before a move: a moved file may get another creation time (NTFS)
 ```
 
 ### `lib.nvim.fs.quarantine` (see README)
