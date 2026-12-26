@@ -35,6 +35,6 @@ off()
 ## Who uses it
 
 `lib.lua.patterns.event_bus`, `mediator`, `reducer`, `state_machine`,
-`composite`. Delivery to a listener that was unsubscribed by an earlier listener
+`composite` (also `lib.nvim.hooks` and `lib.nvim.messages`). Delivery to a listener that was unsubscribed by an earlier listener
 in the same delivery is skipped in all of them. Tests: `TESTS/listeners_spec.lua`
 (the list, plus one unsubscribe behaviour run against all five modules).
