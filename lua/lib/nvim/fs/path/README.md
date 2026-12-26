@@ -15,6 +15,10 @@ path.joinpath({ "a", "b", "c.lua" })   --> "a/b/c.lua" (native separator if vim.
 path.ensure_dir("/tmp/logs/out.log")   --> true  (creates /tmp/logs if missing; the file itself is untouched)
 ```
 
+`joinpath` is `vim.fs.joinpath` with one difference: when the first part begins
+like a UNC path (`//server/share`, on Windows `\\server\share` too), the result
+keeps both leading slashes.
+
 ### `from_repo_relative(raw)`
 
 Resolves a path that may be relative to a repository root (as returned by
