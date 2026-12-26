@@ -506,6 +506,12 @@ return function(H)
       eq(lua("return _G.SAID"), {}, name .. ": without a word")
       back()
       keys("<CR><CR>")
+      -- Wait for the end of this round, not for a fixed while: a list that is still on the screen would be taken
+      -- for the one `back()` brings. The wait after it gives a second run the time to show itself.
+      round(
+        { "cancel vsplit", "cancel vsplit", "cancel nil", "select 1", "select 1" },
+        "twice in one round"
+      )
       vim.wait(300)
       eq(#lua("return _G.LOG"), 5, name .. ": twice in one round is once")
       lua("vim.cmd.cd(...)", work)
