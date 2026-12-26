@@ -26,6 +26,5 @@ null.is_null({})        --> false (an empty table is not null)
   `null.NULL` before handing the result to callers, so nothing above it needs
   to know `vim.NIL` exists.
 - `lib.lua.json.encode` encodes `null.NULL` as the JSON literal `null`.
-- `lib.lua.yaml.encode` encodes `null.NULL` as the YAML literal `null` (a
-  decoded YAML document represents null by omitting the key/element instead —
-  see `lib.lua.yaml`'s own README for why that direction stays asymmetric).
+- `lib.lua.yaml.encode` encodes `null.NULL` as the YAML literal `null`, and
+  `lib.lua.yaml`'s decoder returns `null.NULL` for `null`, `~` and empty values.

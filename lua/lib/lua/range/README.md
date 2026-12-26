@@ -1,6 +1,6 @@
 # `lib.lua.range`
 
-Parse a comma-separated list of positive integers and inclusive ranges
+Parse a comma-separated list of non-negative integers and inclusive ranges
 (`"1-3,5,7"`) into a sorted, deduplicated `integer[]`.
 
 Editor-independent — no `vim` API, usable and testable outside Neovim too.

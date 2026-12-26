@@ -44,6 +44,7 @@ Available submodules:
 | ----- | ------------------------------------ |
 | lru   | LRU cache with O(1) access           |
 | memo  | memoization helper based on LRU      |
+| fn    | `fn(func, opts)`: `memoize` with `opts` = capacity number or `{ size, keyer }`; any other option key raises |
 
 Example:
 
@@ -159,6 +160,8 @@ Parameters:
 | keyer     | optional function for key generation        |
 
 By default, the cache key is generated from the function arguments.
+`memoize2(fn, cap, keyer)` is the same, except that its default key renders
+table arguments with `vim.inspect` (so it needs Neovim for those).
 
 ---
 
@@ -282,7 +285,7 @@ local fn = memo.memoize(
 It provides targeted, pragmatic tools for real Neovim configurations and complements other `lib.*` modules such as:
 
 * `lib.nvim.fs`
-* `lib.schedule`
+
 * `lib.nvim.require`
 * `lib.nvim.notify`
 
