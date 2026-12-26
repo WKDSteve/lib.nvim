@@ -54,6 +54,8 @@ return function(H)
       } } })]],
       -- fzf is gone when a key runs
       closes = true,
+      -- a terminal with a Neovim and an fzf in it: see support/pick_engine_real.lua
+      patience = 60000,
       resume = [[require("fzf-lua").resume()]],
     },
   }
@@ -93,7 +95,7 @@ return function(H)
     end
     local function wait(what, code, ...)
       local args = vim.F.pack_len(...)
-      local there = vim.wait(5000, function()
+      local there = vim.wait(engine.patience or 5000, function()
         return lua(code, vim.F.unpack_len(args)) == true
       end, 20)
       if not there then
@@ -113,6 +115,9 @@ return function(H)
     local function open(more, row)
       lua("_G.reset() _G.open_list(...)", more or "{}")
       wait("the list", "return _G.shown():find(..., 1, true) ~= nil", row or "gone row")
+      if engine.program then
+        wait("fzf has read its list", "return not _G.reading()")
+      end
       vim.wait(200)
     end
     ---The list is over, and that is how.
@@ -198,6 +203,20 @@ return function(H)
             at = vim.bo.buftype == "quickfix" and "quickfix " .. cur[1] or ("%s %d %d"):format(name, cur[1], cur[2]),
             mode = vim.api.nvim_get_mode().mode,
           }
+        end
+        ---Whether fzf still reads its list: then it turns a spinner before its count, and has not yet gone to
+        ---the row that was asked for.
+        function _G.reading()
+          for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+            if vim.bo[buf].buftype == "terminal" then
+              for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+                for _, turn in ipairs({ "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }) do
+                  if line:find(turn .. " %d+/%d+") then return true end
+                end
+              end
+            end
+          end
+          return false
         end
         ---The window that shows a line of a file: its text at the cursor, and whether it is coloured.
         function _G.preview(part)
@@ -453,6 +472,9 @@ return function(H)
         lua("_G.SAID = {}")
         lua(engine.resume)
         wait("the list again", "return _G.shown():find('gone row', 1, true) ~= nil")
+        if engine.program then
+          wait("fzf has read its list again", "return not _G.reading()")
+        end
         vim.wait(300)
       end
       ---@param log string[]

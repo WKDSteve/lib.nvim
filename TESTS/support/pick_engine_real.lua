@@ -111,6 +111,9 @@ return function(H, name)
     end
     local function visible(text)
       wait("shows " .. text, "return _G.shown():find(..., 1, true) ~= nil", text)
+      if engine.program then
+        wait("fzf has read its list", "return not _G.reading()")
+      end
       vim.wait(150) -- the engine is in Insert mode a moment after it is drawn
     end
     ---The cursor is on row `n`. An engine that cannot say it: fzf draws its rows first and goes to the asked one when
@@ -178,6 +181,20 @@ return function(H, name)
             end
           end
           return (table.concat(out, "\n"):gsub("\n[ │]*%f[\n]", ""))
+        end
+        ---Whether fzf still reads its list: then it turns a spinner before its count, and has not yet gone to
+        ---the row that was asked for.
+        function _G.reading()
+          for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+            if vim.bo[buf].buftype == "terminal" then
+              for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+                for _, turn in ipairs({ "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }) do
+                  if line:find(turn .. " %d+/%d+") then return true end
+                end
+              end
+            end
+          end
+          return false
         end
         function _G.cursor_row()
           for _, w in ipairs(vim.api.nvim_list_wins()) do
