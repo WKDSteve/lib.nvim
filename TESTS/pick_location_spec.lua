@@ -18,7 +18,7 @@ return function(H)
 
   local dir = vim.fs.normalize(vim.fn.tempname())
   vim.fn.mkdir(dir, "p")
-  dir = uv.fs_realpath(dir)
+  dir = vim.fs.normalize(uv.fs_realpath(dir), { expand_env = false })
   local cwd = vim.fn.getcwd()
   local said = {}
   local asked = {}
@@ -100,7 +100,7 @@ return function(H)
       { file = dir .. "/b.lua", lnum = 99 },
       { file = dir .. "/none" },
       { file = dir },
-      { file = file("nul", { "a\nb" }) },
+      { file = file("with-a-nul", { "a\nb" }) },
       { file = file("long", { ("ä"):rep(3000) }) },
       { file = file("empty", {}) },
     }
@@ -471,18 +471,18 @@ return function(H)
 
     -- ── brought back by the engine ────────────────────────────────────────────
     do
-      local log = {}
+      local told = {}
       ---@param more table|nil
       local function open(more)
-        log = {}
+        told = {}
         return pick.list(vim.tbl_extend("force", {
           items = { "a", "b" },
           location = function() end,
           on_select = function(item)
-            log[#log + 1] = item
+            told[#told + 1] = item
           end,
           on_cancel = function(...)
-            log[#log + 1] = select("#", ...) == 0 and "dismissed" or ...
+            told[#told + 1] = select("#", ...) == 0 and "dismissed" or ...
           end,
         }, more or {}))
       end
@@ -492,16 +492,16 @@ return function(H)
       eq(fake:resume(), true)
       eq(pcall(fake.resume, fake), false, "a round that is still open")
       first("late")
-      eq(log, { "a" }, "the callback of a round before reaches nobody")
+      eq(told, { "a" }, "the callback of a round before reaches nobody")
       fake:leave("split")
       eq(fake:resume(), true)
       fake:cancel()
       fake.calls[#fake.calls].on_select("again")
       fake.calls[#fake.calls].on_cancel("tab")
-      eq(log, { "a", "split", "dismissed" }, "each round has one end")
+      eq(told, { "a", "split", "dismissed" }, "each round has one end")
       eq(fake:resume(), true, "after a dismissal")
       fake:pick("b")
-      eq(log, { "a", "split", "dismissed", "b" })
+      eq(told, { "a", "split", "dismissed", "b" })
 
       open({ location = false })
       fake:pick("a")

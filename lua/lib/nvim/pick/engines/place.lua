@@ -44,7 +44,8 @@ local function absolute(file, cwd)
   if file:find("^[/\\]") or file:find("^%a:[/\\]") or file:find("^%a[%w+.-]+:[/\\][/\\]") then
     return file
   end
-  return (cwd:gsub("[/\\]$", "")) .. "/" .. file
+  local base = vim.fs.normalize(cwd, { expand_env = false }) -- one separator on Windows, where cwd has "\\"
+  return (base:gsub("/$", "")) .. "/" .. file
 end
 
 ---`location` with its relative names taken from the working directory of now: a list can be opened again (`set_items`)
