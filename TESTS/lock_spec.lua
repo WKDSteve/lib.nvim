@@ -263,6 +263,41 @@ return function(H)
       (refused or ""):find("execution policy", 1, true),
       "who: says that the policy refused it: " .. tostring(refused)
     )
+
+    -- A lookup that fails must not go on to answer "nobody": the script, each time with one call made to fail.
+    local source = debug.getinfo(lock.who, "S").source:sub(2)
+    local script =
+      table.concat(vim.fn.readfile(vim.fn.fnamemodify(source, ":p:h") .. "/lock.ps1"), "\n")
+    local exe = vim.fn.executable("pwsh") == 1 and "pwsh" or "powershell"
+    for name, change in pairs({
+      ["the lookup throws"] = {
+        "Guid.NewGuid().ToString()) != 0",
+        "Guid.NewGuid().ToString()) == 0",
+      },
+      ["the second RmGetList fails"] = {
+        "info, ref rebootReasons);",
+        "info, ref rebootReasons) + 1;",
+      },
+    }) do
+      local from, to = script:find(change[1], 1, true)
+      ok(from ~= nil, name .. ": the line to change is there")
+      local broken = dir .. "broken.ps1"
+      vim.fn.writefile(
+        vim.split(script:sub(1, from - 1) .. change[2] .. script:sub(to + 1), "\n"),
+        broken
+      )
+      local res = vim
+        .system({ exe, "-NoProfile", "-NonInteractive", "-File", broken, "-Path", path }, {
+          text = true,
+          env = { PSExecutionPolicyPreference = "RemoteSigned" },
+        })
+        :wait(90000)
+      ok(res.code ~= 0, name .. ": the exit says that it failed")
+      ok(
+        not (res.stdout or ""):find("NO_HOLDER", 1, true),
+        name .. ": no answer " .. tostring(res.stdout)
+      )
+    end
     vim.uv.fs_close(handle)
   end
 

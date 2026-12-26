@@ -45,6 +45,10 @@ lock.report(path, function(lines) print(table.concat(lines, "\n")) end)
 | `who(path, cb, opts?)` | `cb(holders, err)`; `holders` is a possibly-empty list of `{ pid, name, app }`. The callback always comes: a lookup slower than `opts.timeout` ms (default 60000) is killed and answered with `(nil, "holder lookup timed out ...")`. For a folder the answer is `nil` and the reason: Windows names the holders of files only. |
 | `report(path, cb)` | `cb(lines)` — path facts + probe + holders, uniformly worded. |
 
+The holders come from the script `lock.ps1` next to the module, run with `-File` and
+without an execution policy switch: a machine whose policy refuses unsigned scripts
+gets `nil` and that reason. A lookup that fails is an error too, never an empty list.
+
 `probe` renames rather than opens on purpose: a rename is the operation that
 actually trips over a missing `FILE_SHARE_DELETE`, so a reader-only lock that
 would never have broken anything does not raise a false alarm.

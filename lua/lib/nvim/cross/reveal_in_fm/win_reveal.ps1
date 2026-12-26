@@ -52,7 +52,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
 
 # Says that the script runs at all: a refusal of the execution policy never gets here.
-[Console]::Out.WriteLine('LIB_PS_STARTED')
+Write-Output 'LIB_PS_STARTED'
 
 if ($Path -like '*"*') {
   # A native Windows path can never contain a literal `"` (Win32 rejects it

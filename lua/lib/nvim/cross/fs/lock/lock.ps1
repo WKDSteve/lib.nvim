@@ -3,7 +3,9 @@
 # nothing is written anywhere and started from there.
 param([Parameter(Mandatory=$true)][string]$Path)
 # Says that the script runs at all: a refusal of the execution policy never gets here.
-[Console]::Out.WriteLine('LIB_PS_STARTED')
+Write-Output 'LIB_PS_STARTED'
+# A failed lookup ends the script with a non-zero exit: left running, it would go on to answer "nobody".
+$ErrorActionPreference = 'Stop'
 
 Add-Type -ErrorAction Stop @'
 using System;
@@ -51,13 +53,13 @@ public static class RmLock {
       if (res == 234 /* ERROR_MORE_DATA */) {
         var info = new RM_PROCESS_INFO[pnProcInfoNeeded];
         pnProcInfo = pnProcInfoNeeded;
-        if (RmGetList(handle, out pnProcInfoNeeded, ref pnProcInfo, info, ref rebootReasons) == 0) {
-          for (int i = 0; i < pnProcInfo; i++) {
-            int pid = info[i].Process.dwProcessId;
-            string name = info[i].strAppName;
-            try { name = System.Diagnostics.Process.GetProcessById(pid).ProcessName; } catch {}
-            result.Add(pid + "\t" + name + "\t" + info[i].strAppName);
-          }
+        int filled = RmGetList(handle, out pnProcInfoNeeded, ref pnProcInfo, info, ref rebootReasons);
+        if (filled != 0) throw new Exception("RmGetList failed with " + filled);
+        for (int i = 0; i < pnProcInfo; i++) {
+          int pid = info[i].Process.dwProcessId;
+          string name = info[i].strAppName;
+          try { name = System.Diagnostics.Process.GetProcessById(pid).ProcessName; } catch {}
+          result.Add(pid + "\t" + name + "\t" + info[i].strAppName);
         }
       } else if (res != 0) throw new Exception("RmGetList failed with " + res);
     } finally { RmEndSession(handle); }
