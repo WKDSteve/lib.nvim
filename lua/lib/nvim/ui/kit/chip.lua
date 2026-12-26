@@ -16,7 +16,7 @@
 --- to leak.
 ---
 --- `text`/`visible` may be a plain value or a zero-arg function, re-read on
---- every `refresh`. An empty resolved text hides the chip even when
+--- every `refresh`; `text` only when `visible` does not say `false`. An empty resolved text hides the chip even when
 --- `visible` (or its default) says otherwise -- mirrors the "return '' when
 --- there's nothing to show" convention `sessions.statusline.component()`
 --- already uses, so a chip can go straight into `text` with no wrapper.
@@ -892,13 +892,12 @@ function M.refresh(id)
     return
   end
 
-  local text = resolve_text(entry.text_src)
+  -- `visible` first: a hidden chip computes no text (a `text` provider may read the disk or git, and `refresh` runs
+  -- at editing rate). Without it the text decides.
   local visible = resolve_visible(entry.visible_src)
-  if visible == nil then
-    visible = text ~= ""
-  end
+  local text = visible == false and "" or resolve_text(entry.text_src)
 
-  if not visible or text == "" then
+  if text == "" then
     close_window(entry)
     reflow()
     return
