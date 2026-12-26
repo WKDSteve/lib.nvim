@@ -18,7 +18,7 @@ strings.contains("hello", "ell")        --> true
 strings.split("a,b,,c", ",")            --> { "a", "b", "", "c" }
 strings.join({ "a", "b" }, "-")         --> "a-b"
 strings.replace_all("aXaXa", "X", "-")  --> "a-a-a"
-strings.normalize_ws                    --> nil (see below)
+strings.normalize_ws("  a   b  ")         --> "a b"
 strings.capitalize("foo")               --> "Foo"
 strings.uncapitalize("Foo")             --> "foo"
 strings.slugify("Hello, World!")        --> "hello-world"
@@ -34,11 +34,6 @@ strings.count_lines("a\nb\nc")          --> 3
 strings.nul_safe("a\0b")                --> "a\1b"
 strings.strip_bom("\239\187\191{}")    --> "{}", true
 ```
-
-`normalize_ws` is currently **not** on the aggregator: `init.lua` overwrites it
-with a field `links.lua` does not have. Use
-`require("lib.lua.strings.core").normalize_ws("  a   b  ")` (`"a b"`) or
-`lib.lua.strings.transform`.
 
 `trim`/`is_empty_or_space` tolerate non-string input (`trim(nil) == ""`,
 `is_empty_or_space(nil) == true`); the rest assume a real string, but for

@@ -25,8 +25,8 @@ normalize.to_int("3.7", 0, 2)       --> 2         -- clamped into [min, max]
 normalize.to_float("1.005", nil, nil, 2)  --> 1.0   -- rounded to `precision` fractional digits
 normalize.to_string(v, allow_empty, do_trim)  -- nil unless v is a string (and non-empty unless allow_empty)
 normalize.to_enum("Warn", { "warn", "error" })      --> "warn"  -- case-insensitive by default
--- `sep` is the inside of a character class; pass it for string input: with the default the result is currently {}
-normalize.to_string_list("a, b,c", { sep = "%s,", trim = true, dedup = true })  --> { "a", "b", "c" }
+-- `sep` is the inside of a character class; the default is "%s," (whitespace and commas)
+normalize.to_string_list("a, b,c", { trim = true, dedup = true })  --> { "a", "b", "c" }
 normalize.to_argv('a "b c" d')       --> { "a", "b c", "d" }  -- best-effort shell-token split, double-quote segments only
 normalize.to_diagnostic_severity("warn")  --> vim.diagnostic.severity.WARN
 normalize.to_log_level("debug")      --> vim.log.levels.DEBUG

@@ -283,6 +283,7 @@ local specs = {
   "ui_list_spec.lua",
   "statusline_spec.lua",
   "statusline_provider_spec.lua",
+  "aggregator_defaults_spec.lua",
   "lua_helpers_spec.lua",
   "yaml_fidelity_spec.lua",
   "encode_numbers_spec.lua",

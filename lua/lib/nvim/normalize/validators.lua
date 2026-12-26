@@ -128,7 +128,7 @@ end
 ---@return Lib.Normalize.StringList|nil
 function M.to_string_list(v, opts)
   opts = opts or {}
-  local sep = opts.sep or "[%s,]+"
+  local sep = opts.sep or "%s," -- the characters of a set, not a pattern
   local out = {} ---@type Lib.Normalize.StringList
   if type(v) == "string" then
     for token in v:gmatch("[^" .. sep .. "]+") do

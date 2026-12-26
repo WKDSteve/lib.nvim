@@ -396,9 +396,9 @@ local function create_timer()
     end
 
     -- Validate show_index
-    local val, err = validate.validate_show_index(show_index)
-    if not val then
-      error(string.format("[lib.lua.time.diff] %s", err), 2)
+    local valid, val = validate.validate_show_index(show_index)
+    if not valid then
+      error(string.format("[lib.lua.time.diff] %s", val), 2)
     end
 
     instance._index = 0

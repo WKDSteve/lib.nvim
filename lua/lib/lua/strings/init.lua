@@ -40,10 +40,6 @@ M.strip_ansi = require("lib.lua.strings.patterns").strip_ansi
 -- links module
 M.uri_decode = require("lib.lua.strings.links").uri_decode
 M.normalize_anchor = require("lib.lua.strings.links").normalize_anchor
---- CDX: `lib.lua.strings.links` has no `normalize_ws`, so this line sets
---- CDX: `M.normalize_ws` back to nil, clobbering the working `core.normalize_ws`
---- CDX: assigned above — despite `Lib.Strings.normalize_ws` being a declared type.
-M.normalize_ws = require("lib.lua.strings.links").normalize_ws
 M.has_scheme = require("lib.lua.strings.links").has_scheme
 M.is_web_url = require("lib.lua.strings.links").is_web_url
 M.url_under_cursor = require("lib.lua.strings.links").url_under_cursor

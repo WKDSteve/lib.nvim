@@ -368,7 +368,7 @@ diff.reset_iterator("Checkpoint")
 while true do
   local output = diff.next(nil, "ms")  -- With a unit
   if not output then break end
-  print(output)  -- "Checkpoint 1: 12.345ms" (the index is currently added even without `show_index`)
+  print(output)  -- "Checkpoint 12.345ms"
 end
 ```
 
