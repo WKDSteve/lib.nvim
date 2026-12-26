@@ -697,18 +697,39 @@ return function(H)
       end
       local dir = at("w/dir"):gsub("/", "\\")
       ok(look("Get-Bin 'C'"):find("^%d+$"), "Windows: the bin of C has a size or there is none")
-      eq(look("Get-Bin 'B'"), "0", "Windows: a drive that is not there has no bin")
+      -- A letter this machine has no drive on. Windows is asked: a network or an empty drive is one too.
+      local taken = " "
+        .. look("[IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name[0] }"):upper()
+      local free
+      for byte = ("Z"):byte(), ("D"):byte(), -1 do
+        if not taken:find("%s" .. string.char(byte)) then
+          free = string.char(byte)
+          break
+        end
+      end
+      if free then
+        eq(
+          look(("Get-Bin '%s'"):format(free)),
+          "0",
+          "Windows: a drive that is not there has no bin"
+        )
+      end
       eq(look(("Get-Size '%s' 601"):format(dir)), "600", "Windows: a folder that fits")
       eq(look(("Get-Size '%s' 600"):format(dir)), "-1", "Windows: one that does not")
       eq(look(("Get-Size '%s-none' 600"):format(dir)), "-2", "Windows: one that is not there")
-      local script = bin._scripts({
-        { path = dir, is_dir = true, bin = { letter = "B", size = 0, folder = true } },
-      })[1].text
-      local res =
-        real.blocking({ "powershell", "-NoProfile", "-NonInteractive", "-Command", script })
-      local list = vim.json.decode(res.stdout)
-      eq(list[1].NoBin, true, "Windows: no bin, not sent: " .. res.stdout .. tostring(res.stderr))
-      ok(uv.fs_stat(at("w/dir/in")), "Windows: it is still there")
+      local script, res, list
+      -- only with a drive that is not there: with one that is, the folder would go to its real bin
+      if free then
+        script = bin._scripts({
+          { path = dir, is_dir = true, bin = { letter = free, size = 0, folder = true } },
+        })[1].text
+        res = real.blocking({ "powershell", "-NoProfile", "-NonInteractive", "-Command", script })
+        list = vim.json.decode(res.stdout)
+        eq(list[1].NoBin, true, "Windows: no bin, not sent: " .. res.stdout .. tostring(res.stderr))
+        ok(uv.fs_stat(at("w/dir/in")), "Windows: it is still there")
+      else
+        print("n/a  every drive letter from D to Z is taken: no drive without a bin to ask about")
+      end
       -- a file with a path of 260 characters: Windows would delete the folder for good
       local long = 260 - #at("w/dir/in")
       eq(look(("Get-Size '%s' 601 %d"):format(dir, long - 1)), "600", "Windows: a path of 259")
