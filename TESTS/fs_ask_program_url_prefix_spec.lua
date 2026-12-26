@@ -101,6 +101,17 @@ return function(H)
   asked = kinds("url:file://lib-far/share/x.exe")
   eq(asked, "computer", "url:file: another computer")
 
+  -- a blank or quote at the end of a `file:` address does not hide the extension
+  for _, target in ipairs({
+    [[url:file:///C:/lib-none/x.exe"]],
+    [[file:///C:/lib-none/x.exe' ]],
+    [[url:file:///C:/lib-none/x.bat" ']],
+  }) do
+    local said, ran_on_no = kinds(target)
+    eq(said, "program", "asked despite the end: " .. target)
+    eq(ran_on_no, 0, "nothing opened on no: " .. target)
+  end
+
   -- what is opened after the yes is the caller's own text: nothing is handed back to `open`
   local _, opened, arguments, question = kinds([[url:C:\lib-none\x.exe]], { true })
   eq(opened, 1, "opened after the yes")

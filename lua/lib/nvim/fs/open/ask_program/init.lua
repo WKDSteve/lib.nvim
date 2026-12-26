@@ -301,8 +301,16 @@ return function(path, open, warn, opts)
   -- judged and looked at is what the system opens; `open` keeps the text it was given. Outside Windows and WSL
   -- "url:run" is an ordinary file name: a file that is there is judged under its own name.
   -- Only a text that does start with `url:` is looked at here: nothing else is, before the questions.
-  -- A `file:` address is left to `as_file`, which takes `url:` off itself.
-  local rest = not as_file(path) and behind_url(path) or path
+  -- A `file:` address is left to `as_file`, which takes `url:` off itself. A handler of Windows may drop a blank
+  -- or quote at its end, which would hide the extension here.
+  local rest
+  if not as_file(path) then
+    rest = behind_url(path)
+  elseif system ~= "other" then
+    rest = path:gsub("[%s\"']+$", "")
+  else
+    rest = path
+  end
   if rest ~= path and (system ~= "other" or not uv.fs_stat(path)) then
     path = rest
   end
