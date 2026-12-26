@@ -556,7 +556,7 @@ M.loggers(): Lib.Logger.Instance[]
 ```
 inst.log(level, msg, ctx?, call_opts?) / inst.trace/debug/info/warn/error(msg, ctx?, call_opts?)
 inst.set_enabled(on) / inst.is_enabled() / inst.set_level(level)
-inst.flush(): boolean         -- writes the whole ring to the file sink now
+inst.flush(): boolean         -- appends what of the ring the file does not hold yet
 inst.snapshot(): Lib.Logger.Record[]
 inst.clear()
 inst.once(key, level, msg, ctx?): boolean
