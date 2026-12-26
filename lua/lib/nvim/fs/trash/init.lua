@@ -432,13 +432,17 @@ local function xdg_restore_blocking(path)
   if not best then
     return false, "not in the trash: " .. path
   end
-  -- lstat, not stat: a dangling symlink at `path` stats as missing, and fs_rename would silently replace it.
-  -- A window between this check and the rename remains (libuv has no rename-without-replace).
+  -- lstat, not stat: a dangling symlink at `path` stats as missing.
   if uv.fs_lstat(path) then
     return false, "destination exists: " .. path
   end
-  local ok, err = uv.fs_rename(files_dir .. "/" .. best, path)
+  -- `excl`: what turns up at `path` between the look above and the move is not replaced either
+  local ok, err =
+    require("lib.nvim.cross.fs.mutate").rename_file(files_dir .. "/" .. best, path, { excl = true })
   if not ok then
+    if tostring(err):match("^EEXIST") then
+      return false, "destination exists: " .. path
+    end
     return false, "fs_rename failed: " .. tostring(err)
   end
   vim.fn.delete(info_dir .. "/" .. best .. ".trashinfo")
