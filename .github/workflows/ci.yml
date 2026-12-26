@@ -131,6 +131,9 @@ jobs:
       - run: |
           exec > >(tee -a "$RUNNER_TEMP/test-output.log") 2>&1
           nvim -n -i NONE --headless -u NONE -l TESTS/run.lua
+        env:
+          # a missing picker engine fails here; suites that run this repo elsewhere skip it
+          LIB_PICK_ENGINES_REQUIRED: "1"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

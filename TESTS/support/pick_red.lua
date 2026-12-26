@@ -13,6 +13,10 @@ local CHUNK = [==[
   -- not `nvim_get_proc_children`: on Linux it misses what another thread than the first one started, as fzf does
   local children = {}
   local listed, why = pcall(function()
+    -- a list of all processes only on the runner of lib.nvim, never on a person's machine
+    if (vim.env.LIB_PICK_ENGINES_REQUIRED or "") == "" then
+      return
+    end
     local cmd = vim.fn.has("win32") == 1
         and { "powershell", "-NoProfile", "-NonInteractive", "-Command",
           "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)\" }" }

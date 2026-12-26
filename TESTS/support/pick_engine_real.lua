@@ -4,7 +4,7 @@
 -- (pick_engine_real_<engine>_spec.lua) calls it, each with a time of its own.
 --
 -- The plugins are looked for in $LIB_PICK_ENGINES_DIR, .deps/, beside this checkout and in the folder of lazy.nvim.
--- An engine that is not there is a skipped case with a reason; under CI, where the commits of TESTS/pick_engines.lua
+-- An engine that is not there is a skipped case with a reason; with LIB_PICK_ENGINES_REQUIRED (lib's CI), where the commits of TESTS/pick_engines.lua
 -- are checked out, it is a failure.
 
 ---@param H table the harness
@@ -658,5 +658,5 @@ return function(H, name)
   elseif not missing then
     run(engine, dirs)
   end
-  ok(not (ci and missing), ("under CI the engine %s is there: %s"):format(name, missing or "yes"))
+  ok(not (ci and missing), ("the engine %s is required and there: %s"):format(name, missing or "yes"))
 end

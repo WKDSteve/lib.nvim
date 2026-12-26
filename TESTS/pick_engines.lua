@@ -27,11 +27,13 @@ M.PLUGINS = {
   },
 }
 
----Whether this is a CI run: there a plugin that is not there is a failure, elsewhere a skipped case.
+---Whether a plugin that is not there is a failure, elsewhere a skipped case. Only the workflow of lib.nvim asks for that
+---(LIB_PICK_ENGINES_REQUIRED): other repositories run this suite on their CI without the engines (testing.nvim,
+---lib-suite.yml).
 ---@return boolean
 function M.is_ci()
-  local ci = vim.env.CI
-  return ci ~= nil and ci ~= "" and ci ~= "false"
+  local wanted = vim.env.LIB_PICK_ENGINES_REQUIRED
+  return wanted ~= nil and wanted ~= "" and wanted ~= "0"
 end
 
 ---The checkout of `name`: in $LIB_PICK_ENGINES_DIR, .deps/, beside the checkout of lib.nvim, in lazy.nvim's folder.
