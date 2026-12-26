@@ -22,12 +22,7 @@ coordinated, or override colors/borders per call. Built in layers on top of
 > component (`kit-note.lua`, `kit-viewer.lua`, `kit-toast.lua`,
 > `kit-input.lua`, `kit-live-input.lua`, `kit-form.lua`, `kit-select.lua`,
 > `kit-prompt.lua`, `kit-confirm.lua`, `kit-menu.lua`, `kit-picker.lua`,
-> `kit-layout.lua`, `kit-sync.lua` (deprecated), `kit-async.lua`).
-
-> **Phases 1–2** (this release): theme/preset engine + `surface` primitive +
-> components `note`, `toast`, `input`, `select` (delegates to hover_select) and
-> `prompt` (confirm/text). The layout engine, templates, native select chooser
-> and button-confirm follow.
+> `kit-layout.lua`, `kit-compare.lua`, `kit-async.lua`).
 
 ## Themes & presets
 
@@ -42,6 +37,8 @@ Built-in presets differ mainly in border strength:
 | `double`    | double    |
 | `ascii`     | ASCII glyphs (terminals without good Unicode) |
 | `menu`      | rounded, but with a **coloured** frame (`Function`) — `kit.menu`'s default |
+| `dock_left` | rounded with a blank left edge, for a chip flush against the left of the screen |
+| `hacker`    | ASCII box with its own fixed green-on-black palette |
 
 Highlights link to standard groups (`NormalFloat` / `FloatBorder` /
 `FloatTitle` / `PmenuSel` / …), so the default look is correct in any
@@ -97,7 +94,8 @@ s:close()
 
 `open(opts)` accepts `lines`, `theme`, `title`, `title_pos`, `width`, `height`,
 `relative`, `row`, `col`, `zindex`, `enter`, `focusable`, `nice_quit`,
-`filetype`, `modifiable`, `wo`, `bo`. Returns the handle, or `nil` on failure.
+`filetype`, `modifiable`, `wo`, `bo`, `win`, `anchor`, `modal`. Returns the
+handle, or `nil` on failure.
 The window is `winfixbuf` unless `wo.winfixbuf = false`: a surface lives and dies
 with its one buffer, so `<C-o>`, `:bnext` or `:e` in it fail with E1513 instead of
 swapping the user's file in and wiping the component's buffer from under it.
@@ -194,8 +192,8 @@ sidebar.close_all()      -- the one cleanup: every sidebar, visible or hidden
 ## Components
 
 `kit.popup(opts)` dispatches on `opts.type` (convenience aliases: `kit.note`,
-`kit.toast`, `kit.input`, `kit.select`, `kit.prompt`). Not-yet-built types warn
-with their planned phase.
+`kit.toast`, `kit.input`, `kit.select`, `kit.prompt`, …). An unknown type is
+reported as an error and returns `nil`.
 
 ```lua
 kit.popup({ type = "note",  title = "Saved", message = "Wrote 3 files", timeout = 2000 })

@@ -13,7 +13,7 @@ vim.g.have_nerd_font = true
 
 nf.available()                          --> true (only if the user declared it)
 nf.glyph("F0056", "?")                  --> the glyph, or "?" when not declared/too wide
-nf.chars({ "", "", "" }, { "#", "#", "#" })  --> the rich set, or the fallback set
+nf.chars({ "▁", "▄", "█" }, { ".", ":", "#" })  --> the rich set, or the fallback set
 nf.sep("F0056", "|")                    --> " <glyph or |> " (padded separator)
 ```
 
