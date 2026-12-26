@@ -69,6 +69,11 @@ local function spec(H)
       now = stat({ type = "directory", ctime = { sec = 301, nsec = 0 } })
       eq(trash.is_same("d", id), false, "trash: a rounded number does not name the folder alone")
 
+      now = stat({ type = "directory", ino = -2 ^ 60 })
+      id = trash.identity("m")
+      now = stat({ type = "directory", ino = -2 ^ 60, birthtime = OTHER })
+      eq(trash.is_same("m", id), false, "trash: a negative rounded number is no exact one")
+
       now = stat({ ino = 0 })
       id = trash.identity("n")
       eq(trash.is_same("n", id), true, "trash: no file numbers, the rest is equal")
@@ -457,6 +462,25 @@ local function spec(H)
       )
     end
     vim.api.nvim_buf_delete(below, { force = true })
+
+    -- a server and a share in another spelling: there is nothing above them that could be listed
+    if package.config:sub(1, 1) == "\\" then
+      with_uv({
+        fs_stat = function()
+          return stat({ type = "directory" })
+        end,
+        fs_scandir = function()
+          return nil
+        end,
+      }, function()
+        eq(moved._one_folder("//SERVER/Share", "//server/share"), true, "moved: server and share")
+        eq(
+          moved._one_folder("//server/share/Old", "//server/share/old"),
+          false,
+          "moved: below them"
+        )
+      end)
+    end
     vim.fn.delete(root, "rf")
   end
 

@@ -105,10 +105,13 @@ local function one_folder(a, b)
     return false
   end
   local is_respelling = require("lib.nvim.cross.fs.mutate").is_respelling
+  -- `//server/share`: parts 3 and 4
+  local unc = is_windows() and a:find("^//[^/]") ~= nil and b:find("^//[^/]") ~= nil
   for i, name in ipairs(left) do
     local other = right[i]
-    -- a drive letter has no folder above it that could be listed
-    if name ~= other and not (i == 1 and name:find("^%a:$")) then
+    -- a drive letter, a server and a share have nothing above them that could be listed
+    local rootish = (i == 1 and name:find("^%a:$") ~= nil) or (unc and (i == 3 or i == 4))
+    if name ~= other and not rootish then
       local above = table.concat(left, "/", 1, i - 1) .. "/"
       if not is_respelling(above .. name, above .. other) then
         return false
@@ -117,6 +120,8 @@ local function one_folder(a, b)
   end
   return true
 end
+
+M._one_folder = one_folder -- for the spec
 
 ---The buffers of the entry `from`, and of the files below it when it is a folder, each with the name
 ---it has once `from` is `to`. Call it before the entry is renamed: afterwards nothing can be looked

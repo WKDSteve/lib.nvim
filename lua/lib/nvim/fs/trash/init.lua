@@ -286,7 +286,8 @@ function M.is_same(path, id)
   if id.type ~= now.type or id.dev ~= now.dev or id.ino ~= now.ino then
     return false
   end
-  local named = id.ino ~= 0 and id.ino < EXACT
+  -- a number with its highest bit set (NTFS) can arrive negative
+  local named = id.ino ~= 0 and math.abs(id.ino) < EXACT
   if named and id.type == "directory" then
     return true
   end

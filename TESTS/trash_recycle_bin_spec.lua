@@ -629,7 +629,7 @@ return function(H)
     -- where the number does not name the folder (rounded, Windows) nothing about it may have changed
     eq(
       trash.is_same(at("i"), id),
-      id.ino ~= 0 and id.ino < 2 ^ 53,
+      id.ino ~= 0 and math.abs(id.ino) < 2 ^ 53,
       "identity: a folder with something new in it"
     )
     eq(trash.identity(at("none")), nil, "identity: nothing there")
