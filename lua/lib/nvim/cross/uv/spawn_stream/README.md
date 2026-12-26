@@ -71,8 +71,8 @@ as [`lib.nvim.fs.mkdirp`](../../../fs/mkdirp/README.md).
 
 | Field         | Type       | Meaning                                                |
 |---------------|------------|--------------------------------------------------------|
-| `ok`          | `boolean`  | Exited 0 and did not time out.                          |
-| `code`        | `integer`  | Exit code; `-1` when killed or not spawnable.           |
+| `ok`          | `boolean`  | Exited 0, ended by no signal and did not time out.      |
+| `code`        | `integer`  | Exit code; `-1` on timeout or when not spawnable.       |
 | `signal`      | `integer`  | Terminating signal, `0` when none.                      |
 | `timed_out`   | `boolean`  | `timeout_ms` elapsed and the process was killed.        |
 | `spawn_error` | `string?`  | Set only when the spawn itself failed (binary missing). |

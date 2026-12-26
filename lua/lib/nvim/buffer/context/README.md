@@ -33,8 +33,8 @@ snap.lines                           -- lazy-loaded on first access, then cached
 | `get_stats()`         | `{ hits, misses, invalidations, total_requests, hit_rate }`      |
 | `print_stats()`       | `print()` a formatted stats table (debugging aid)                |
 
-The cache is weak-keyed (`bufnr -> snapshot`), so entries for deleted buffers
-are collected automatically; `invalidate`/`clear_all` exist for callers that
+Entries for deleted buffers are dropped by a `BufDelete`/`BufWipeout`
+autocmd (buffer numbers are not collectible, so a weak table would not do it); `invalidate`/`clear_all` exist for callers that
 want to force a rebuild sooner (e.g. after mutating a buffer through a path
 that does not bump `changedtick`).
 

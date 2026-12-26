@@ -29,4 +29,4 @@ local ok3, kind3, err = create_entry("/repo/src", "new_file.lua")
 |---|-------------------------|-------------------------------------------------------|
 | 1 | `boolean`               | `true` on success                                     |
 | 2 | `"file"\|"directory"?`  | What was created, `nil` on failure                    |
-| 3 | `string?`                | Absolute path on success, error message on failure    |
+| 3 | `string?`                | Path on success (absolute when `parent_dir` is), error message on failure |

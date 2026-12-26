@@ -2,7 +2,8 @@
 
 Tooling for whoever is developing *across* the plugin ecosystem lib.nvim sits
 under, not for a single plugin's own runtime. Occupants: `duplicates.lua`,
-`reload.lua`, `notify_scan.lua`, `handrolled_scan.lua`, `deprecations/`.
+`reload.lua`, `notify_scan.lua`, `handrolled_scan.lua`, `pattern_usage.lua`,
+`registration_audit.lua`, `deprecations/`.
 
 ## `reload.lua` — reload a config module on save
 
