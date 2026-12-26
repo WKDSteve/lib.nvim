@@ -131,6 +131,7 @@ jobs:
       # into a file, not through a pipe: a process a spec leaves behind would hold the pipe open until the job is
       # cancelled, and then no log is kept
       - timeout-minutes: 25
+        if: runner.os != 'Windows'
         run: |
           log="$RUNNER_TEMP/test-output.log"
           limit=""
@@ -147,8 +148,25 @@ jobs:
         env:
           # a missing picker engine fails here; suites that run this repo elsewhere skip it
           LIB_PICK_ENGINES_REQUIRED: "1"
+      # Windows: any process a spec leaves behind inherits the output handles of the step and holds it open, whatever
+      # the suite redirects itself. The script starts the suite without those handles, ends it after 20 minutes, and
+      # lists what is still running.
+      - timeout-minutes: 25
+        if: runner.os == 'Windows'
+        run: bash scripts/ci-windows-suite.sh "$(cygpath -u "$RUNNER_TEMP")/suite" 1200
+        env:
+          LIB_PICK_ENGINES_REQUIRED: "1"
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always() && runner.os == 'Windows'
+        with:
+          name: suite-windows-${{ matrix.nvim }}
+          path: |
+            ${{ runner.temp }}/suite/test-output.log
+            ${{ runner.temp }}/suite/processes.txt
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure() && runner.os != 'Windows'
         with:
           name: test-output-tests-${{ matrix.os }}-${{ matrix.nvim }}
           path: ${{ runner.temp }}/test-output.log
