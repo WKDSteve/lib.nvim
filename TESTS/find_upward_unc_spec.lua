@@ -132,6 +132,28 @@ local function asked(H, system, fn)
   return seen
 end
 
+---What a `find_root` finder asks for from `from`; the queried path counts as a folder.
+---@param H table
+---@param system { windows: boolean, dirname: fun(file: string): string }
+---@param opts table
+---@param from string
+---@return string[]
+local function walked(H, system, opts, from)
+  local found
+  local seen = asked(H, system, function()
+    H.with_patched(vim.fn, "isdirectory", function()
+      return 1
+    end, function()
+      found = require("lib.nvim.fs.find_root")(opts).find(from)
+    end)
+  end)
+  H.eq(found, nil, "nothing is there")
+  return seen
+end
+
+local CHAIN = { markers = { ".git" }, cache_chain = true }
+local SKIPPING = { markers = { ".git" }, cache_chain = true, skip_dirs = { "node_modules" } }
+
 ---@param H table
 return function(H)
   local eq = H.eq
@@ -181,6 +203,28 @@ return function(H)
       system.name .. ": a glob ends at the share too"
     )
 
+    -- ── find_root: the chain walk, and where `skip_dirs` moves its start ───────
+    same(
+      walked(H, system, CHAIN, "//server/share/x"),
+      { "//server/share/x/.git", "//server/share/.git" },
+      system.name .. ": the chain walk ends at the share"
+    )
+    same(
+      walked(H, system, SKIPPING, "//server/share/p/node_modules/x"),
+      { "//server/share/p/.git", "//server/share/.git" },
+      system.name .. ": skip_dirs starts above the folder, with both slashes"
+    )
+    same(
+      walked(H, system, SKIPPING, "//node_modules/share/x"),
+      { "//node_modules/share/x/.git", "//node_modules/share/.git" },
+      system.name .. ": a server is no folder to skip"
+    )
+    same(
+      walked(H, system, SKIPPING, "//server/node_modules/x"),
+      {},
+      system.name .. ": nothing above a share to start at"
+    )
+
     -- ── the plain names beside a glob whose listing has not come ───────────────
     same(
       asked(H, system, function()
@@ -209,6 +253,16 @@ return function(H)
       end),
       { "//server/share/x/.git", "//server/share/.git", "//server/.git", "/.git" },
       system.name .. ": the walk goes on to the root, as it did"
+    )
+    same(
+      walked(H, system, CHAIN, "//server/share"),
+      { "//server/share/.git", "//server/.git", "/.git" },
+      system.name .. ": the chain walk goes on"
+    )
+    same(
+      walked(H, system, SKIPPING, "/p/node_modules/x"),
+      { "/p/.git", "/.git" },
+      system.name .. ": an ordinary path as before"
     )
   end
 

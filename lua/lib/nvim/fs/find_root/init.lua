@@ -91,22 +91,38 @@ return function(opts)
   ---resolve to the outer project in one step. Pure string work: no filesystem
   ---access, and the answer is still cached under the originally queried
   ---directory.
+  ---
+  ---A UNC path keeps both of its leading slashes. On Windows its first name is a server, which is no folder to
+  ---skip, and its second the share, above which there is nothing: nil then, no folder can hold a root.
   ---@param dir string
-  ---@return string
+  ---@return string|nil
   local function start_at(dir)
     if not skip then
       return dir
     end
     local normalized = literal.normalize(literal.home(dir))
-    local prefix = normalized:match("^(%a:)") or (normalized:sub(1, 1) == "/" and "/" or "")
-    local out = prefix
+    local prefix = normalized:match("^(%a:)")
+      or normalized:match("^//%f[^/]")
+      or (normalized:sub(1, 1) == "/" and "/" or "")
+    local share = prefix == "//" and matcher.WINDOWS
+    local out, at = prefix, 0
     for segment in normalized:sub(#prefix + 1):gmatch("[^/]+") do
-      if skip[segment] then
+      at = at + 1
+      if skip[segment] and not (share and at == 1) then
+        if share and at == 2 then
+          return nil
+        end
         -- `out` is the parent of the topmost skipped directory; everything
         -- below it is vendored, so the walk starts here.
         return out == "" and "." or out
       end
-      out = (out == "" or out == "/") and (out .. segment) or (out .. "/" .. segment)
+      if out == "" or out:sub(-1) == "/" then
+        out = out .. segment
+      elseif prefix == "//" then
+        out = matcher.join(out, segment)
+      else
+        out = out .. "/" .. segment
+      end
     end
     return dir
   end
@@ -212,8 +228,8 @@ return function(opts)
 
       local parent = vim.fs.dirname(current)
       -- `dirname` is a fixed point at the filesystem root — that is the stop
-      -- condition, not an error.
-      if not parent or parent == current then
+      -- condition, not an error. On Windows a share has nothing above it.
+      if not parent or parent == current or matcher.is_share_root(current) then
         break
       end
       current = parent
@@ -258,6 +274,13 @@ return function(opts)
     local from = start_at(dir)
     -- (a second value that came along, as in `find(path:gsub(...))`, is no walk)
     walk = type(walk) == "table" and walk or matcher.walk()
+
+    if not from then
+      if cache then
+        cache:put(dir, false)
+      end
+      return nil
+    end
 
     if cache_chain then
       local root = find_chain(from, walk)
