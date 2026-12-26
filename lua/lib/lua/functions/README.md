@@ -3,8 +3,8 @@
 Tiny, allocation-free functional/meta helpers — defaults, placeholders and
 adapters for APIs and control flow. All are side-effect free except `raise`.
 
-The module itself is a thin re-export: `init.lua` lazily requires
-`lib.lua.functions.meta` (via `lib.lua.lazy`) and copies its six functions
+The module itself is a thin re-export: `init.lua` requires
+`lib.lua.functions.meta` (via `lib.lua.lazy.require`, which loads immediately) and copies its six functions
 onto `M`; `pack`/`unpack` come from the dependency-free `lib.lua.functions.varargs`.
 
 ## Usage
