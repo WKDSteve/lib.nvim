@@ -99,7 +99,8 @@ Per-logger: >lua
 There is no global "uncaught error" hook in Neovim, so capture combines:
 
   1. Synchronous file writes — every record (incl. errors) is durable the
-     moment it is logged, so context survives a subsequent crash.
+     moment it is logged, so context survives a subsequent crash. That holds in
+     a fast event (a timer, a `vim.system` exit callback) too.
   2. guard()/wrap() — xpcall wrappers that log an ERROR with a traceback and
      flush the ring before re-raising (guard) or swallowing (wrap): >lua
         vim.keymap.set("n", "<leader>x", log.guard(function() risky() end))
@@ -112,8 +113,7 @@ There is no global "uncaught error" hook in Neovim, so capture combines:
      raising E5560.
 
 `log.flush()` appends the records of the ring that the logger's file does not
-hold yet (a failed write, a record from a fast event or sent elsewhere with
-`to`, a file since rotated, deleted or renamed), so each record stands in the
+hold yet (a failed write, a record sent elsewhere with `to`, a file since rotated, deleted or renamed), so each record stands in the
 file once; it reads the file to know this, from its end. `log.snapshot()`
 returns a copy of the ring; `log.clear()` empties it.
 

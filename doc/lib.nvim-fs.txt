@@ -633,7 +633,8 @@ back, `err` names the copy. >lua
 write.append({path}, {content})                  *lib.nvim-fs-write.append*
 
 Function. Append `content` to `path` (creating parent directories), adding a
-trailing newline when missing. Returns `ok, err`. >lua
+trailing newline when missing. Returns `ok, err`. Safe to call from a fast
+event (a `vim.uv` callback). >lua
 
     local write_append = require("lib.nvim.fs.write.append")
     local ok, err = write_append("/tmp/log.txt", "new line")
