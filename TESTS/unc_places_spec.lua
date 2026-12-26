@@ -66,9 +66,23 @@ return function(H)
 
   -- relpath: a share shares no root with a local path or another share
   local relpath = require("lib.nvim.fs.relpath")
-  H.with_patched(vim.fn, "fnamemodify", function(path)
-    return path
-  end, function()
+  ---@param windows boolean
+  ---@param body fun()
+  local function on(windows, body)
+    H.with_patched(package.loaded, "lib.nvim.cross.platform.is_windows", function()
+      return windows
+    end, function()
+      H.with_patched(vim.fn, "fnamemodify", function(path)
+        return path
+      end, body)
+    end)
+  end
+  on(false, function()
+    eq(relpath("//tmp/x/a.txt", "/tmp/x"), "a.txt", "relpath: outside Windows // is a plain path")
+    eq(relpath("/tmp/x/a.txt", "//tmp/y"), "../x/a.txt", "relpath: and so is a // base")
+    eq(relpath("//tmp/x", "//var/y"), "../../tmp/x", "relpath: no computers there")
+  end)
+  on(true, function()
     eq(
       relpath(share .. "/a/b.txt", "/a"),
       share .. "/a/b.txt",

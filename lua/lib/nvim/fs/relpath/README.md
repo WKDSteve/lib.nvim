@@ -11,4 +11,5 @@ drive letters, or differing UNC hosts), in which case there is no relative
 form and the absolute, normalized `path` is returned unchanged. A Windows
 drive letter differing only in case (`c:` vs `C:`) still counts as the same
 root — folded via `lib.nvim.cross.fs.separators.drive_upper` before the
-root comparison, the same helper `lib.nvim.fs.normkey` uses for this.
+root comparison, the same helper `lib.nvim.fs.normkey` uses for this. UNC hosts exist on
+Windows only: elsewhere `//a/b` is the plain path `/a/b`.

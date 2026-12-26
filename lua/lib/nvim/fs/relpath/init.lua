@@ -42,11 +42,12 @@ return function(path, base)
   -- is no relative path between the two at all; POSIX paths always share the
   -- single "/" root, so this only ever bails out on Windows.
   -- A share is a root of its own: "//server/share" is neither "/" nor another share. Server and share names
-  -- take no notice of the case.
+  -- take no notice of the case. Only Windows knows shares: elsewhere "//a/b" is the plain path "/a/b".
+  local shares = require("lib.nvim.cross.platform.is_windows")()
   ---@internal
   local function root_of(p)
     local host, share = p:match("^//([^/]+)/*([^/]*)")
-    if host then
+    if shares and host then
       return ("//%s/%s"):format(host, share):lower()
     end
     return p:match("^(%a:)/") or (p:sub(1, 1) == "/" and "/") or ""
@@ -64,7 +65,7 @@ return function(path, base)
   end
 
   local i = 1
-  if base_cmp:sub(1, 2) == "//" then
+  if shares and base_cmp:sub(1, 2) == "//" then
     i = 3 -- server and share: the same by the check above, whatever their case
   end
   while base_segs[i] and path_segs[i] and base_segs[i] == path_segs[i] do
