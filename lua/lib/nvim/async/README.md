@@ -202,7 +202,8 @@ end
 ```
 
 `begin(key?)` mints a token and supersedes the previous one of the same key;
-`is_current(token, key?)` and `if_current(token, fn, ...)` check it.
+`is_current(token, key?)` checks it; `if_current(token, fn, ...)` runs `fn`
+for a current token of the unkeyed gate only (it takes no key).
 `ticket(key?)` is `begin` as a closure. Without a key there is one token per
 gate, as before.
 
