@@ -25,7 +25,7 @@ local same = scan_cached.scan("/repo/lua", { ttl_seconds = 5 })
 -- force a rescan on demand:
 local fresh = scan_cached.scan("/repo/lua", { ttl_seconds = 5, refresh = true })
 
--- only .lua files, skipping vendored trees:
+-- only .lua files (the predicate drops the other files):
 local lua_files = scan_cached.scan("/repo/lua", {
   ignore = function(abs_path, is_dir)
     return not is_dir and abs_path:sub(-4) ~= ".lua"
