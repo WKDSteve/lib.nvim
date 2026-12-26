@@ -120,7 +120,8 @@ different consumers.
 
 Normalizes a basename or path for platform-agnostic comparison: strips a
 trailing separator (`/` or `\`), and lowercases on Windows (where matching
-is already case-insensitive). Used internally by every `as_*` adapter below;
+is already case-insensitive). Used internally by `as_set` and `as_luals_patterns`
+(not by the Telescope and Neo-tree adapters, which keep the names as listed);
 also useful directly when comparing a raw scan result against `basenames`.
 
 ### `as_set() -> table<string, boolean>`

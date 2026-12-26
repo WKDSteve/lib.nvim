@@ -7,8 +7,8 @@ old content is still there, and a link, a hard link, the mode and the owner stay
 what they are.
 
 A trailing newline is appended to `content` when it doesn't already end with
-one, so callers writing line-oriented text don't need to track that
-themselves. Returns `ok, err`: `err` is `nil` on success; on failure it names
+one (an empty string stays empty), so callers writing line-oriented text don't
+need to track that themselves. Returns `ok, err`: `err` is `nil` on success; on failure it names
 the reason (`"Invalid directory for path: …"`, `"mkdir failed: …"`, `"open
 failed: …"`, `"write failed: …"` or `"rename failed: …"`).
 

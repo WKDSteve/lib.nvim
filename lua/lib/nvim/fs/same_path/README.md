@@ -4,7 +4,7 @@
 
 ```lua
 local same_path = require("lib.nvim.fs.same_path")
-same_path("C:/Repo/", "c:\repo")          --> true on Windows/macOS, false on Linux
+same_path("C:/Repo/", "c:\\repo")         --> true on Windows/macOS, false on Linux
 same_path("/a/b", "/a//b/")                --> true everywhere
 same_path(x, y, { ignore_case = false })   --> force a case-sensitive compare
 same_path(x, y, { realpath = true })       --> resolve symlinks / 8.3 names first
