@@ -68,7 +68,8 @@ modifier.setup({
 leader, so nothing builtin is lost. The second modifier is `\\` rather than `?`
 on purpose: `?` is the backwards search, and giving up a builtin to gain a
 modifier is a bad trade when one reserved prefix can hold the whole family. The
-only cost is that `\\` waits `timeoutlen`; plain `\` does not.
+only cost is that `\` alone is ambiguous until the next key (or `timeoutlen`),
+which does not show when the target is typed right after it.
 
 ## Declaring a result
 
@@ -100,5 +101,5 @@ result out, so it must be pure.
 - **No count.** `\3[a` is not passed through to the target.
 - **Tier 3 picks one register.** A mapping that moves several gets the first
   match in `+`, `*`, `"`, `0` order.
-- **Ambiguity is Vim's.** `\` and `\\` share a prefix, so `\\` waits for
-  `timeoutlen` like any other prefix pair.
+- **Ambiguity is Vim's.** `\` and `\\` share a prefix, so `\` followed by a
+  pause waits for `timeoutlen` like any other prefix pair; `\\` fires at once.
