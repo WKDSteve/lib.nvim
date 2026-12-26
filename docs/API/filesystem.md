@@ -423,6 +423,12 @@ return function(path: string, max_bytes: integer, opts?: { follow_symlinks?: boo
 -- regular files of at most max_bytes only (stat before open): no FIFO hang, no device, no huge file
 ```
 
+### `lib.nvim.fs.same_file` (see README)
+```
+return function(a: uv.fs_stat.result|nil, b: uv.fs_stat.result|nil): boolean|nil same, string|nil why
+--- one file or two; nil when it cannot be told (file numbers of 2^53 or more arrive rounded)
+```
+
 ### `lib.nvim.fs.quarantine` (see README)
 ```
 return function(path: string, content: string, opts?: { max_copies?: integer }): string|nil backup_path, boolean ok, string|nil err
