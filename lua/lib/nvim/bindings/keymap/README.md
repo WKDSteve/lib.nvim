@@ -294,7 +294,7 @@ them.
 
 So `set()` records as well. Such an entry is marked `direct = true`, carries the
 `file:line` it was called from, and lands in a bucket derived from that path (the
-directory holding the `lua/` it sits under), so a plugin's direct calls group
+first directory below `lua/`), so a plugin's direct calls group
 under the plugin without anyone passing a name. Pass `record = false` to opt out
 — `register()` does, because it writes its own richer entry.
 
@@ -303,8 +303,10 @@ Direct records are kept in `keymap.records`, not in the same table, because
 `registered()` merges the two and returns a fresh list. So does `register()`
 itself. Sorting or trimming either result is safe; the entries inside are the
 registry's live records, shared with `:checkhealth`, `conflicts()` and the
-docs generator — read them, do not mutate them. A `setup()` that rebinds the
-same keys should call `forget(plugin)` first, or the list grows on every call.
+docs generator — read them, do not mutate them. Binding the same key, mode and
+buffer again from the same call site replaces the record; a `setup()` that may
+bind other keys the second time should call `forget(plugin)` first, or the old
+ones stay listed.
 
 UI buffers that are recreated on every open (a picker, a float) bind their keys again from the same call
 site under a new buffer number. Direct records of a buffer that is wiped or unloaded (`:bdelete`, `bufhidden=delete`:
