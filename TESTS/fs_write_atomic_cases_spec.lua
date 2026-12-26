@@ -193,10 +193,18 @@ return function(H)
       -- the way back is barred as well: the copy is all there is
       local broken = false
       local done, err
+      local of_path = {}
       with_uv({
         fs_rename = no_rename,
+        fs_open = function(name, ...)
+          local fd, err, code = real.fs_open(name, ...)
+          if fd then
+            of_path[fd] = name == path
+          end
+          return fd, err, code
+        end,
         fs_write = function(fd, text, at)
-          if text == "bad" and uv.fs_fstat(fd).ino == uv.fs_stat(path).ino then
+          if text == "bad" and of_path[fd] then
             broken = true
             real.fs_write(fd, "###", at)
           end
