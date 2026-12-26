@@ -116,6 +116,22 @@ return function(H)
     )
   end
   eq((run('"url:calc', "other")), "", "other: a name like any other")
+  -- other signs in front, and several of them; a web address behind them stays one that is opened at once
+  local guillemet = "\194\171"
+  for _, front in ipairs({ "'", guillemet, "\"'" .. guillemet .. " <( " }) do
+    local question, opened = run(front .. "url:calc", "windows")
+    H.ok(
+      question:find("not clear", 1, true),
+      "asked as unclear behind " .. front .. ": " .. question
+    )
+    eq(opened, 0, "not opened on no behind " .. front)
+    for _, system in ipairs({ "windows", "wsl" }) do
+      local web = front .. "https://example.com/a.exe" .. front
+      local asked, ran = run(web, system)
+      eq(asked, "", system .. " a web address is not asked about: " .. web)
+      eq(ran, 1, system .. " and is opened: " .. web)
+    end
+  end
 
   local question = run('"file:///C:/lib-none/calc.exe', "other")
   H.ok(not question:find("not clear", 1, true), "other: a quote is part of a name: " .. question)
