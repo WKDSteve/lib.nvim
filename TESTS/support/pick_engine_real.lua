@@ -104,7 +104,8 @@ return function(H, name)
             what,
             lua("return vim.inspect(_G.LOG)"),
             lua("return _G.shown()")
-          ),
+          )
+            .. (engine.program and dofile(root .. "/TESTS/support/pick_red.lua")(lua) or ""),
           0
         )
       end
