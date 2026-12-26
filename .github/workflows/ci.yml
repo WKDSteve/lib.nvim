@@ -128,7 +128,9 @@ jobs:
       - name: Build the Linux container image
         if: runner.os == 'Linux'
         run: podman build -t localhost/testing-linux:1 .deps/testing.nvim/containers/linux
-      - run: |
+      # a hang fails the step instead of cancelling the job, so the log is kept
+      - timeout-minutes: 20
+        run: |
           exec > >(tee -a "$RUNNER_TEMP/test-output.log") 2>&1
           nvim -n -i NONE --headless -u NONE -l TESTS/run.lua
         env:
