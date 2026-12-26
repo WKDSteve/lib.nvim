@@ -148,6 +148,9 @@ pick.list({
   opened: the user is told, and nothing is done. Relative names still count from
   the working directory of the first opening, and a file on another computer is
   asked about each time.
+  With fzf-lua this needs commit 029a162a (2026-06-28) or newer: with one of April
+  2026 the list brought back ends at once. `:checkhealth lib` says when the
+  installed one is older.
 * **Without `location`** the engine's actions for a split, a tab and the quickfix
   list open and list nothing in telescope: they say so, and the list stays (it
   used to open a file named like the text of the row). In snacks the quickfix and

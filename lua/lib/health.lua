@@ -276,6 +276,54 @@ function M.check_notify_levels()
   end
 end
 
+---The commit date of fzf-lua@029a162a (2026-06-28), the oldest state `lib.nvim.pick` is known to work with when a list is
+---brought back (`:FzfLua resume`). With one of April 2026 the list ends at once.
+local FZF_LUA_SINCE = 1782624013
+
+---The folder of an installed fzf-lua, asked without loading it.
+---@return string|nil
+local function fzf_lua_dir()
+  local cfg = package.loaded["lazy.core.config"]
+  local plugin = type(cfg) == "table" and type(cfg.plugins) == "table" and cfg.plugins["fzf-lua"]
+  if type(plugin) == "table" and type(plugin.dir) == "string" then
+    return vim.fn.isdirectory(plugin.dir) == 1 and plugin.dir or nil
+  end
+  local file = vim.api.nvim_get_runtime_file("lua/fzf-lua/init.lua", false)[1]
+  return file and vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fs.normalize(file)))) or nil
+end
+
+---Whether the installed fzf-lua is recognizably too old for `lib.nvim.pick`. Says nothing without fzf-lua.
+function M.check_fzf_lua()
+  local dir = fzf_lua_dir()
+  if not dir then
+    return
+  end
+  h_start("lib.nvim: fzf-lua")
+  local time
+  -- only a checkout of its own: git would else answer for a repository around the folder
+  if (vim.uv or vim.loop).fs_stat(dir .. "/.git") then
+    local ok_run, run = pcall(function()
+      return require("lib.nvim.git").run(
+        { "log", "-1", "--format=%ct" },
+        { dir = dir, read_only = true, timeout_ms = 5000 }
+      )
+    end)
+    time = ok_run and run.ok and tonumber(vim.trim(run.stdout or "")) or nil
+  end
+  if not time then
+    h_info("its version cannot be told (no git checkout)")
+  elseif time < FZF_LUA_SINCE then
+    h_warn(
+      ("its last commit is of %s: a list brought back with `:FzfLua resume` may end at once"):format(
+        os.date("!%Y-%m-%d", time)
+      ),
+      { "Update fzf-lua to commit 029a162a (2026-06-28) or newer." }
+    )
+  else
+    h_ok("recent enough to bring a list back (`:FzfLua resume`)")
+  end
+end
+
 ---Deprecated Neovim calls still in the user's config (`lib.nvim.dev.deprecations`): the
 ---on-demand counterpart of its `watch()` save hook, which only sees the file just saved.
 function M.check_deprecations()
@@ -388,6 +436,7 @@ function M.check()
   M.check_dialog()
   M.check_notify_levels()
   M.check_optional()
+  M.check_fzf_lua()
   M.check_deprecations()
 end
 
