@@ -77,7 +77,7 @@ see `maybe_attach`'s own doc comment in `init.lua` for the full writeup.
 ## API
 
 - `setup(opts)` — `ring_size` (default 1000, ~0.3MB — measured negligible),
-  `kinds` (`history=false` kinds to keep anyway, merged over the default `shell_out`/`shell_err`), `renderer_override`
+  `kinds` (`history=false` kinds to keep anyway, merged over the default `shell_out`/`shell_err`/`shell_ret`), `renderer_override`
   (force `has_renderer()`'s answer instead of auto-detecting noice).
 - `notify_renderer_changed()` — re-evaluate attach/detach now.
 - `status()` — read-only state for a host or `:checkhealth`: `{ attached, renderer, renderer_override,
