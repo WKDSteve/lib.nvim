@@ -1,7 +1,8 @@
 # `lib.lua.json`
 
 Aggregates `lib.lua.json.decode` and `lib.lua.json.encode` under one table.
-Both are pure Lua — no `vim` API — so they work outside Neovim too.
+`encode` is pure Lua and works outside Neovim too. The `decode` helpers use
+`vim.split` (for strings) and `vim.inspect` (for nested tables).
 
 ```lua
 local json = require("lib.lua.json")
