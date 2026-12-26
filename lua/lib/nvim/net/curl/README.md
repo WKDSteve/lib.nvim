@@ -144,8 +144,8 @@ A process's command line is readable by any other process on the machine —
 is therefore public for the lifetime of the request, which is exactly the
 wrong place for a token.
 
-So `bearer_token`, `auth`, and any `headers` entry named `Authorization`,
-`Proxy-Authorization` or `Cookie` are written into a curl config fed to the
+So `bearer_token`, `auth`, `secret_headers`, and any `headers` entry named `Authorization`,
+`Proxy-Authorization`, `Cookie` or `Private-Token` are written into a curl config fed to the
 process on stdin (`-K -`), which never appears in the process list. Everything
 else stays in argv where it is easier to debug.
 
@@ -209,7 +209,7 @@ gives a caller that runs curl itself the same line.
 | Field          | Sent as                              | Notes                                                    |
 |-----------------|----------------------------------------|-------------------------------------------------------------|
 | `method`        | `-X <method>`                          | Default `"GET"`                                              |
-| `headers`       | `-H "k: v"` per entry                  | `Authorization`, `Proxy-Authorization` and `Cookie` go via stdin — see below |
+| `headers`       | `-H "k: v"` per entry                  | `Authorization`, `Proxy-Authorization`, `Cookie` and `Private-Token` go via stdin — see below |
 | `bearer_token`  | `header = "Authorization: Bearer …"` on stdin | Never in argv — see below                              |
 | `query`         | `?k=v&...` appended to the URL         | URL-encoded                                                   |
 | `url_stdin`     | `url = "..."` on stdin                | The URL with its query, not in argv                           |
