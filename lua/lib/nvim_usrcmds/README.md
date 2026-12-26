@@ -36,6 +36,5 @@ require("lib.nvim_usrcmds").setup({
   `LazySync`) that runs `:helptags ALL`, so help docs are indexed after plugins
   change. It does not run on every start; `:Lib helptags` does it on demand.
 
-In `:Lib`, only `ps-profile` and `deps` follow their flag. `helptags`,
-`cwd-here` (also with `cwd_here = false`), `notify` and `cache` are always
-there.
+In `:Lib`, `cwd-here`, `ps-profile` and `deps` follow their flag. `helptags`,
+`notify` and `cache` are always there.

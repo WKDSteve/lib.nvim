@@ -26,6 +26,8 @@ A buffer-local autocmd on `opts.cleanup_events` (default `BufDelete`,
 `BufWipeout`) is armed on a buffer's first `call` and cancels/forgets that
 buffer's timer the moment it fires, so timers never outlive their buffer.
 
+A due call for a buffer that no longer exists is dropped, also when none of these events fired.
+
 ## Options — `opts`
 
 | Field             | Type       | Default                       | Meaning |

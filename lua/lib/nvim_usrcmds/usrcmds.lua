@@ -44,12 +44,15 @@ end
 function M.lib_verb(o)
   local routes = {
     { path = { "helptags" }, desc = "Regenerate all helptags now", run = actions.helptags },
-    {
+  }
+
+  if o.cwd_here then
+    routes[#routes + 1] = {
       path = { "cwd-here" },
       desc = "lcd to the current buffer's directory",
       run = actions.cwd_here,
-    },
-  }
+    }
+  end
 
   -- `:Lib notify last|history|clear` is always available (no `o.notify` flag,
   -- unlike `o.powershell_profile`/`o.deps` below): notify history management

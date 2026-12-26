@@ -98,6 +98,16 @@ local function new(fn, opts)
   end
 
   ---@param bufnr integer
+  ---@param args any[]
+  ---@param n integer
+  local function run(bufnr, args, n)
+    -- the buffer can be gone by now: a cleanup event that did not fire, or a timer that had already fired
+    if api.nvim_buf_is_valid(bufnr) then
+      fn(bufnr, unpack(args, 1, n))
+    end
+  end
+
+  ---@param bufnr integer
   ---@param ... any
   local function call(bufnr, ...)
     local args = { ... }
@@ -112,7 +122,7 @@ local function new(fn, opts)
       local fresh = uv.new_timer()
       if not fresh then
         vim.schedule(function()
-          fn(bufnr, unpack(args, 1, n))
+          run(bufnr, args, n)
         end)
         return
       end
@@ -125,7 +135,7 @@ local function new(fn, opts)
     local delay = effective_delay(bufnr)
     timer:start(delay, 0, function()
       vim.schedule(function()
-        fn(bufnr, unpack(args, 1, n))
+        run(bufnr, args, n)
       end)
     end)
   end
