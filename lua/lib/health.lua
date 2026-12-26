@@ -56,6 +56,11 @@ local OPTIONAL = {
     'usage counts of require("lib") (lib.strategies.telemetry_wrap)',
   },
   { "mason-registry", "mason.nvim", "installing project tools (lib.nvim.deps.project)" },
+  {
+    "pickers",
+    "pickers.nvim",
+    "the field filter of lib.nvim.logview (pickers.refine); a plain text filter without it",
+  },
   { "neo-tree", "neo-tree.nvim", "path under the cursor and reload (lib.nvim.explorer)" },
   { "nvim-tree", "nvim-tree.lua", "path under the cursor and reload (lib.nvim.explorer)" },
   { "oil", "oil.nvim", "path under the cursor and reload (lib.nvim.explorer)" },

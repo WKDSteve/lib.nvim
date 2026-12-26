@@ -19,6 +19,7 @@ return function(H)
     ["nvim-treesitter"] = "nvim-treesitter",
     ["nvim-web-devicons"] = "nvim-web-devicons",
     data = "data.nvim",
+    pickers = "pickers.nvim",
   }
 
   local lines = {}
