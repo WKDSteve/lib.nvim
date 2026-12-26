@@ -65,7 +65,8 @@ creation along with everything else.
   restore does not stop the rest of the checkpoint from being applied;
   check the returned `errors` list.
 - **Built on `lib.nvim.cross.fs.mutate`** end to end — `create`, `restore`
-  *and* `discard` all route their copy/delete/rmdir calls through it, so a
+  *and* `discard` all route their copy/delete/rmdir calls through it (only the
+  cleanup of a failed `create` uses `vim.fn.delete`), so a
   backup file transiently locked by an AV scanner or indexer (plausible
   right after `create` just wrote it) gets the same retry behavior as
   everywhere else in the library.

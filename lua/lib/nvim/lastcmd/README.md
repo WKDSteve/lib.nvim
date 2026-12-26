@@ -15,7 +15,7 @@ require("lib.nvim.lastcmd").setup({ experimental = "<M-r>" })  -- your own key
 The module binds the trigger itself (in normal and Visual mode, through
 `lib.nvim.bindings.keymap`, so it shows up in the keymap registry like any
 other binding). `setup({ experimental = false })` is the off switch and undoes
-an earlier call; `setup()` with no `experimental` does nothing at all.
+an earlier call; `setup()` with no `experimental` does the same.
 
 `3<M-Right>` then `5j` then `<M-.>` re-runs `3<M-Right>`. A later `<M-c>` then
 `jjj` then `<M-.>` re-runs `<M-c>`. A native `dw` in between wins over both,

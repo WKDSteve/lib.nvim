@@ -13,11 +13,11 @@ core.has_exec("rg")                       --> true/false, memoized per binary na
 core.first_available({ "rg", "grep" })    --> "rg" (first found on PATH), or nil if none
 ```
 
-`has_exec` caches `vim.fn.executable(bin) == 1` per binary name in a
-module-local table — subsequent calls for the same name skip the
-`executable()` shell-out. `first_available` walks its candidate list in order
-and returns the first hit (also benefiting from that cache), or `nil` if none
-of them are on `PATH`.
+`has_exec` is answered by
+[`lib.nvim.cross.executable`](../cross/executable/init.lua), which memoizes per
+binary name, so later calls for the same name do not search `PATH` again.
+`first_available` walks its candidate list in order and returns the first hit
+(using the same cache), or `nil` if none of them are on `PATH`.
 
 ```lua
 core.forget_exec("pdftotext")   -- drop the cached result; next has_exec re-probes
