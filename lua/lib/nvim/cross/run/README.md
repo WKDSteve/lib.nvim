@@ -87,7 +87,8 @@ environment (same precedence as `cross.run.env.apply()`); `opts.env_opts` is
 passed straight through to `build()`.
 
 Under Windows a name in `env` takes the spelling the inherited variable has (`cross.run.env.spelled`), so the child
-never gets one variable twice; two names that differ in upper and lower case only are an error.
+never gets one variable twice. Two spellings in `env` with two different values the caller set itself are an error,
+reported like a failed start; a copy of the inherited environment that has both is not one.
 
 ### `run_detached(argv) -> ok, err`
 

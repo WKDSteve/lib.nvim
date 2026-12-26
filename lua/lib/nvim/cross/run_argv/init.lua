@@ -20,6 +20,8 @@ local uv = vim.uv or vim.loop
 -- Decided once: `kill_tree` runs in libuv callbacks (the deadline timer, the
 -- stdout handler), where `vim.fn.*` is not allowed.
 local IS_WIN = (uv.os_uname().sysname or ""):find("Windows", 1, true) ~= nil
+-- loaded here, not in a call: a runner may be called from a fast event
+local run_env = require("lib.nvim.cross.run.env")
 
 --- Whether a child that can be killed is started in a process group of its own
 --- (POSIX only; Windows has `taskkill /T` for the tree and a detached Windows
@@ -507,8 +509,9 @@ M._windows_names = nil
 --- `uv.os_environ()`, so it also works in a fast event. Windows names are
 --- case-insensitive (`Path` and `PATH` are one variable): a name takes the
 --- spelling the inherited environment has (`cross.run.env.spelled`), else the
---- child would get both entries, and two names of `env` that differ in case
---- only are an error.
+--- child would get both entries. Two spellings in `env` with two values of the
+--- caller's own are an error, raised here: every runner reports it like a spawn
+--- that failed.
 ---@param env table<string, string|false>|nil
 ---@return table<string, string>|nil env
 ---@return boolean|nil clear_env
@@ -517,7 +520,11 @@ function M._resolve_env(env)
     return nil, nil
   end
   local windows = M._windows_names == nil and IS_WIN or M._windows_names
-  env = require("lib.nvim.cross.run.env").spelled(env, uv.os_environ(), windows)
+  local spelled, err = run_env.spelled(env, uv.os_environ(), windows)
+  if not spelled then
+    error(err, 0)
+  end
+  env = spelled
   local drop = {}
   for name, value in pairs(env) do
     if value == false then
@@ -549,7 +556,8 @@ function M._resolve_env(env)
   for name, value in pairs(env) do
     if value ~= false then
       for existing in pairs(full) do
-        if existing ~= name and same(existing, name) then
+        -- (another spelling that `env` names too stays: a copy of the inherited environment is handed on as it is)
+        if existing ~= name and same(existing, name) and env[existing] == nil then
           full[existing] = nil
         end
       end
@@ -931,11 +939,8 @@ function M.run_async_captured(cmd, on_done, input, opts)
       start = stand_in
     end
   end
-  local ok_spawn, spawned = pcall(
-    start,
-    cmd,
-    system_opts(input, opts, sink, errs, true),
-    function(res)
+  local ok_spawn, spawned = pcall(function()
+    return start(cmd, system_opts(input, opts, sink, errs, true), function(res)
       local stdout, stderr, code = res.stdout or "", err_text(errs, opts), res.code
       if sink then
         stdout = sink_stdout(sink, opts)
@@ -952,8 +957,8 @@ function M.run_async_captured(cmd, on_done, input, opts)
         code = 128 + signal
       end
       settle(code == 0, stdout, code, stderr, signal)
-    end
-  )
+    end)
+  end)
 
   if not ok_spawn then
     settle(false, tostring(spawned), -1, "", 0)

@@ -89,17 +89,51 @@ local function env_path_key(env)
   return "PATH"
 end
 
+---The one value a group of spellings of one variable stands for. Several of them are no mistake when they agree, or
+---when the group is a copy of what `base` has (a caller that hands on `vim.fn.environ()` with `Path` and `PATH` both
+---inherited): then what the caller changed wins, and an unchanged copy stays as it is.
+---@param overrides table<string, any>
+---@param names string[]  two or more, sorted
+---@param base table<string, any>
+---@return boolean settled  false: hand the group on as it is
+---@return any value
+---@return string|nil err  the caller set two different values itself
+local function one_value(overrides, names, base)
+  local first, agree, copy = overrides[names[1]], true, true
+  local set, set_value, set_agree = 0, nil, true
+  for _, name in ipairs(names) do
+    local value = overrides[name]
+    agree = agree and value == first
+    copy = copy and base[name] ~= nil
+    if base[name] == nil or base[name] ~= value then
+      set_agree = set_agree and (set == 0 or value == set_value)
+      set, set_value = set + 1, value
+    end
+  end
+  if agree then
+    return true, first
+  end
+  if set > 0 and set_agree then
+    return true, set_value
+  end
+  if set == 0 or copy then
+    return false, nil
+  end
+  return false, nil, ("env: %q and %q are one variable under Windows"):format(names[1], names[2])
+end
+
 ---Under Windows one variable has many spellings (`Path`, `PATH`), but `vim.system` merges the names of `env` as they
 ---are written: an override in another spelling than the inherited one gives the child both entries, and which of them
 ---it reads is chance. So the overrides take the spelling `base` has, every one of them if `base` has several. Elsewhere
 ---the names are different variables and `overrides` comes back as it is.
 ---
----Two overrides that differ in upper and lower case only are an error: a table has no order, so neither is the later
----one, and picking one would hide the mistake.
+---Two spellings among the overrides themselves are an error only when the caller set two different values: a table has
+---no order, so neither is the later one (see `one_value` for what is not an error).
 ---@param overrides table<string, any>  name to value; a value of `false` (a removal) is kept as such
 ---@param base table<string, any>  the environment the overrides go on top of
 ---@param windows? boolean  default: whether this is Windows
----@return table<string, any> overrides  the same table when no name changes
+---@return table<string, any>|nil overrides  the same table when nothing changes
+---@return string|nil err
 function M.spelled(overrides, base, windows)
   if windows == nil then
     windows = is_windows()
@@ -113,38 +147,48 @@ function M.spelled(overrides, base, windows)
     inherited[key] = inherited[key] or {}
     table.insert(inherited[key], name)
   end
-  local out, seen, changed = {}, {}, false
-  for name, value in pairs(overrides) do
+  local groups = {} ---@type table<string, string[]>
+  for name in pairs(overrides) do
     local key = name:upper()
-    if seen[key] then
-      local a, b = name, seen[key]
-      if b < a then
-        a, b = b, a
+    groups[key] = groups[key] or {}
+    table.insert(groups[key], name)
+  end
+  local out, changed = {}, false
+  for key, names in pairs(groups) do
+    table.sort(names)
+    local settled, value = true, overrides[names[1]]
+    if #names > 1 then
+      local err
+      settled, value, err = one_value(overrides, names, base)
+      if err then
+        return nil, err
       end
-      error(("env: %q and %q are one variable under Windows"):format(a, b), 2)
     end
-    seen[key] = name
-    local names = inherited[key]
-    if names then
-      for _, spelling in ipairs(names) do
+    if settled then
+      local wanted = inherited[key] or { names[1] }
+      for _, spelling in ipairs(wanted) do
         out[spelling] = value
+        changed = changed or overrides[spelling] ~= value
       end
-      changed = changed or #names > 1 or names[1] ~= name
+      changed = changed or #wanted ~= #names
     else
-      out[name] = value
+      for _, name in ipairs(names) do
+        out[name] = overrides[name]
+      end
     end
   end
   return changed and out or overrides
 end
 
 ---`upper` on top of `lower`, both tables of environment variables: a name of `upper` wins over every spelling of it in
----`lower` (under Windows, see `M.spelled`).
+---`lower` (under Windows, see `M.spelled`). Where `spelled` finds an error, `upper` is laid on top as it is: the runner
+---that starts the process asks again and reports it.
 ---@param lower table<string, any>
 ---@param upper table<string, any>
 ---@param windows? boolean
 ---@return table<string, any>
 function M.overlay(lower, upper, windows)
-  return vim.tbl_extend("force", lower, M.spelled(upper, lower, windows))
+  return vim.tbl_extend("force", lower, M.spelled(upper, lower, windows) or upper)
 end
 
 --- Environment variables that carry desktop-session / keyring / agent state —

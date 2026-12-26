@@ -203,7 +203,7 @@ end
 function M.system_opts(plan, bytes)
   local env = plan.env
   if env then
-    env = require("lib.nvim.cross.run.env").spelled(env, (vim.uv or vim.loop).os_environ())
+    env = require("lib.nvim.cross.run.env").spelled(env, (vim.uv or vim.loop).os_environ()) or env
   end
   local opts = { env = env, text = true }
   if plan.stdin_file then

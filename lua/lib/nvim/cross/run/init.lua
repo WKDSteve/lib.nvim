@@ -48,7 +48,8 @@ end
 --- pre-existing behaviour); `opts.env` as a table is folded in as overrides
 --- on top of the built environment, same precedence as `env.apply()`.
 ---@param opts Lib.Cross.Run.RunOpts
----@return table<string,string>|nil
+---@return table<string,string>|nil env
+---@return string|nil err  `opts.env` names one variable twice (Windows)
 local function resolve_env(opts)
   if opts.env == false then
     return nil
@@ -63,7 +64,10 @@ local function resolve_env(opts)
     )
   end
 
-  return require("lib.nvim.cross.run.env").build(build_opts)
+  local run_env = require("lib.nvim.cross.run.env")
+  local built = run_env.build(build_opts)
+  -- two spellings with two values of the caller's own are still in there (see `run_env.overlay`)
+  return run_env.spelled(built, (vim.uv or vim.loop).os_environ())
 end
 
 ---@internal
@@ -87,7 +91,7 @@ end
 function M.run(cmd, cb, opts)
   opts = opts or {}
   local sh = M.shell()
-  local env = resolve_env(opts)
+  local env, env_err = resolve_env(opts)
   local function pack(code, signal, stdout, stderr)
     return {
       code = exit_code(code or 0, signal),
@@ -95,6 +99,12 @@ function M.run(cmd, cb, opts)
       stdout = stdout or "",
       stderr = stderr or "",
     }
+  end
+  if env_err then
+    vim.schedule(function()
+      cb(false, pack(-1, 0, "", env_err))
+    end)
+    return
   end
 
   if vim.system then
@@ -138,7 +148,10 @@ end
 function M.run_blocking(cmd, opts)
   opts = opts or {}
   local sh = M.shell()
-  local env = resolve_env(opts)
+  local env, env_err = resolve_env(opts)
+  if env_err then
+    return { code = -1, signal = 0, stdout = "", stderr = env_err }
+  end
   if vim.system then
     local obj = vim.system(M.argv(cmd), { text = true, env = env }):wait()
     return {
