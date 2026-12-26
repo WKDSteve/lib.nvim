@@ -65,7 +65,7 @@ return function(src, dst, opts)
       end
       if same == nil and ((stat.nlink or 1) > 1 or (old.nlink or 1) > 1) then
         return false,
-          "EINVAL: source and target cannot be told apart and one has several names" .. names
+          "EINVAL: source and target may be the same file (several names, not told apart)" .. names
       end
     end
     local source = { path = src, fd = fd, stat = stat, size = stat.size }

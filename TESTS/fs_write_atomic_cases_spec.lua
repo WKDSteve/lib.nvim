@@ -197,11 +197,11 @@ return function(H)
       with_uv({
         fs_rename = no_rename,
         fs_open = function(name, ...)
-          local fd, err, code = real.fs_open(name, ...)
+          local fd, open_err, code = real.fs_open(name, ...)
           if fd then
             of_path[fd] = name == path
           end
-          return fd, err, code
+          return fd, open_err, code
         end,
         fs_write = function(fd, text, at)
           if text == "bad" and of_path[fd] then
