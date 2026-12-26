@@ -128,11 +128,17 @@ jobs:
       - name: Build the Linux container image
         if: runner.os == 'Linux'
         run: podman build -t localhost/testing-linux:1 .deps/testing.nvim/containers/linux
-      # a hang fails the step instead of cancelling the job, so the log is kept
-      - timeout-minutes: 20
+      # into a file, not through a pipe: a process a spec leaves behind would hold the pipe open until the job is
+      # cancelled, and then no log is kept
+      - timeout-minutes: 25
         run: |
-          exec > >(tee -a "$RUNNER_TEMP/test-output.log") 2>&1
-          nvim -n -i NONE --headless -u NONE -l TESTS/run.lua
+          log="$RUNNER_TEMP/test-output.log"
+          limit=""
+          command -v timeout >/dev/null && limit="timeout -k 30 1200"
+          rc=0
+          $limit nvim -n -i NONE --headless -u NONE -l TESTS/run.lua >"$log" 2>&1 || rc=$?
+          cat "$log"
+          exit $rc
         env:
           # a missing picker engine fails here; suites that run this repo elsewhere skip it
           LIB_PICK_ENGINES_REQUIRED: "1"
