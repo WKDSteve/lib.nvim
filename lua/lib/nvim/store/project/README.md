@@ -60,8 +60,8 @@ store.stats("cascade/anchors")
   from the same directory. It's just not portable across machines the way a
   git-rooted key synced via dotfiles is.
 - `key` follows the same convention as `lib.nvim.cache.disk`'s `namespace` —
-  a flat string is safest; a key containing `/` maps to a nested path that
-  this module (like `cache.disk`) does not create parent directories for.
+  a key containing `/` maps to a nested path, whose parent directories `save`
+  creates.
 
 ## Migration candidates
 
