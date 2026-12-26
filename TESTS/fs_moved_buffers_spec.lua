@@ -497,8 +497,10 @@ return function(H)
         return stat(path)
       end,
     }, function()
+      -- another drive than the one above, but the same turn of the event loop: a memo of its own, or the folders
+      -- resolved there answer here
       eq(
-        taken(moved.plan(real .. "/old/sub/d.txt", real .. "/old/sub/e.txt"), bufs),
+        taken(moved.plan(real .. "/old/sub/d.txt", real .. "/old/sub/e.txt", {}), bufs),
         "3",
         "mounted: a file of that name on another drive stays"
       )
