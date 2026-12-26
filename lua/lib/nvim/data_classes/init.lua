@@ -780,6 +780,9 @@ end
 
 -- -- the file -------------------------------------------------------------------------------------------------------
 
+-- keeps both slashes of a UNC folder, which `vim.fs.joinpath` makes one of
+local join = require("lib.nvim.fs.find_upward_dir.matcher").join
+
 ---@param opts Lib.DataClasses.Opts|nil
 ---@param name string
 ---@return string|nil  a value that is set and not empty
@@ -825,16 +828,16 @@ function M.config_dir(opts)
     base, missing = getenv(opts, "APPDATA"), "APPDATA"
   elseif system == "macos" then
     local home = getenv(opts, "HOME")
-    base, missing = home and vim.fs.joinpath(home, "Library", "Application Support"), "HOME"
+    base, missing = home and join(join(home, "Library"), "Application Support"), "HOME"
   else
     local home = getenv(opts, "HOME")
-    base = getenv(opts, "XDG_CONFIG_HOME") or (home and vim.fs.joinpath(home, ".config"))
+    base = getenv(opts, "XDG_CONFIG_HOME") or (home and join(home, ".config"))
     missing = "XDG_CONFIG_HOME and HOME"
   end
   if not base then
     return nil, ("no config folder: %s not set, nor %s"):format(missing, env_var)
   end
-  return vim.fs.joinpath(base, opts.app or M.APP), nil
+  return join(base, opts.app or M.APP), nil
 end
 
 ---The file that `load` reads: `opts.path`, else `<opts.dir>/areas.json`, else `<config_dir(opts)>/areas.json`.
@@ -853,7 +856,7 @@ function M.path(opts)
   if not dir then
     return nil, err
   end
-  return vim.fs.joinpath(dir, M.FILE), nil
+  return join(dir, M.FILE), nil
 end
 
 ---The classes of the text of an `areas.json`. Text that cannot be used classifies nothing; `problem` says why.

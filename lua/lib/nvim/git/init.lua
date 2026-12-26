@@ -1364,7 +1364,8 @@ function M.is_skip_worktree(path, opts, git_cmd)
   -- A directory has no single state (`ls-files` would answer for the file inside it, or the first of many).
   local abs = path
   if vim.fn.isabsolutepath(path) ~= 1 then
-    abs = vim.fs.joinpath((opts and opts.dir ~= "" and opts.dir) or vim.uv.cwd() or ".", path)
+    local dir = (opts and opts.dir ~= "" and opts.dir) or vim.uv.cwd() or "."
+    abs = require("lib.nvim.fs.find_upward_dir.matcher").join(dir, path)
   end
   local lst = vim.uv.fs_lstat(abs)
   if lst and lst.type == "directory" then
