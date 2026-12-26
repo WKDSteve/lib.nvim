@@ -1073,7 +1073,7 @@ local data = {
       to = "images",
       kind = "optional",
       status = "present",
-      text = "The image compare of diff.nvim uses images.nvim (`features.image_compare`).",
+      text = "The image compare of diff.nvim uses images.nvim (`diff.image_compare`).",
       evidence = { repo = "diff.nvim", file = "lua/diff/features/image_compare.lua" },
     },
     {
