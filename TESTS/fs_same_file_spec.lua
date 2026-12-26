@@ -27,7 +27,7 @@ return function(H)
     eq(why ~= nil, want == nil, name .. ": says why only when it cannot be told")
   end
 
-  is(stat(), stat(), true, "a rounded number and everything else equal")
+  is(stat(), stat(), nil, "a rounded number and everything else equal, no paths")
   is(
     stat({ ino = BIG - 1, size = 1 }),
     stat({ ino = BIG - 1, size = 9 }),
@@ -51,9 +51,65 @@ return function(H)
   is(
     stat(),
     stat({ ctime = { sec = 301, nsec = 0 }, nlink = 2 }),
-    true,
-    "a rename or hard link changes nothing"
+    nil,
+    "a rename or hard link decides nothing"
   )
+
+  -- ── all equal above 2^53: the paths decide, one row each ──
+  local uv = vim.uv or vim.loop
+  -- `real` maps a given path to what the disk calls it (false: cannot be resolved)
+  local function rows(windows, real, list)
+    local name = "lib.nvim.cross.platform.is_windows"
+    local old = package.loaded[name]
+    package.loaded[name] = function()
+      return windows
+    end
+    local done, failure = pcall(H.with_patched, uv, "fs_realpath", function(path)
+      local to = real[path]
+      if to == false then
+        return nil
+      end
+      return to or path
+    end, function()
+      for _, r in ipairs(list) do
+        local same, why = same_file(stat(r.a), stat(r.b or r.a), r[1], r[2])
+        eq(same, r[3], r.name)
+        eq(why ~= nil, r[3] == nil, r.name .. ": says why only when it cannot be told")
+      end
+    end)
+    package.loaded[name] = old
+    if not done then
+      error(failure, 0)
+    end
+  end
+  local link = { type = "link" }
+  rows(true, {
+    ["C:/gone"] = false,
+    ["S:/x"] = "//server/share/x",
+    ["C:/alias"] = "C:/d/x",
+  }, {
+    { "C:/d/x", nil, nil, name = "one path is missing" },
+    { "C:/d/x", "C:/gone", nil, name = "a path that cannot be resolved" },
+    { "C:/d/x", "C:/alias", true, name = "resolved to one path" },
+    { "C:/d/x", "C:/d/y", false, name = "two paths on a local drive, one name each" },
+    { "C:/d/x", "C:/d/y", nil, a = { nlink = 2 }, name = "several names" },
+    { "C:/d/x", "S:/x", nil, name = "a drive that leads to a share" },
+    { "//localhost/c$/d/x", "C:/d/y", nil, name = "a share" },
+    { "//?/UNC/server/share/x", "C:/d/y", nil, name = "a long UNC form" },
+    { "C:/d/x", "C:/D/X", nil, name = "differ in case only" },
+    { "C:\\d\\a", "C:\\d\\b", false, a = link, name = "two links in one folder" },
+    { "C:/d/a", "C:/d/a", true, a = link, name = "one link" },
+    { "C:/d/LONGNA~1", "C:/d/longname", nil, a = link, name = "a short name of a link" },
+    { "C:/d/a.", "C:/d/a", nil, a = link, name = "a dot at the end of a link's name" },
+  })
+  rows(false, {}, {
+    { "/d/x", "/d/x", true, name = "not Windows: one path" },
+    { "/d/x", "/d/y", nil, name = "not Windows: two paths prove nothing" },
+  })
+  -- two links to one target are two links: only the folder is resolved
+  rows(true, { ["C:/d/a"] = "C:/t", ["C:/d/b"] = "C:/t" }, {
+    { "C:/d/a", "C:/d/b", false, a = link, name = "the name of a link is not resolved" },
+  })
   is(stat({ ino = BIG }), stat({ ino = BIG, size = 4 }), nil, "2^53 itself counts as rounded")
   is(
     stat({ ino = -BIG * 4 }),
@@ -63,7 +119,6 @@ return function(H)
   )
 
   -- real files: none of them may be taken for another
-  local uv = vim.uv or vim.loop
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   local seen, rounded = {}, 0
@@ -87,7 +142,9 @@ return function(H)
     end
   end
   eq(mistaken, 0, "real files: no two are taken for one")
-  ok(same_file(seen[1], uv.fs_lstat(dir .. "/f1")) == true, "real files: a file is itself")
+  local one = dir .. "/f1"
+  ok(same_file(seen[1], uv.fs_lstat(one), one, one) == true, "real files: a file is itself")
+  eq(same_file(seen[1], seen[2], one, dir .. "/f2"), false, "real files: two files")
   if rounded == 0 then
     print("n/a  this machine gives no file numbers of 2^53 or more")
   end

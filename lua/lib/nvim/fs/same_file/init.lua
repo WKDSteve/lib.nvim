@@ -20,11 +20,94 @@ local function same_time(x, y)
   return x ~= nil and y ~= nil and x.sec == y.sec and x.nsec == y.nsec
 end
 
+---The path as the disk names it, with "/" on Windows; the last name of a link is kept as given (two links to one
+---target are two links). nil when it cannot be resolved.
+---@param path any
+---@param is_link boolean
+---@param windows boolean
+---@return string|nil resolved
+---@return string|nil name  the given name of a link
+local function resolve(path, is_link, windows)
+  if type(path) ~= "string" or path == "" then
+    return nil
+  end
+  local uv = vim.uv or vim.loop
+  local resolved, name
+  if is_link then
+    local dir
+    dir, name = (windows and path:gsub("\\", "/") or path):match("^(.*)/([^/]+)/*$")
+    local real = dir
+      and uv.fs_realpath(dir == "" and "/" or (dir:match("^%a:$") and dir .. "/" or dir))
+    resolved = real and (real:gsub("[/\\]+$", "") .. "/" .. name) or nil
+  else
+    resolved = uv.fs_realpath(path)
+  end
+  if resolved and windows then
+    resolved = resolved:gsub("\\", "/")
+  end
+  return resolved, name
+end
+
+---@param path string
+---@return string|nil  nil: its case cannot be folded here (not ASCII, in a fast event)
+local function fold(path)
+  if not path:find("[\128-\255]") then
+    return path:lower()
+  end
+  if vim.in_fast_event() then
+    return nil
+  end
+  return vim.fn.tolower(path)
+end
+
+---The file numbers are rounded and everything else is equal: what the two paths say.
+---@param a uv.fs_stat.result
+---@param b uv.fs_stat.result
+---@return boolean|nil same
+---@return string|nil why
+local function by_path(a, b, path_a, path_b)
+  local windows = require("lib.nvim.cross.platform.is_windows")()
+  local is_link = a.type == "link"
+  local x, name_x = resolve(path_a, is_link, windows)
+  local y, name_y = resolve(path_b, is_link, windows)
+  if not x or not y then
+    return nil, "the file number is rounded, and no resolved path for both"
+  end
+  if x == y then
+    return true
+  end
+  -- two resolved paths prove two files only where a file with one name has one path: a local drive of Windows.
+  -- A network share reports one name also for a hard link and has several paths, Linux and WSL have bind mounts and
+  -- drives mounted twice, macOS may keep the case as typed.
+  if not windows then
+    return nil, "the file number is rounded, and two paths may name one file on this system"
+  end
+  if not x:find("^%a:/") or not y:find("^%a:/") then
+    return nil, "the file number is rounded, and a path is not on a local drive"
+  end
+  if a.nlink ~= 1 or b.nlink ~= 1 then
+    return nil, "the file number is rounded, and the file has several names"
+  end
+  -- the name of a link is as given: a short name, or a dot or blank at the end, names the same entry
+  for _, name in ipairs({ name_x, name_y }) do
+    if name:find("~", 1, true) or name:find("[. ]$") then
+      return nil, "the file number is rounded, and a name may be another spelling"
+    end
+  end
+  local fx, fy = fold(x), fold(y)
+  if not fx or not fy or fx == fy then
+    return nil, "the file number is rounded, and the paths differ in case only"
+  end
+  return false
+end
+
 ---@param a uv.fs_stat.result|nil  from `fs_stat`, `fs_lstat` or `fs_fstat`
 ---@param b uv.fs_stat.result|nil
+---@param path_a? string  the path `a` was read at, with no move since
+---@param path_b? string  the path `b` was read at
 ---@return boolean|nil same  nil: it cannot be told; the caller takes the answer that loses nothing
 ---@return string|nil why    why it cannot be told
-return function(a, b)
+return function(a, b, path_a, path_b)
   if not a or not b then
     return nil, "a stat result is missing"
   end
@@ -53,5 +136,6 @@ return function(a, b)
   if a.size ~= b.size or not same_time(a.mtime, b.mtime) then
     return nil, "the file number is rounded, and size or modification time differ"
   end
-  return true
+  -- all equal is no proof: files made one after the other can agree in every field
+  return by_path(a, b, path_a, path_b)
 end
