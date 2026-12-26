@@ -23,8 +23,10 @@ Platform fallback order:
 - **WSL**: `clip.exe` (resolved on PATH), with an absolute-path fallback at
   `/mnt/c/Windows/System32/clip.exe` if PATH resolution fails.
 
-Each external-tool attempt is gated on `vim.system` existing and the binary
-being resolvable on PATH (via `lib.nvim.core.has_exec`); if neither the
+External tools are tried only where `vim.system` exists, and only when the
+binary is resolvable on PATH (via `lib.nvim.core.has_exec`; the Windows
+PowerShell call is not checked, and the absolute WSL `clip.exe` path only has to
+be readable); if neither the
 register write nor any applicable external tool succeeds, returns `false` and
 the reason, e.g. `"no clipboard provider, no clipboard program found"` or
 `"no clipboard provider, failed: xclip"`.

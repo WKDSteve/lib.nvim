@@ -67,7 +67,7 @@ The `*_captured` and `*_result` runners take one options table:
 | `env` | Extra environment variables, **merged over** the inherited environment — a name you do not set stays inherited. A name mapped to `false` is **removed** from what the child inherits (on Windows in any spelling: `Path` and `PATH` are one variable); the child then gets the whole inherited environment without it (`clear_env`), plus `NVIM`. |
 | `cwd` | Working directory of the child. |
 
-All three need `vim.system` (Neovim 0.10+); the legacy fallback ignores them.
+All of them need `vim.system` (Neovim 0.10+); the legacy fallback ignores them.
 
 Two more options tap the output streams: `on_stdout(err, chunk)` and
 `on_stderr(err, chunk)` get every chunk as libuv read it (`nil` at EOF), inside

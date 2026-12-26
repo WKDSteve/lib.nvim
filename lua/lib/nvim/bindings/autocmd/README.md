@@ -142,8 +142,9 @@ name vs. `prefix.name`) — each memoizes by its own key so repeated calls with
 the same name return the same augroup id without recreating it.
 
 `autocmd.augroup` (from [`augroup.lua`](augroup.lua)) is a third, unrelated
-one-off: `autocmd.augroup.create.clear(name)` always creates (or clears) a
-namespaced augroup unconditionally, with no caching.
+one-off: `autocmd.augroup.create.clear(name)` is shorthand for
+`autocmd.get_augroup(name, { clear = true })`, so it shares that cache and adds no
+prefix.
 
 ## What fires when — `registered()` / `by_event()`
 
@@ -243,7 +244,7 @@ has registered nothing — load what you want documented first.
 it, every repo that registered anything — including plugins you did not
 write). `opts.note` is passed through to every repo's header. `opts.dry_run`
 reports what would be written (`Lib.Autocmd.Docs.AllResult[]`, one entry per
-repository, sorted by name) without touching disk.
+repository, sorted by repository path) without touching disk.
 
 Markdown, not Lua: a `.lua` file that is really a listing pretends to be code
 that runs, and the next reader goes looking for its callers.

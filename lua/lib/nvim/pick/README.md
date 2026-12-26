@@ -253,7 +253,7 @@ lib.nvim without `pick.auto` keeps the plugin's own order.
 | `list` | `kit.picker` (item mode: marks, `set_items` keeps cursor and marks, preview) |
 | `files`, `smart` | `fs.fast` into a `kit.picker` list (`smart` is `files`: ranking by use needs an engine) |
 | `files` with `glob` | the syntax of [`fs.path_glob`](../fs/path_glob/README.md), without `/` at any depth; an invalid one warns, opens nothing and calls `on_cancel` |
-| `grep` | `rg --vimgrep` (argv) into a list; the typed words filter the hits; without `query` it asks first |
+| `grep` | `rg --vimgrep` (argv) into a list of at most 5000 hits; the typed words filter them; without `query` it asks first |
 | `builtin` | `buffers`, `recent`, `command_history`, `colorschemes`; any other name returns `false` |
 
 ### Providers
@@ -283,7 +283,7 @@ and the line by their text alone (to copy it), and `reach(row, run)`, which asks
 before `run` gets to a file on another computer.
 
 A provider holds only what it can serve. The last registration answers. A
-provider function that throws is reported once and the fallback answers. A
+provider function that throws is reported with a warning and the fallback answers. A
 provider handle without `set_items` gets a list that closes and **reopens in the
 same place** (`cursor_key`, `marked_keys` in the options it receives).
 

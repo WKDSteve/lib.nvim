@@ -12,7 +12,7 @@ local terminal = require("lib.nvim.terminal")
 terminal.escape("my file.txt")   --> "my\\ file.txt"
 ```
 
-`escape(path)` backslash-escapes spaces and `` $`\ `` for shell use — a
+`escape(path)` backslash-escapes whitespace and `` $`\ `` for shell use — a
 narrow, ad-hoc set of characters, not a full shell-quoting implementation.
 
 ```lua
@@ -32,8 +32,8 @@ terminal.delete_terminal_buf(bufnr)      --> true / false / nil
 
 Returns `nil` immediately if `bufnr` isn't a number; otherwise attempts
 `vim.api.nvim_buf_delete(bufnr, { force = true })` inside `pcall` and returns
-whether that succeeded. Note: unlike its doc comment implies, it does **not**
-check `is_terminal_buf` first — it force-deletes whatever buffer number it's
+whether that succeeded. Note: despite its name it does **not** check
+`is_terminal_buf` first — it force-deletes whatever buffer number it's
 given.
 
 ```lua

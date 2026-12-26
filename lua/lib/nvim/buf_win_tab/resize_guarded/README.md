@@ -100,8 +100,8 @@ vim.keymap.set({ "n", "t" }, "<S-j>", resize_guarded.create("resize -5", exclude
   1. Check whether the buffer filetype is really contained in `exclude_filetypes`.
   2. Check whether the buffer name (`:echo bufname('%')`) matches one of the
      patterns in `exclude_names`.
-  3. In a Lua REPL, test what `derive_fallback("<S-h>")` returns, to make sure a
-     forward sequence exists.
+  3. Pass `lhs` to `create` and watch for the "Could not derive fallback" warning,
+     to make sure a forward sequence exists.
   4. If needed, temporarily add `print()` or `vim.notify()` output inside the
      generated callback function.
 

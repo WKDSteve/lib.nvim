@@ -4,8 +4,8 @@ whose current buffer is something like a Neo-tree sidebar that should never
 itself be written.
 
 Selection order: the alternate buffer (`#`) if it qualifies as normal,
-otherwise the most recently used buffer (scanning `nvim_list_bufs()` in
-reverse) that qualifies. If none qualifies, it does nothing — silently, no
+otherwise the first qualifying buffer scanning `nvim_list_bufs()` in reverse
+(the highest buffer number, not the most recently used). If none qualifies, it does nothing — silently, no
 error.
 
 A buffer qualifies as "normal" here if it is valid, `buflisted`, has

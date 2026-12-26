@@ -1,15 +1,16 @@
 # `lib.nvim.git`
 
 Small, composable Git query helpers for editor features (autocommands,
-status integrations, conditional behavior). Every function shells out to the
-`git` CLI via `lib.nvim.cross.run_argv` (argv form, no shell); every function
-accepts an optional `git_cmd` to override the `git` binary. `opts.dir` (see
+status integrations, conditional behavior). Functions that run `git` do so
+through `lib.nvim.cross.run_argv` (argv form, no shell) and accept an optional
+`git_cmd` to override the `git` binary. `opts.dir` (see
 [below](#querying-a-different-repo-than-the-editors-cwd)) runs any of the
 cwd-implicit ones as `git -C <dir>`.
 
 Every function here is side-effect free except `checkout` (see
 [below](#checking-out-a-branch)), which is a real filesystem/index mutation
-by design, the sync verbs `fetch_async`/`pull_async`/`push_async`/`update_async`
+by design, `set_skip_worktree`/`toggle_skip_worktree` (an index flag), the sync
+verbs `fetch_async`/`pull_async`/`push_async`/`update_async`
 (see [Syncing with the remote](#syncing-with-the-remote-fetch_async-pull_async-push_async-update_async)),
 the staging verbs `stage_async`/`unstage_async`/`discard_async`/`commit_async`
 (see [Staging and committing](#staging-and-committing-stage_async-unstage_async-discard_async-commit_async)),
@@ -57,11 +58,10 @@ if not ok then
 end
 ```
 
-Runs `git checkout <name>` — the one function in this module that mutates
-the working tree/HEAD, so it goes through `run_blocking`, not
-`run_blocking_captured` (what the read-only helpers above use): a failed
-checkout writes its reason to **stderr**, and `run_blocking` is the runner
-here that actually captures it, so `err` is git's own text ("pathspec
+Runs `git checkout <name>`. Unlike the read helpers above it mutates the
+working tree/HEAD, and it goes through `run_blocking_result`, not
+`run_blocking_captured`: a failed checkout writes its reason to **stderr**,
+which `run_blocking_result` keeps, so `err` is git's own text ("pathspec
 '<name>' did not match any file(s) known to git", "Your local changes to the
 following files would be overwritten by checkout", ...) rather than a
 generic message.
@@ -479,9 +479,11 @@ remote.
   `GIT_TERMINAL_PROMPT=0` (git fails instead; credential helpers are unaffected) and kill git
   after 120 s: `err` is "git fetch timed out after 120s". `opts.env` wins over the prompt
   default (`{ GIT_TERMINAL_PROMPT = "1" }` allows prompts), `opts.timeout_ms` replaces the
-  deadline per git process (`pull_async` runs three: HEAD before, the pull, HEAD after, and
-  `update_async` a fourth, the fetch, so the worst case is three or four deadlines; the HEAD
-  reads share `opts.env` too), `false` waits forever. A HEAD-before read that hit the deadline or
+  deadline per git process (`pull_async` runs up to three: HEAD before, the pull, HEAD after --
+  the HEAD reads come from the files in `.git` without a process where those can answer and
+  neither `opts.env` nor another `git_cmd` is given --, and `update_async` adds the fetch, so
+  the worst case is three or four deadlines; the HEAD reads share `opts.env` too), `false`
+  waits forever. A HEAD-before read that hit the deadline or
   was killed by a signal makes `changed` `nil` (the HEAD-after read is then not run). An ssh host-key or passphrase prompt is not covered by
   `GIT_TERMINAL_PROMPT`; the deadline catches it.
 - **After `stop()`.** `pull_async` and `update_async` are chains of processes (HEAD before, pull,
@@ -571,7 +573,8 @@ git.ahead_behind_fast({ dir = repo })  --> false, false (in sync: no process)
 ```
 
 Anything the files cannot answer the way git would goes to git: a reftable,
-a HEAD outside `refs/heads/`, `GIT_DIR`/`GIT_CONFIG*` in the environment, a
+a HEAD outside `refs/heads/`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` or
+`GIT_CONFIG_COUNT`/`GIT_CONFIG_PARAMETERS` in the environment, a
 branch whose upstream this repository's config does not name (the global
 config may), a fetch refspec of its own, an include. The building blocks are
 in `lib.nvim.git.files`: `ref_sha(info, ref)`, `head(dir)`, `head_sha(dir)`,

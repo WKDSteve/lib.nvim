@@ -25,11 +25,11 @@ icons.counts()                   --> { extensions = …, filenames = …, filety
 
 ## Resolution
 
-1. nvim-web-devicons' `get_icon_color(name, ext)` when the plugin is loaded
+1. nvim-web-devicons' `get_icon_color(name, ext)` when the plugin is installed
    and `prefer_plugin` is not `false`;
 2. `data.by_filename[base]` — exact name, `.gitignore`, `package.json`;
 3. `data.by_extension` — the longest matching extension first, so `d.ts` is
-   tried before `ts`;
+   tried before `ts`; a name without a dot (`Makefile`) is looked up there too;
 4. `data.by_filetype[filetype]`;
 5. `data.default`, unless `default = false`.
 
@@ -39,7 +39,7 @@ the colour and name are returned either way.
 
 ## The table
 
-`data.lua` is generated, not hand-written: ~150 extensions, ~90 file names
-and the full filetype map, picked from the devicons default set for what a
+`data.lua` is generated, not hand-written: ~170 extensions, ~50 file names
+and ~225 filetypes, picked from the devicons default set for what a
 statusline or a tree meets in a working week. Add a line when one is missing;
 the shape is `["ext"] = { icon = "…", color = "#rrggbb", name = "…" }`.

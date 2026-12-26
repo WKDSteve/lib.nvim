@@ -2,12 +2,14 @@
 
 Async spawn of an argv command with buffered stdout/stderr capture and an
 optional timeout, built directly on `vim.uv`/`vim.loop` (no shell).
-Complements `lib.nvim.cross.run`/`lib.nvim.cross.run_argv` (blocking, or
-async via a shell string) and `lib.nvim.cross.uv.spawn_command`/
-`spawn_shell_command` (fire-and-inherit-stdio, no capture): none of those
-cover "spawn argv, buffer all output, invoke one callback at exit, with an
-optional kill-on-timeout". For output delivered incrementally while the
-process runs, see `lib.nvim.cross.uv.spawn_stream` instead.
+Complements `lib.nvim.cross.run` (shell command strings) and
+`lib.nvim.cross.uv.spawn_command`/`spawn_shell_command`
+(fire-and-inherit-stdio, no capture).
+[`lib.nvim.cross.run_argv`](../../run_argv/README.md)'s `run_async_captured`
+also captures an argv command with a timeout (via `vim.system`, with a
+process-tree kill and more options); this module is the small libuv variant,
+whose `env` is an array. For output delivered incrementally while the process
+runs, see `lib.nvim.cross.uv.spawn_stream` instead.
 
 ## Usage
 

@@ -47,7 +47,7 @@ currently looking at; `" "` pushes a new one and leaves `:colder` a way back.
 Replacing is right when *refreshing your own* list and wrong otherwise, so it
 is the thing a caller has to ask for.
 
-**Title in the same call.** The `"r"` form cannot carry a title, which is why
+**Title in the same call.** The list form `setqflist(items, "r")` cannot carry a title, which is why
 `setqflist({}, "a", { title = ... })` -- an append of nothing -- shows up right
 after it in so much plugin code. One call does both.
 

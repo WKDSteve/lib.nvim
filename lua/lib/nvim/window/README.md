@@ -185,8 +185,10 @@ vim.api.nvim_del_augroup_by_id(grp)
 | -------- | ---------- | ---------------------------- | -------------------------------- |
 | `events` | `string[]` | `{ "WinLeave", "BufLeave" }` | events that count as focus loss  |
 | `force`  | `boolean`  | `true`                       | discard unsaved changes          |
+| `recheck` | `boolean` | `false`                      | on the next loop turn, keep the window if it is current again; the autocmd then stays armed |
+| `close`  | `function` | –                            | `close(winid)` instead of the plain window close |
 
-The autocmd is `once = true` (cleans itself up) and closes via `vim.schedule`,
+Without `recheck` the autocmd is `once = true` (cleans itself up). It closes via `vim.schedule`,
 since closing directly from within `WinLeave` would be unsafe.
 
 ---
@@ -264,9 +266,9 @@ keeps its options.
 
 ### `is_usable_window(winid) -> boolean` / `target_window(opts?) -> winid|nil`
 
-Find a normal content window to act on — not floating, not a sidebar
-(`filetype` in a small deny-list: `neo-tree`, `NvimTree`, etc.), not a
-special buffer type.
+Find a normal content window to act on — not floating and not a sidebar
+(`filetype` in a small deny-list: `neo-tree`, `NvimTree`, `qf`, etc.). The
+buffer type is not checked (`best_target_window` does that).
 
 ```lua
 window.is_usable_window(vim.api.nvim_get_current_win())  -- boolean

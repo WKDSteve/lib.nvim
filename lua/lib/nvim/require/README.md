@@ -35,6 +35,9 @@ function on each loaded module table:
   call nothing at all, require only).
 * `calls` a `string[]` — call each listed name, in order.
 
+A function named through `calls` receives the module table as its only
+argument (only the default `setup` gets `{}`).
+
 Only functions that actually exist and are callable are invoked. `init.lua`
 is always skipped (avoids double-loading aggregators), and **the calling
 module itself is skipped** — resolved via `debug.getinfo(2, "S")` against the

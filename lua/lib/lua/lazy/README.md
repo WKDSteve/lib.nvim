@@ -119,19 +119,21 @@ local mymod = mymod_lazy.get()
 mymod.do_work()
 ```
 
-For better LSP support, see `lazy.require()`.
+For direct LSP support (without deferring the load), see `lazy.require()`.
 
 ---
 
 ### lazy.require(name)
 
-Creates a lazily loaded module with direct type-inference support.
+Returns the module itself, with direct type-inference support. **It is not
+lazy:** `lazy.require()` calls `require()` immediately, at the line where you
+write it.
 
 ```lua
 local lazy = require("lib.lua.lazy")
 
 ---@type MyModule.Type
-local mymod = lazy.require("mymodule")
+local mymod = lazy.require("mymodule") -- loaded here
 
 -- Full LSP support from here on:
 mymod.do_work()
@@ -139,16 +141,17 @@ mymod.do_work()
 
 Properties:
 
-* `require()` is executed exactly once (on the first access to the module)
-* the result is cached
+* `require()` runs at once; the module is cached in `package.loaded` as usual
 * the return value is the module itself, not a wrapper
 * full LSP support through the type annotation
 
+To defer the load, use `lazy.module()` or `lazy.fn()`.
+
 #### Difference from `lazy.module()`
 
-* `lazy.module()` returns a wrapper object (type: `Lib.LazyModule`)
-* `lazy.require()` returns the actual module (castable to any type)
-* `lazy.require()` is the recommended variant for modules with a complex API
+* `lazy.module()` returns a wrapper object (type: `Lib.LazyModule`) and loads on
+  the first `.get()`
+* `lazy.require()` returns the actual module and loads right away
 
 #### Usage with type annotations
 
@@ -163,7 +166,8 @@ config_mod.set("debounce_ms", 500)
 
 #### Technical background
 
-`lazy.require()` internally uses `lazy.module()`, but returns the result of `.get()` directly. The `---@diagnostic disable-next-line: return-type-mismatch` annotation in the module allows the language server to assume the generic type `T` that is defined by the type annotation at the call site.
+`lazy.require()` is `lazy.module(name).get()`: the wrapper is built and resolved
+in the same call.
 
 ---
 
@@ -192,7 +196,7 @@ This variant is more aggressive and only intended for performance-critical paths
 
 ### Startup
 
-* the module is not loaded at startup
+* with `lazy.module` / `lazy.fn` the module is not loaded at startup
 * less Lua bytecode
 * less initialization of secondary logic (autocommands, caches)
 
@@ -202,8 +206,7 @@ This variant is more aggressive and only intended for performance-critical paths
   * a simple nil check per access
   * negligible overhead for most use cases
 * `lazy.require`:
-  * identical to `lazy.module` (uses the same caching internally)
-  * no performance difference
+  * the same cost as a plain `require()`; nothing is deferred
 * `lazy.fn`:
   * no additional cost at all after the first call
 
@@ -246,11 +249,11 @@ Lazy loading is a tool, not a dogma.
 
 For optimal LSP support with autocompletion and type checking, there are several approaches:
 
-### Variant 1: lazy.require with type annotation (recommended)
+### Variant 1: lazy.require with type annotation (eager)
 
 ```lua
 ---@type MyModule.Type
-local mymod = lazy.require("mymodule")
+local mymod = lazy.require("mymodule") -- loads immediately
 ```
 
 Advantages:
@@ -318,7 +321,7 @@ without complex infrastructure or external dependencies.
 The choice between `lazy.module()` and `lazy.require()` depends on the use case:
 
 * **`lazy.module()`**: when you explicitly want to work with the lazy wrapper
-* **`lazy.require()`**: for direct access with optimal LSP support (the default case)
+* **`lazy.require()`**: for direct access with LSP support, without deferring the load
 * **`lazy.fn()`**: for individual functions in hot paths
 
 ---

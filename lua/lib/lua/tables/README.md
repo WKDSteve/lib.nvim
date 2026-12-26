@@ -1,9 +1,9 @@
 # `lib.lua.tables`
 
 Aggregates every table helper under `lib.lua.tables.*` onto one flat table.
-Pure Lua, no `vim` API. Unlike `lib.lua.strings`, `init.lua` here goes through
-`lib.lua.lazy` — each submodule (`array`, `core`, `dict`, `set`, `safe`) is
-only `require`d the first time one of its functions is actually read off `M`.
+Pure Lua, no `vim` API. All submodules (`array`, `core`, `dict`, `set`, `safe`,
+`paths`, `with`) are `require`d as soon as `lib.lua.tables` is: `init.lua` goes
+through `lib.lua.lazy.require`, which loads immediately.
 
 ```lua
 local tables = require("lib.lua.tables")

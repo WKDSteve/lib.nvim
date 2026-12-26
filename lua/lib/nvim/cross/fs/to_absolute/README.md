@@ -3,8 +3,8 @@
 Resolves any path spec — relative, `~`/env-prefixed, mixed-separator, or
 made up of nothing but separator characters — to its absolute,
 trailing-separator-free, forward-slash form. The one `cross.fs` helper that
-actually touches the filesystem/cwd (via `vim.fn.fnamemodify(path, ":p")`);
-the others (`expand_path`, `separators.*`) are pure string transforms.
+consults the cwd (via `vim.fn.fnamemodify(path, ":p")`);
+`expand_path` and `separators.*` are string transforms.
 
 The separator-only case is the one this exists to get right:
 `separators.collapse_dots` runs on the input *before* `fnamemodify`, not

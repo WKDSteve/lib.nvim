@@ -9,22 +9,23 @@ Shorten a path for display, in one of two independent styles selected via
 local path_shorten = require("lib.nvim.fs.path_shorten")
 
 path_shorten("/home/user/projects/big-repo/src/deep/nested/file.lua", 30)
---> ".../nested/file.lua"   (style "fit", the default)
-
+--> "/…/file.lua"   (style "fit", the default; Linux/macOS)
 path_shorten("/home/user/projects/big-repo/src/deep/nested/file.lua", nil, { style = "label" })
---> "~/..../nested/file.lua"
+--> "~/..../nested/file.lua"   (with /home/user as the home folder)
 ```
 
 ## `"fit"` style (default)
 
-Preserves the path's start (drive letter or root) and the filename at the
-end, collapsing a variable-length middle section into a single ellipsis
-(`"…"` by default) until the result fits within `max_len` bytes (never cut inside a character). Falls
-back through several strategies as the budget shrinks: full-middle collapse,
-then progressively fewer trailing segments kept, then finally an ellipsis
-plus as many trailing characters of the raw path as fit. If `path` already
-fits `max_len`, it is returned unchanged. `max_len` must be a number `>= 1`;
-otherwise `path` is returned unchanged.
+If `path` already fits `max_len` (in bytes), it is returned unchanged.
+Otherwise the answer is `<root or drive>/<ellipsis>/<filename>`: all middle
+segments collapse into one ellipsis (`"…"` by default), however much budget is
+left. When even that does not fit, it is the ellipsis plus as many trailing
+characters as fit (of the filename, or of the whole path), never cut inside a
+character. `max_len` must be a number `>= 1`; otherwise `path` is returned
+unchanged.
+
+The path is split at the platform's separator only. On Windows that is `\`, so
+a path written with `/` is not split and only its tail is kept.
 
 ## `"label"` style
 

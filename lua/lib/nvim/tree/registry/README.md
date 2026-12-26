@@ -1,6 +1,6 @@
 # `lib.nvim.tree.registry`
 
-Where plugins announce what they add to a tree view. Three ordered lists and a
+Where plugins announce what they add to a tree view. Four ordered lists and a
 change feed:
 
 | Kind | What it is | Must carry |
