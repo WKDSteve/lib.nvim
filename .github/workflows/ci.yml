@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # ci/**: a state that is tried on all systems before it goes to main; it never publishes ci-verified
+    branches: [main, "ci/**"]
   pull_request:
 
 jobs:
@@ -43,7 +44,7 @@ jobs:
   tests:
     name: tests (${{ matrix.os }}, Neovim ${{ matrix.nvim }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       # One platform failing must not cancel the others: which of the three
       # broke is the whole information content of this job.
@@ -74,6 +75,44 @@ jobs:
           repository: WKDSteve/runtime-analysis.nvim
           path: .deps/runtime-analysis.nvim
           ref: ci-verified
+      # The real picker engines of the pick_engine_real_* and pick_location_real specs. Pinned: foreign code runs in
+      # the specs. TESTS/pick_engines.lua names the same commits, and the specs fail here when one is missing or another.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          repository: nvim-lua/plenary.nvim
+          path: .deps/plenary.nvim
+          ref: b9fd5226c2f76c951fc8ed5923d85e4de065e509
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          repository: nvim-telescope/telescope.nvim
+          path: .deps/telescope.nvim
+          ref: 5255aa27c422de944791318024167ad5d40aad20
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          repository: ibhagwan/fzf-lua
+          path: .deps/fzf-lua
+          ref: bf59dcee2a8d894724b060401d2abf3d71d4bd47
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          repository: folke/snacks.nvim
+          path: .deps/snacks.nvim
+          ref: a049339328e2599ad6e85a69fa034ac501e921b2
+      - name: Install fzf (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y fzf
+      - name: Install fzf (macOS)
+        if: runner.os == 'macOS'
+        run: brew install fzf
+      - name: Install fzf (Windows)
+        if: runner.os == 'Windows'
+        run: choco install fzf -y --no-progress
+      # The runner's TMPDIR is so long that a Unix socket below the sandbox of a child editor exceeds sun_path.
+      - if: runner.os == 'macOS'
+        run: echo "TMPDIR=/tmp" >> "$GITHUB_ENV"
       - uses: rhysd/action-setup-vim@6bdd3f21930f4d3603cae241f2addd0df566dad8 # v1
         with:
           neovim: true
