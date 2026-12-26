@@ -9,7 +9,7 @@ once: capture the current selection's extent, run the caller's mutation,
 then restore an equivalent selection over the (rewritten) same rows or same
 byte-column span.
 
-Two shapes are supported, matching the two patterns real callers need:
+Three shapes are supported, matching the patterns real callers need:
 
 - **lines** — a linewise (`V`) row range. For actions that rewrite whole
   lines in place but never add or remove any (bullet/checkbox toggles,
