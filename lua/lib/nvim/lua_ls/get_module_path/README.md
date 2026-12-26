@@ -5,8 +5,8 @@ to `/` first, the `.lua` extension is stripped, a trailing `/init` segment is
 stripped, and the remaining `/`-separated path is joined with `.`.
 
 Returns `nil` when the path contains no `/lua/` segment at all (nothing to
-anchor the module path on). Only the **first** `/lua/` occurrence is used, so
-a path with more than one `lua` directory in it (e.g. a vendored dependency
-nested under another plugin's `lua/`) resolves relative to the outermost one.
+anchor the module path on). In a path with more than one `lua` directory, the
+first `/lua/` whose parent is a repository root (has a `.git`) or a
+`runtimepath` entry is used; if none qualifies, the first occurrence.
 
 Example: `…/plugin/lua/lib/nvim/fs/is_dir/init.lua` → `lib.nvim.fs.is_dir`.
