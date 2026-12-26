@@ -56,3 +56,6 @@ is not replaced by a path. A question that `open` itself asks here about the
 program just agreed to is answered already.
 
 Any other address (`https:`, `mailto:`) is passed through.
+
+A `url:` in front of a path or address is taken off before both questions: the handler of Windows does the same
+and opens what is left.

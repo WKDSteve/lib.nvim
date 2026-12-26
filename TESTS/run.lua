@@ -462,6 +462,7 @@ local specs = {
   "fs_ask_program_spec.lua",
   "fs_ask_program_foreign_spec.lua",
   "fs_ask_program_file_uri_spec.lua",
+  "fs_ask_program_url_prefix_spec.lua",
   "cross_reveal_macos_spec.lua",
   "cross_reveal_explorer_spec.lua",
   "cross_reveal_bundle_spec.lua",
