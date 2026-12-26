@@ -366,7 +366,13 @@ return function(H)
       stdout = o.stdout
       return { kill = function() end }
     end
+    -- the runners have no `rg`: the stand-in is all this block needs
+    local executable = rawget(vim.fn, "executable")
+    vim.fn.executable = function()
+      return 1
+    end
     pick.grep({ query = "needle", roots = { "." } })
+    vim.fn.executable = executable
     vim.system = system
     local lines = {}
     for i = 1, 400 do

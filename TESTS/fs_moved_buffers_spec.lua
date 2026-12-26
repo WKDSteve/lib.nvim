@@ -379,6 +379,9 @@ return function(H)
     local look = blind(lstat)
     played(false, {
       fs_stat = blind(stat),
+      -- the drive answers every question in either spelling, not only the two above
+      fs_realpath = blind(uv.fs_realpath),
+      fs_scandir = blind(uv.fs_scandir),
       fs_lstat = function(path)
         asked[#asked + 1] = path
         return look(path)
