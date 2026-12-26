@@ -533,28 +533,31 @@ return function(H)
   -- sync and async agree at the round limit: a chain of exactly 64 hops still works, 65 is too long
   local long_dir = vim.fn.tempname() .. "-long-chain"
   vim.fn.mkdir(long_dir, "p")
-  F.git(long_dir, { "init", "-q" })
-  F.git(
-    long_dir,
-    { "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-q", "--allow-empty", "-m", "c" }
-  )
-  F.git(long_dir, { "-c", "user.email=a@b", "-c", "user.name=n", "tag", "-a", "-m", "x", "c0" })
-  for i = 1, 65 do
-    F.git(long_dir, {
-      "-c",
-      "advice.nestedTag=false",
-      "-c",
-      "user.email=a@b",
-      "-c",
-      "user.name=n",
-      "tag",
-      "-a",
-      "-m",
-      "x",
-      "c" .. i,
-      "c" .. (i - 1),
-    })
+  F.git(long_dir, { "init", "-q", "-b", "main" })
+  -- One `fast-import` for the commit and all 66 tags: a `git tag` per step was 66 processes.
+  local who = "n <a@b> 1700000000 +0000"
+  local stream = { "commit refs/heads/main\nmark :1\ncommitter " .. who .. "\ndata 2\nc\n\n" }
+  for i = 0, 65 do
+    -- `c0` is a tag on the commit (mark 1), every next one a tag on the tag before it
+    stream[#stream + 1] = ("tag c%d\nmark :%d\nfrom :%d\ntagger %s\ndata 2\nx\n\n"):format(
+      i,
+      i + 2,
+      i + 1,
+      who
+    )
   end
+  local made = vim
+    .system(
+      { "git", "-C", long_dir, "fast-import", "--quiet" },
+      { stdin = table.concat(stream), text = true }
+    )
+    :wait()
+  H.eq(made.code, 0, "fixture: the chain of tags is written (" .. tostring(made.stderr) .. ")")
+  H.eq(
+    F.git(long_dir, { "cat-file", "-p", "refs/tags/c65" }):match("\ntype (%a+)\n"),
+    "tag",
+    "fixture: c65 is a tag on a tag"
+  )
   --- Runs `tags` both ways on one tag of the chain.
   local function both_ways(name)
     local sync_tags, sync_err = git.tags({ dir = long_dir, pattern = name })
