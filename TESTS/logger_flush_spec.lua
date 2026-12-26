@@ -8,6 +8,10 @@ return function(H)
   L.set_level(nil)
   L.only_tags(nil)
 
+  local function tmp(suffix)
+    return vim.fs.normalize(H.tmpfile(suffix))
+  end
+
   local function new(file, extra)
     return L.new(vim.tbl_extend("force", {
       name = "flushonce",
@@ -42,7 +46,7 @@ return function(H)
 
   -- ----------------------------------------------------------------- once
   do
-    local file = H.tmpfile("-once.jsonl")
+    local file = tmp("-once.jsonl")
     local log = new(file)
     log.info("a")
     log.info("b")
@@ -62,8 +66,8 @@ return function(H)
 
   -- ------------------------------------------- what is not there is added
   do
-    local file = H.tmpfile("-missing.jsonl")
-    local other = H.tmpfile("-to.jsonl")
+    local file = tmp("-missing.jsonl")
+    local other = tmp("-to.jsonl")
     local log = new(file)
     log.info("a")
     log.info("elsewhere", nil, { to = other })
@@ -76,7 +80,7 @@ return function(H)
 
   -- A write that fails: the path is a folder for the time being.
   do
-    local file = H.tmpfile("-failed.jsonl")
+    local file = tmp("-failed.jsonl")
     local log = new(file)
     log.info("a")
     log.file = vim.fn.fnamemodify(file, ":h")
@@ -90,7 +94,7 @@ return function(H)
 
   -- From a fast event a record is not written; flush brings it.
   do
-    local file = H.tmpfile("-fast.jsonl")
+    local file = tmp("-fast.jsonl")
     local log = new(file)
     log.info("a")
     local done = false
@@ -112,7 +116,7 @@ return function(H)
 
   -- ------------------------------------------------ the file changes under it
   do
-    local file = H.tmpfile("-rotated.jsonl")
+    local file = tmp("-rotated.jsonl")
     local log = new(file)
     log.info("a")
     log.info("b")
@@ -127,7 +131,7 @@ return function(H)
     log.flush()
     same(file, "a,b,c", "deleted: the ring is written again")
 
-    local renamed = H.tmpfile("-renamed.jsonl")
+    local renamed = tmp("-renamed.jsonl")
     log.file = renamed
     log.flush()
     log.flush()
@@ -136,7 +140,7 @@ return function(H)
 
   -- A sink that changes the record does not make it look unwritten.
   do
-    local file = H.tmpfile("-mutated.jsonl")
+    local file = tmp("-mutated.jsonl")
     local log = new(file)
     log.add_sink(function(record)
       record.msg = "changed"
@@ -148,7 +152,7 @@ return function(H)
 
   -- ------------------------------------------------------ shared and large
   do
-    local file = H.tmpfile("-shared.jsonl")
+    local file = tmp("-shared.jsonl")
     local one, two = new(file), new(file, { name = "flushtwo" })
     one.info("one")
     two.info("two")
@@ -168,7 +172,7 @@ return function(H)
 
   -- A file edited to CRLF still counts as holding its lines.
   do
-    local file = H.tmpfile("-crlf.jsonl")
+    local file = tmp("-crlf.jsonl")
     local log = new(file)
     log.info("a")
     log.info("b")
@@ -185,7 +189,7 @@ return function(H)
 
   -- Half a line at the end (a write that broke off) glues nothing to it.
   do
-    local file = H.tmpfile("-torn.jsonl")
+    local file = tmp("-torn.jsonl")
     local log = new(file)
     log.info("a")
     log.info("b")
