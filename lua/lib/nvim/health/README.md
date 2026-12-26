@@ -12,8 +12,7 @@ Entry point is `require("lib.nvim.health")`.
 
 ## Why these two
 
-Both were literal, byte-identical duplicates found by
-`docs/ROADMAP/tools/duplicate_functions.py`:
+Both were literal, byte-identical duplicates across plugins:
 
 * **`version_ok(min)`** — this repo's own `lib.health`, docmap.nvim,
   and runtime-analysis.nvim each carried the same six lines checking
