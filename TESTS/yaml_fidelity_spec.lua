@@ -707,7 +707,31 @@ return function(H)
   eq(yaml.encode({ ["2"] = "two" }), "2: two", "the way out works")
 
   refused(levels_deep(201), "deeper than 200 levels is not supported at line 201", "201 levels")
-  refused(levels_deep(20000), "at line 201", "no stack overflow")
+  -- The 20000 levels are 200 MB of blanks, built and read in a Neovim of their own: what that takes stays with a
+  -- process, and in the process of the run it made every program a later spec started several times as slow.
+  local deep_script = H.tmpfile(".lua")
+  vim.fn.writefile({
+    "vim.opt.runtimepath:prepend(arg[1])",
+    "local lines = {}",
+    'for i = 1, 20000 do lines[i] = string.rep(" ", i - 1) .. "k:" end',
+    'local data, err = require("lib.lua.yaml").simple_parse(table.concat(lines, "\\n") .. " 1")',
+    'io.stdout:write(tostring(data), "|", tostring(err))',
+  }, deep_script)
+  local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
+  local child = vim
+    .system(
+      { vim.v.progpath, "-n", "-i", "NONE", "-u", "NONE", "--headless", "-l", deep_script, root },
+      { text = true }
+    )
+    :wait(120000)
+  vim.fn.delete(deep_script)
+  eq(child.code, 0, "no stack overflow: the reader comes back (" .. tostring(child.stderr) .. ")")
+  local deep_data, deep_why = (child.stdout or ""):match("^([^|]*)|(.*)$")
+  eq(deep_data, "nil", "no stack overflow: refused")
+  ok(
+    deep_why ~= nil and deep_why:find("at line 201", 1, true) ~= nil,
+    "no stack overflow: says why, got " .. tostring(deep_why)
+  )
   refused(
     "- a:\n" .. levels_deep(300):gsub("[^\n]+", "    %0"),
     "deeper than 200 levels",
