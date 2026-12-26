@@ -9,9 +9,27 @@
 local uv = vim.uv or vim.loop
 
 -- read once: `vim.fn` is not callable from every callback, `home` is
-local HOME = vim.fn.has("win32") == 1 and "^~[/\\]" or "^~/"
+local WINDOWS = vim.fn.has("win32") == 1
+local HOME = WINDOWS and "^~[/\\]" or "^~/"
 
 local M = {}
+
+---`joined`, what `vim.fs.joinpath` made of parts that begin with `first`, with both leading slashes of a UNC path:
+---joinpath makes one of the two, which names another place. Nothing is added where two are left.
+---@param joined string
+---@param first string|nil
+---@param windows? boolean Default: the system Neovim runs on.
+---@return string
+function M.keep_unc(joined, first, windows)
+  if windows == nil then
+    windows = WINDOWS
+  end
+  local unc = type(first) == "string" and first:find(windows and "^[/\\][/\\][^/\\]" or "^//[^/]")
+  if unc and joined:find("^[/\\]") and not joined:find("^[/\\][/\\]") then
+    return "/" .. joined
+  end
+  return joined
+end
 
 ---`path` with a leading "~" resolved where it stands for the home folder: alone or before a
 ---separator. "~$doc.docx" and "~other/x" are names.

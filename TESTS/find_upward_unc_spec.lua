@@ -248,6 +248,17 @@ return function(H)
     end
   end
 
+  -- ── a joinpath that keeps both slashes gets no third ───────────────────────
+  H.with_patched(vim.fs, "joinpath", function(...)
+    return table.concat({ ... }, "/")
+  end, function()
+    eq(
+      matcher.join("//server/share", ".git"),
+      "//server/share/.git",
+      "nothing is added to two slashes"
+    )
+  end)
+
   -- ── every other path is joined as before ───────────────────────────────────
   do
     H.with_patched(matcher, "WINDOWS", true, function()

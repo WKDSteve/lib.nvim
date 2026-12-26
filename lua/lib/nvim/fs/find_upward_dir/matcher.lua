@@ -9,6 +9,8 @@
 --- Only `*` and `?` are supported; that covers every root marker seen in the
 --- wild and keeps the translation to a Lua pattern trivial and total.
 
+local literal = require("lib.nvim.fs.literal")
+
 local uv = vim.uv or vim.loop
 
 local M = {}
@@ -25,11 +27,7 @@ local NOT_IN_AN_ENTRY = WINDOWS and "[/\\%z]" or "[/%z]"
 ---@param name string
 ---@return string
 function M.join(dir, name)
-  local path = vim.fs.joinpath(dir, name)
-  if dir:find(M.WINDOWS and "^[/\\][/\\][^/\\]" or "^//[^/]") then
-    path = "/" .. path
-  end
-  return path
+  return literal.keep_unc(vim.fs.joinpath(dir, name), dir, M.WINDOWS)
 end
 
 ---Whether `dir` is the top of a share or of a device (`//server/share`, `//?/C:`): on Windows there is no folder
