@@ -96,6 +96,7 @@ local specs = {
   "polymorphic_rootresolver_spec.lua",
   "logger_spec.lua",
   "logger_flush_spec.lua",
+  "logger_fast_event_spec.lua",
   "notify_popup_spec.lua",
   "notify_popup_fallback_spec.lua",
   "notify_min_level_spec.lua",

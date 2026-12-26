@@ -92,12 +92,15 @@ Neovim has no global uncaught-error hook, so capture combines three mechanisms
 (see [`../../../../doc/lib.nvim-logger.txt`](../../../../doc/lib.nvim-logger.txt)):
 
 ```lua
--- 1) synchronous writes -> every record is durable immediately
+-- 1) synchronous writes -> every record is durable immediately, fast events included
 -- 2) guard/wrap: log a traceback + flush, then re-raise (guard) or swallow (wrap)
 vim.keymap.set("n", "<leader>x", log.guard(function() risky() end))
 M.run = log.wrap(M.run, "run")
 -- 3) VimLeavePre flush (automatic when capture=true and a file sink is set)
 ```
+
+A record logged in a fast event is written there and then as well, in the order
+of the calls; nothing is queued for the main loop.
 
 The `VimLeavePre` hook is registered by the first record, not by `new()`. A
 first record that arrives from a fast event (a `vim.uv` timer, a `vim.system`
@@ -109,7 +112,7 @@ right after.
 `log.flush()` (also run by `guard`/`wrap`/`assert`, on `VimLeavePre` and by
 `:LibLogger dump`) appends the records of the ring that the logger's file does
 not hold yet, so a record stands in the file once: one whose write failed or
-that came from a fast event (not written there), one sent elsewhere with `to`,
+one sent elsewhere with `to`,
 and all of the ring after the file was rotated, deleted or renamed. It reads
 the file to know this, from its end.
 

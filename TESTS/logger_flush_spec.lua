@@ -92,7 +92,7 @@ return function(H)
     same(file, "a,b,lost write", "a failed write is made up for")
   end
 
-  -- From a fast event a record is not written; flush brings it.
+  -- A record from a fast event is in the file already; flush leaves it at that.
   do
     local file = tmp("-fast.jsonl")
     local log = new(file)
