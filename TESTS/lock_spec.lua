@@ -220,8 +220,10 @@ return function(H)
     ok(holders == nil and (err or ""):find("no answer", 1, true), "who: silence is not nobody")
     holders, err = answer({ code = 1, stdout = "", stderr = "anything else" })
     ok(holders == nil and (err or ""):find("did not run", 1, true), "who: a script that never ran")
-    _, err =
+    err = select(
+      2,
       answer({ code = 1, stdout = "", stderr = "FullyQualifiedErrorId : Unauthoriz\r\nedAccess" })
+    )
     ok(
       (err or ""):find("execution policy", 1, true),
       "who: a wrapped refusal is named: " .. tostring(err)
