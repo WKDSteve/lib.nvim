@@ -28,7 +28,8 @@ c:state(); c:server(); c:log(); c:stop()
   `opts.on_notification(method, params)`.
 - Errors are values, `{ code, message, data? }`: a JSON-RPC number, or `"spawn"` (command missing), `"exited"`
   (process ended; `data.code` is the exit code), `"port_in_use"` (recognised from stderr), `"timeout"`,
-  `"closed"`, `"cancelled"`. A failed start stays failed until `c:restart()`.
+  `"closed"`, `"cancelled"`. A command that cannot be spawned stays failed until `c:restart()`; after an exit or a
+  failed handshake the next request starts the server again.
 
 ### HTTP (`url`)
 
