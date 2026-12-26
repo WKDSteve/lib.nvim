@@ -307,6 +307,11 @@ was opened through a link; it changes nothing. `follow` is called after it and
 gives the buffers their new names. Unsaved changes stay; every other loaded
 buffer is read again, or handed to {settle} instead.
 
+What the folders of the buffer names lead to is looked up once per run (until
+the event loop gets its next turn), not once per `plan`. A `plan` for a folder
+or a link forgets it. {folders} is that memo, for a caller that keeps it
+longer; such a `plan` empties it too.
+
 `follow` answers the buffers that keep the old name, because another buffer has
 the new one (|E95|), as `{ buf, name, to, modified, text }`, and the number of
 those that have the new name. It says nothing itself. >lua

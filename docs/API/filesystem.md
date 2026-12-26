@@ -123,7 +123,9 @@ return function(path: string, folders?: table<string, string>): string   -- fold
 ### `lib.nvim.fs.moved_buffers` (see README)
 The open buffers of a file or folder that is renamed. `plan` before the rename,
 `follow` after it. Finds a buffer that was opened through a link, keeps unsaved
-changes, and answers what could not follow instead of saying it.
+changes, and answers what could not follow instead of saying it. The folders of
+the buffer names are resolved once per run of renames, and anew after a plan for
+a folder or a link.
 
 ```
 M.plan(from: string, to: string, folders?: table<string, string>): { buf, name, to }[]

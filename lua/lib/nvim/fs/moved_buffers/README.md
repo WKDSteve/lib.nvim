@@ -33,7 +33,11 @@ Answers a list of `{ buf, name, to }`: the buffers of `from`, and of the files b
   a letter from a to z, no permission, a file that is gone), or the folder is on another computer, the rule of the
   platform counts ([`case_blind`](../../cross/platform/case_blind.lua)).
 - Unloaded buffers are in it, too. For fewer, filter the list.
-- `folders` is the memo of `entry_key`, for many renames in one run. Take a new table after a folder was renamed.
+- What the folders of the names lead to is looked up once per run, not once per plan. A run is what happens before the
+  event loop gets its next turn. A plan for a folder or a link forgets it, because that rename changes where folders
+  lead. A link that is pointed elsewhere in the same run by other means is not noticed.
+- `folders` is the memo of `entry_key`, to keep it for longer than one run. A plan for a folder or a link empties it,
+  too.
 
 ## `follow(plan, settle?)`
 

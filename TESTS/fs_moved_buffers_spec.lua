@@ -272,6 +272,95 @@ return function(H)
     eq(planned[bufs[1]], nil, "a renamed link: what was not does not")
   end)
 
+  -- How often the folders of the buffers are looked up, and that what was found is forgotten in time.
+
+  ---How often `body` asked libuv to resolve a folder ending in `tail`.
+  local function resolved(tail, body)
+    local realpath, count = uv.fs_realpath, 0
+    uv.fs_realpath = function(path, ...)
+      if path:gsub("\\", "/"):sub(-#tail) == tail then
+        count = count + 1
+      end
+      return realpath(path, ...)
+    end
+    local ran, err = pcall(body)
+    uv.fs_realpath = realpath
+    assert(ran, err)
+    return count
+  end
+
+  -- once for the run, however many files are renamed one after another; anew after the event loop had its turn
+  case(function()
+    vim.fn.writefile({ "b" }, real .. "/b.txt")
+    made[1] = vim.fn.bufadd(real .. "/old/sub/d.txt")
+    local function move(from, to)
+      moved.plan(real .. from, real .. to)
+      assert(uv.fs_rename(real .. from, real .. to))
+    end
+    eq(
+      resolved("/old/sub", function()
+        move("/a.txt", "/a2.txt")
+        move("/b.txt", "/b2.txt")
+      end),
+      1,
+      "one run: the folder of a buffer is resolved once"
+    )
+    vim.wait(10)
+    eq(
+      resolved("/old/sub", function()
+        move("/a2.txt", "/a.txt")
+      end),
+      1,
+      "the next run: and once again"
+    )
+  end)
+
+  -- a folder is moved, then a file in it
+  case(function()
+    local bufs = open({ "/link/old/sub/d.txt" })
+    if not bufs then
+      return
+    end
+    rename(real .. "/a.txt", real .. "/b.txt")
+    rename(real .. "/old", real .. "/new")
+    local _, count = rename(real .. "/new/sub/d.txt", real .. "/new/sub/e.txt")
+    eq(count, 1, "a file in a moved folder: its buffer follows")
+    eq(entry(bufs[1]), real .. "/new/sub/e.txt", "a file in a moved folder: to the new name")
+  end)
+
+  -- a link in a folder that is moved leads nowhere under the old name: the memo must not say otherwise, neither that of
+  -- the run nor the caller's
+  for _, own in ipairs({ false, true }) do
+    case(function()
+      vim.fn.mkdir(real .. "/other", "p")
+      vim.fn.writefile({ "x" }, real .. "/other/x.txt")
+      made[1] = vim.fn.bufadd(real .. "/old/out/x.txt")
+      local out = real .. "/old/out"
+      local linked, why = uv.fs_symlink(real .. "/other", out, as_link)
+      if not linked then
+        print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
+        return
+      end
+      local folders = own and {} or nil
+      local from, to = real .. "/other/x.txt", real .. "/other/y.txt"
+      local ran, err = pcall(function()
+        eq(#moved.plan(from, to, folders), 1, "through the link: the buffer is found")
+        moved.plan(real .. "/old", real .. "/new", folders)
+        assert(uv.fs_rename(real .. "/old", real .. "/new"))
+        out = real .. "/new/out"
+        eq(
+          #moved.plan(from, to, folders),
+          0,
+          "after the folder moved, the caller's memo " .. tostring(own) .. ": not the old folder"
+        )
+      end)
+      if not uv.fs_unlink(out) then
+        uv.fs_rmdir(out)
+      end
+      assert(ran, err)
+    end)
+  end
+
   -- Upper and lower case: the folder is asked, not the platform. The other file system is played by stand-ins; the
   -- buffers are not loaded, so Neovim itself does not look.
 
