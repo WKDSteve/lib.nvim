@@ -53,8 +53,9 @@ A path that exists under exactly the given name is opened under that name: `$` a
 `%` are ordinary characters in a file name (`notes/$HOME.md`), only a leading `~` is
 resolved. Any other path goes through `lib.nvim.cross.fs.expand_path`
 (`$HOME/notes.md`). A URL is handed over untouched on every platform. The
-resolved command is always spawned detached via
-`lib.nvim.cross.run.run_detached` — the browser/viewer keeps running after
+resolved command is spawned detached — via
+`lib.nvim.cross.run.run_detached`, or through libuv for the `explorer.exe`
+command line of the workstation — so the browser/viewer keeps running after
 Neovim exits.
 
 ## Usage
@@ -102,7 +103,7 @@ A file that does not exist returns `false, "no such file or directory: …"`.
 
 By default the opener is spawned detached (via `lib.nvim.cross.run.run_detached`)
 and the `ok` return says only that a command was *dispatched*. Pass
-`opts.on_exit` to run it **attached** (via `jobstart`) and observe the real
+`opts.on_exit` to observe the real
 exit code:
 
 ```lua

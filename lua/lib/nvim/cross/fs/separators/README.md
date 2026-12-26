@@ -27,7 +27,7 @@ local collapse_dots = require("lib.nvim.cross.fs.separators.collapse_dots")
 
 sep.unify_slashes([[a\b\c]])        --> "a/b/c"
 sep.normalize("a/b/c")              --> "a\\b\\c" on Windows, "a/b/c" elsewhere
-sep.has_win_sep([[E:\repos]])       --> true   (truthy match)
+sep.has_win_sep([[E:\repos]])       --> [[E:\]]  (a truthy string, not a boolean)
 sep.collapse_dots("a/./b/../c")     --> "a/c"
 sep.drive_upper("c:/repos")         --> "C:/repos"
 ```

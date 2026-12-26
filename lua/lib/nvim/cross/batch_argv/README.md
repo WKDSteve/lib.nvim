@@ -19,7 +19,7 @@ end
 | Function         | Returns                                                                 |
 | ---------------- | ----------------------------------------------------------------------- |
 | `check(argv)`    | `true`, or `false, reason`. Always `true` off native Windows and for a program that is no batch file. |
-| `check_words(words)` | For words put unquoted onto a `cmd /c` line: refuses the characters above, `(` and `)`. Every system. |
+| `check_words(words)` | For words put unquoted onto a `cmd /c` line: refuses `^ % ! & \| < > "`, control characters, overlong UTF-8 forms, `(` and `)`. Every system. |
 | `check_cmd(argv)`   | For a command line of `cmd.exe` itself (`cmd.exe /c <word> ...`): a word libuv leaves unquoted must hold nothing cmd.exe reads. Every system. |
 | `is_batch(path)` | Whether `path` ends in `.cmd` or `.bat` (dots and blanks at the end ignored). |
 

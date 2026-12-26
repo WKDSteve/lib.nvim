@@ -39,8 +39,11 @@ and preview paths — are *open with the default app*, i.e.
   failure mode users read as "the plugin is broken". With no select-capable
   manager installed, the parent directory is opened instead.
 
-The resolved command is always spawned detached via
-[`lib.nvim.cross.run.run_detached`](../run/README.md).
+The commands for macOS and Linux, a `command` override and the WSL fallbacks
+without the helper are spawned detached via
+[`lib.nvim.cross.run.run_detached`](../run/README.md). The PowerShell helper is
+started with `vim.system` instead (a detached PowerShell exits without running
+anything), and the native Windows fallback starts `explorer.exe` through libuv.
 
 ## Why Windows needs a PowerShell step
 

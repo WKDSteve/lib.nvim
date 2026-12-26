@@ -10,7 +10,7 @@ modules and re-exports them under a stable shape:
 ```lua
 local cross = require("lib.nvim.cross")
 
-cross.is_windows()        -- lua.nvim.cross.platform.is_windows
+cross.is_windows()        -- lib.nvim.cross.platform.is_windows
 cross.is_wsl()
 cross.is_macos()
 cross.is_linux()
