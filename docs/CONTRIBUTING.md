@@ -110,6 +110,8 @@ consumers have all passed, so consumers pinning `ref: ci-verified` always test
 against a known-good state. That check runs their conformance against the new
 commit; a finding they had with the old `ci-verified` already does not count.
 By hand: `nvim -n -i NONE --headless -u NONE -l scripts/check_consumers.lua`.
+If a change that is wanted turns one of the three red, first adapt that consumer so that it works with both the
+old and the new lib; `ci-verified` is never moved by hand.
 It only ever moves forward along main (after a force-push to main it is reset to the new verified commit): two overlapping runs cannot swap a newer verified
 commit for an older one, and a failed lookup stops the job instead of pushing.
 Nothing to do by hand — but it is why a red build here is worth fixing before
