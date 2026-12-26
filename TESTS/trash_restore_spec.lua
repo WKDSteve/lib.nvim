@@ -135,6 +135,27 @@ return function(H)
       "xdg restore: ... whose file stays in the trash"
     )
 
+    -- a file that turns up between the look at the destination and the move is not replaced
+    local real_lstat, appeared = vim.uv.fs_lstat, false
+    H.with_patched(vim.uv, "fs_lstat", function(p, ...)
+      local st, err, code = real_lstat(p, ...)
+      if p == f and not appeared then
+        appeared = true
+        vim.fn.writefile({ "late" }, f)
+      end
+      return st, err, code
+    end, function()
+      local w_ok, w_err = trash.restore_blocking(f)
+      eq(w_ok, false, "xdg restore: a destination that turns up late is refused")
+      ok(tostring(w_err):find("exists"), "xdg restore: ...as existing: " .. tostring(w_err))
+    end)
+    eq(vim.fn.readfile(f)[1], "late", "xdg restore: ...and keeps what it holds")
+    ok(
+      vim.uv.fs_stat(base .. "/Trash/files/restore me.2.txt"),
+      "xdg restore: ...while the trashed file stays in the trash"
+    )
+    vim.uv.fs_unlink(f)
+
     local r_ok, r_err = trash.restore_blocking(f)
     vim.env.XDG_DATA_HOME = saved
     ok(r_ok, "xdg restore: " .. tostring(r_err))
