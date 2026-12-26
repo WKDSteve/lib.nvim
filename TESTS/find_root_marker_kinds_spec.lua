@@ -343,8 +343,13 @@ return function(H)
       return state % n + 1
     end
 
+    -- Where the file system ignores upper and lower case, `.GIT` is met by `.git` when asked for by name and not by
+    -- the listing walk: the one difference that is wanted, held by "upper and lower case" above. There the made-up
+    -- trees get `.git` in its place, which keeps them otherwise the same on every system.
+    mkdir(tmp .. "/.CASE")
+    local other_case = uv.fs_stat(tmp .. "/.case") and ".git" or ".GIT"
     local ENTRIES =
-      { ".git", ".hg", "package.json", "Cargo.toml", "a[1]", "$x", "two words", ".GIT" }
+      { ".git", ".hg", "package.json", "Cargo.toml", "a[1]", "$x", "two words", other_case }
     local MARKERS =
       { ".git", ".hg", "package.json", "Cargo.toml", "a[1]", "$x", "two words", "a/b", "nothing" }
 
