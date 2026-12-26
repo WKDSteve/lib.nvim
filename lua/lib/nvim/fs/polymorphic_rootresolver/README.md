@@ -70,7 +70,10 @@ local resolve_root = make_root_dir_resolver({
 })
 ```
 
-- `markers`: list of files/folders that indicate a project root.
+- `markers`: list of files/folders that indicate a project root, in order of
+  priority: each entry is searched all the way up before the next one is tried,
+  so with the defaults a `.git` far above wins over a nearer `.svn`. An entry
+  that is itself a list counts as one rank.
 - `include_stdpath_config`: if `true`, falls back to Neovim's
   `stdpath("config")` when the resolved root is under it. The check goes
   through [`lib.nvim.fs.stdpath_config_root`](../stdpath_config_root/README.md)
@@ -113,19 +116,18 @@ local resolve_root = make_root_dir_resolver({
 +-----------------------------+
 | Determine start directory   |
 |  - dirname(fname)           |
-|  - fallback to CWD          |
+|  - empty name: the CWD, so  |
+|    its parent is the start  |
 +-----------------------------+
             |
             v
 +-----------------------------+
 | cfg.resolve set?            |
 |  yes -> cfg.resolve(dir,cfg)|
-|  no  -> vim.fs.root(dir,    |
-|         cfg.markers)        |
-|         (single call, one   |
-|         combined list --    |
-|         VCS + custom markers|
-|         are not two stages) |
+|  no  -> walk up once per    |
+|         entry of            |
+|         cfg.markers, in     |
+|         order; first hit    |
 +-----------------------------+
             |
             v
@@ -135,7 +137,7 @@ local resolve_root = make_root_dir_resolver({
             |
             v
 +-----------------------------+
-| Check if dir is under       |
+| Check if the root is under  |
 |  stdpath("config")          |
 +-----------------------------+
             |
