@@ -42,7 +42,8 @@ host   -> client   <id>\t<document>             the document api.call answers, o
 - The **method** is everything between the first and the second tab, and the
   dispatcher judges the whole name: `list-all` and `a.b` are asked for as
   `list-all` and `a.b`, never cut short (as `list`, as `a`) or answered as
-  another method.
+  another method. A name longer than 64 bytes or with control characters is
+  answered with a `not_found` document before the dispatcher sees it.
 - A line ends at `\n`; the `\r` of a CR LF line ending is not part of the request.
   On Windows the host reads `io.stdin` in **binary mode**: in text mode the C
   runtime ends the stream at the first raw `0x1A` byte, and the host would drop
