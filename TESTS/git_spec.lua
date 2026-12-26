@@ -53,10 +53,22 @@ return function(H)
   -- asserted only through the group toggles, not through a fixture.
   local refs = git.refs(root)
   H.ok(type(refs) == "table" and #refs > 0, "git.refs: this repo has named revisions")
-  H.ok(
-    vim.tbl_contains(refs, "main"),
-    "git.refs: a local branch is offered bare, exactly as git accepts it as a revision"
-  )
+  -- Whatever local branch there is: the checkout of a CI run on a ci/** branch has no "main".
+  local any_branch = vim.fn.systemlist({
+    "git",
+    "-C",
+    root,
+    "for-each-ref",
+    "--count=1",
+    "--format=%(refname:short)",
+    "refs/heads",
+  })[1]
+  if any_branch then
+    H.ok(
+      vim.tbl_contains(refs, any_branch),
+      "git.refs: a local branch is offered bare, exactly as git accepts it as a revision"
+    )
+  end
 
   local seen = {}
   local unique = true
