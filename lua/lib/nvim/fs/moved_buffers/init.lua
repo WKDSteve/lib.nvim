@@ -123,6 +123,36 @@ end
 
 M._one_folder = one_folder -- for the spec
 
+---The memo of `entry_key` for the plans of one run, when the caller keeps none.
+---@type table<string, string>|nil
+local run_folders
+
+---A run is what happens before the event loop gets its next turn: a batch that renames many entries one after
+---another. Whatever is pointed elsewhere by other hands comes after that, so the memo is dropped there.
+---@return table<string, string>
+local function folders_of_run()
+  if not run_folders then
+    run_folders = {}
+    vim.schedule(function()
+      run_folders = nil
+    end)
+  end
+  return run_folders
+end
+
+---Can the rename of `from` to `to` change where a folder leads? Only that of one file to a free name, or over another
+---file, cannot: a folder, a link and whatever cannot be looked at can. Never looks on another computer.
+---@param from string
+---@param to string
+---@return boolean
+local function moves_folders(from, to)
+  if foreign_host(from) or foreign_host(to) or vim.fn.getftype(from) ~= "file" then
+    return true
+  end
+  local there = vim.fn.getftype(to)
+  return there ~= "" and there ~= "file"
+end
+
 ---The buffers of the entry `from`, and of the files below it when it is a folder, each with the name
 ---it has once `from` is `to`. Call it before the entry is renamed: afterwards nothing can be looked
 ---up under the old name. The result is a plain list, so a caller that wants fewer filters it.
@@ -130,14 +160,18 @@ M._one_folder = one_folder -- for the spec
 ---A buffer keeps the way it was opened: `link/old/a.md` becomes `link/new/a.md`. The entry itself is
 ---not resolved, so a link that is renamed leaves the buffer of the file it leads to alone.
 ---
+---What the folders of the names lead to is looked up once per run, not once per plan: until the event loop gets its
+---next turn, or a plan is for a folder or a link, whose rename changes it.
+---
 ---Whether `A.md` and `a.md` are one file is asked once, in the folder of `from`. When that does not become clear, or the
 ---folder is on another computer, the rule of the platform counts (`lib.nvim.cross.platform.case_blind`).
 ---@param from string
 ---@param to string
----@param folders? table<string, string>  see `lib.nvim.fs.entry_key`; a new one after a folder was renamed
+---@param folders? table<string, string>  the memo of `lib.nvim.fs.entry_key`, to keep it for longer than one run; it
+---  is emptied here when `from` or `to` is a folder or a link
 ---@return Lib.Fs.MovedBuffer[]
 function M.plan(from, to, folders)
-  folders = folders or {}
+  folders = folders or folders_of_run()
   from, to = absolute(from), absolute(to)
   local old, new = entry_key(from, folders), entry_key(to, folders)
   local old_name, new_name = vim.fs.basename(old), vim.fs.basename(new)
@@ -201,6 +235,12 @@ function M.plan(from, to, folders)
     local moved = name ~= "" and renamed(name)
     if moved then
       plan[#plan + 1] = { buf = buf, name = name, to = moved }
+    end
+  end
+  -- The caller renames next: what is known of the folders may be wrong afterwards.
+  if moves_folders(from, to) then
+    for folder in pairs(folders) do
+      folders[folder] = nil
     end
   end
   return plan
