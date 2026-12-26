@@ -111,9 +111,15 @@ while [ -z "$rc" ]; do
 done
 sed -n "$((shown + 1)),\$p" "$log"
 
-echo "--- processes started since the suite that are still there ---"
-powershell.exe -NoProfile -NonInteractive -Command "$list" | tee "$out/processes.txt"
-echo "--- end of the list ---"
+list_processes() {
+  echo "--- processes started since the suite that are still there ---"
+  # its own limit: on a full machine this query may not come back
+  timeout 60 powershell.exe -NoProfile -NonInteractive -Command "$list" | tee "$out/processes.txt"
+  echo "--- end of the list ---"
+}
+
+# A suite that was ended is listed first, to name what it was doing, and killed even when the list does not come.
+list_processes
 if [ "$rc" = 124 ] || [ "$rc" = 125 ]; then
   taskkill //PID "$pid" //T //F
 fi

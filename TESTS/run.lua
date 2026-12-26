@@ -184,6 +184,7 @@ local specs = {
   "normal_buffer_edit_spec.lua",
   "run_argv_spec.lua",
   "run_spec.lua",
+  "spec_limit_spec.lua",
   "cross_run_shell_args_spec.lua",
   "spawn_env_spec.lua",
   "async_spec.lua",
@@ -619,16 +620,22 @@ local function record(verdict)
 end
 
 -- Under CI (or with LIB_TESTS_PROGRESS=1) every spec is named before it runs, with the time and the free memory, and
--- has a time limit: a job that hangs says where. The limit ends the run only while a spec lets the event loop turn
+-- has a time limit (its `@timeout file=`, else 300 s): a job that hangs says where. The limit ends the run only while a spec lets the event loop turn
 -- (`vim.wait`, `:wait()`), which is where a spec waits; a call that blocks in C is left to the limit of the job.
 local progress = not vim.tbl_contains({ "", "0", "false" }, outer_env.CI or "")
   or outer_env.LIB_TESTS_PROGRESS == "1"
-local limit_ms = (tonumber(outer_env.LIB_TESTS_SPEC_TIMEOUT) or 300) * 1000
+local default_limit = tonumber(outer_env.LIB_TESTS_SPEC_TIMEOUT) or 300
+local spec_limit = dofile(dir .. "support/spec_limit.lua")
 local watchdog = progress and vim.uv.new_timer() or nil
 
 local failed = {}
 for _, name in ipairs(specs) do
   if watchdog then
+    local f = io.open(dir .. name, "rb")
+    local seconds = spec_limit(f and f:read("*a") or "", default_limit)
+    if f then
+      f:close()
+    end
     say(
       ("run   %s  %s  %d MB free"):format(
         name,
@@ -637,8 +644,8 @@ for _, name in ipairs(specs) do
       )
     )
     vim.uv.update_time()
-    watchdog:start(limit_ms, 0, function()
-      say(("FAIL  %s\n      not over after %d s: the run ends here"):format(name, limit_ms / 1000))
+    watchdog:start(seconds * 1000, 0, function()
+      say(("FAIL  %s\n      not over after %d s: the run ends here"):format(name, seconds))
       os.exit(124)
     end)
     watchdog:unref()
