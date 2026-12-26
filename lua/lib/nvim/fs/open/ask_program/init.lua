@@ -33,6 +33,26 @@ local function absolute(path)
   return (uv.cwd() or ".") .. "/" .. path
 end
 
+---Whether `text` is an address that is never looked at as a path. Windows takes `..` out of a name by its text alone:
+---"file:///C:/x/calc.exe#/../../README.md" is there as a file, while the handler gets the address. An address with
+---none of these forms can only be there under its own name (a stream of a file: `name:stream`).
+---@param text string
+---@param system "windows"|"wsl"|"other"
+---@return boolean
+local function never_a_path(text, system)
+  if system == "other" then
+    return false
+  end
+  local bare = text:gsub("^[%s%c\"'<]+", ""):lower()
+  if not bare:find("^%a[%w+.-]+:") then
+    return false
+  end
+  return bare:find("^file:") ~= nil
+    or bare:find("^url:") ~= nil
+    or bare:find("://", 1, true) ~= nil
+    or bare:find("..", 1, true) ~= nil
+end
+
 ---What the system opens for `text`: without the `url:` prefixes, and without the blanks and quotes a handler may
 ---drop with them. A text without such a prefix comes back as it is. Taking too much off only asks more often.
 ---@param text string
@@ -94,7 +114,7 @@ local function leaves(path, address, system, cut)
     -- An address goes to Windows as it is. A path is one of Linux, and `cross.open_default` has `wslpath` rewrite it.
     -- One that is not there cannot be: `xdg-open` gets the text as it is, and may be a way to a program of Windows.
     -- The same holds for a text with `url:` in front, whatever Linux has under the rest of it.
-    return cut or address ~= nil or not uv.fs_stat(path)
+    return cut or address ~= nil or never_a_path(path, system) or not uv.fs_stat(path)
   end
   -- `//x/y` is an ordinary path, also behind `file:`; only the place for a computer names one
   return address ~= nil and address:find("^file:[/\\][/\\][^/\\]") ~= nil
@@ -265,7 +285,7 @@ end
 ---@param cut boolean  As in `leaves`
 ---@return boolean|nil
 local function ask_program(path, open, warn, system, computer_only, cut)
-  local stat = uv.fs_stat(path)
+  local stat = not never_a_path(path, system) and uv.fs_stat(path) or nil
   local address = not stat and as_file(path) or nil
   local program, unclear = path, nil
   if address then

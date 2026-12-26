@@ -66,3 +66,6 @@ that file.
 
 On Windows and from WSL, a path with `%NAME%` in it and a name without an extension behind `url:` (`url:calc`) are
 asked about as unclear: what Windows makes of them cannot be said here.
+
+On Windows and from WSL an address with a scheme (`file:`, `url:`, `scheme://`, or one with `..` in it) is never
+looked at as a path: Windows drops what stands before a `..` and would see another file than the address names.
