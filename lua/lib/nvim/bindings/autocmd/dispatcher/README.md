@@ -147,7 +147,7 @@ end)
 
 ft.attach()    -- creates the underlying autocmd; idempotent
 ft.stats()     -- { total_keys, total_handlers, keys, attached, mode, autocmds, cached_keys }
-ft.handlers()  -- every registration, in dispatch order, with desc and call site
+ft.handlers()  -- every registration, by priority then first key, with desc and call site
 ft.detach()    -- removes it; idempotent, registry survives for a later attach()
 ```
 
@@ -182,8 +182,8 @@ Two reasons it exists:
 The mode is resolved at `attach()`, not at `new()`, so `detach()` → flip →
 `attach()` switches a live dispatcher. `reattach_all()` does that for every
 dispatcher that is currently attached — dispatchers you had deliberately
-detached stay detached. `stats()` and `registry()` report `mode` and how many
-autocmds are actually behind the handlers.
+detached stay detached. `stats()` and `registry()` report `mode`, and
+`stats().autocmds` how many autocmds are actually behind the handlers.
 
 ### Where bypass is not a perfect A/B
 
@@ -269,11 +269,12 @@ ft.attach()
 ## Handler shape
 
 - **A plain function** `fun(ctx)` — called directly on match.
-- **A table** `{ load = fun(ctx), priority?, once? }` — `load` is required to
-  exist textually, but only *called* the first time its key actually
-  matches; typical use is `load = function() require("some.module") end`,
-  where the module's own top-level code does the real work as a side effect
-  of being required.
+- **A table** `{ load = fun(ctx), priority?, once?, owner?, desc? }` — `load`
+  is required and is called like a plain handler, on every match (once per
+  buffer with `once = true`). Typical use is
+  `load = function() require("some.module") end`, where the module's own
+  top-level code does the real work as a side effect of the first `require`;
+  Lua caches the module, so later calls do nothing.
 
 Both shapes receive one `ctx` table: `{ ev, buf, key, context }` — `ev` is
 the raw autocmd args, `key` is the concrete value that matched (e.g. the
