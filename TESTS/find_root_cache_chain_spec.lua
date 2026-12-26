@@ -9,8 +9,8 @@
 -- per directory; only a set with a glob in it lists the directories" (find_upward_dir/README.md). A listing is the
 -- expensive one of the two: its cost grows with the folder, and on a slow mount every level of the walk waits.
 --
--- One listing stays where the file system ignores upper and lower case: the folder that answered is listed to see how
--- the entry is spelled, so that `.GIT` does not become a marker `.git`.
+-- That holds where the file system ignores upper and lower case too: there the file system has the say about the
+-- spelling (`.GIT` is met by `.git`, held by find_root_marker_kinds_spec.lua), and no folder is listed to check it.
 
 local find_root = require("lib.nvim.fs.find_root")
 local matcher = require("lib.nvim.fs.find_upward_dir.matcher")
@@ -133,8 +133,6 @@ return function(H)
   }) do
     vim.fn.writefile({ "x" }, file)
   end
-
-  local ignores_case = uv.fs_lstat(proj .. "/.GIT") ~= nil
 
   local base = key(tmp)
   local proj_key, deep_key = key(proj), key(deep)
@@ -283,7 +281,7 @@ return function(H)
   end
   eq(
     table.concat(listed, "/"),
-    ignores_case and "1/0/0" or "0/0/0",
+    "0/0/0",
     "plain markers with cache_chain list no folder (listings of first call/same folder/deeper folder)"
   )
 end
