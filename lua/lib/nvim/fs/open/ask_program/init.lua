@@ -298,8 +298,14 @@ end
 return function(path, open, warn, opts)
   opts = opts or {}
   local system = opts.system or current_system()
-  -- judged and looked at is what the system opens; `open` keeps the text it was given
-  path = behind_url(path)
+  -- judged and looked at is what the system opens; `open` keeps the text it was given. Outside Windows and WSL
+  -- "url:run" is an ordinary file name: a file that is there is judged under its own name.
+  -- Only a text that does start with `url:` is looked at here: nothing else is, before the questions.
+  -- A `file:` address is left to `as_file`, which takes `url:` off itself.
+  local rest = not as_file(path) and behind_url(path) or path
+  if rest ~= path and (system ~= "other" or not uv.fs_stat(path)) then
+    path = rest
+  end
   local host = other_computer(path, opts, system)
   if not host then
     return ask_program(path, open, warn, system, opts.computer_only)
