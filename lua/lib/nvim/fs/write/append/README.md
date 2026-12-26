@@ -10,3 +10,7 @@ failed: …"`).
 
 Opens in **binary** mode (`"ab"`), matching `to_file`'s fix: text mode (`"a"`)
 silently rewrites every `\n` in `content` to `\r\n` on Windows.
+
+Safe to call from a fast event (a `vim.uv` callback): `vim.fn.mkdir` is not
+allowed there, so a missing parent is created with
+[`lib.nvim.fs.mkdirp`](../../mkdirp/README.md).
