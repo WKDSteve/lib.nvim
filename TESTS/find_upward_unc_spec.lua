@@ -97,6 +97,55 @@ return function(H)
     "Windows: a glob ends at the share too"
   )
 
+  -- ── find_root: the chain walk, and where `skip_dirs` moves its start ───────
+  do
+    ---What a finder asks for from `from`; the queried path counts as a folder.
+    local function walked(windows, opts, from)
+      local found
+      local seen = asked(H, windows, function()
+        H.with_patched(vim.fn, "isdirectory", function()
+          return 1
+        end, function()
+          found = require("lib.nvim.fs.find_root")(opts).find(from)
+        end)
+      end)
+      eq(found, nil, "nothing is there")
+      return seen
+    end
+    local chain = { markers = { ".git" }, cache_chain = true }
+    local skipping = { markers = { ".git" }, cache_chain = true, skip_dirs = { "node_modules" } }
+    same(
+      walked(true, chain, "//server/share/x"),
+      { "//server/share/x/.git", "//server/share/.git" },
+      "Windows: the chain walk ends at the share"
+    )
+    same(
+      walked(false, chain, "//server/share"),
+      { "//server/share/.git", "//server/.git", "/.git" },
+      "elsewhere the chain walk goes on"
+    )
+    same(
+      walked(true, skipping, "//server/share/p/node_modules/x"),
+      { "//server/share/p/.git", "//server/share/.git" },
+      "Windows: skip_dirs starts above the folder, with both slashes"
+    )
+    same(
+      walked(true, skipping, "//node_modules/share/x"),
+      { "//node_modules/share/x/.git", "//node_modules/share/.git" },
+      "Windows: a server is no folder to skip"
+    )
+    same(
+      walked(true, skipping, "//server/node_modules/x"),
+      {},
+      "Windows: nothing above a share to start at"
+    )
+    same(
+      walked(false, skipping, "/p/node_modules/x"),
+      { "/p/.git", "/.git" },
+      "an ordinary path as before"
+    )
+  end
+
   -- ── the plain names beside a glob whose listing has not come ───────────────
   same(
     asked(H, true, function()

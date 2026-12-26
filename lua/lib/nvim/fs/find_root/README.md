@@ -112,6 +112,10 @@ vendor trees (`a/node_modules/b/node_modules/c`) resolve to the outer project
 in one step. It is pure string work — no filesystem access — and the result is
 still cached under the directory that was queried.
 
+On Windows a walk in a network path ends at the share (`//server/share`): the
+server and the root of the current drive are not asked, with or without
+`cache_chain`. A share whose own name is in `skip_dirs` holds no root.
+
 `max_depth` limits how far the walk may climb (`0` searches only the queried
 directory), which keeps a stray path from walking to the filesystem root — or
 across a slow network mount — before giving up:
