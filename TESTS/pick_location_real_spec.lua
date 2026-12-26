@@ -1,6 +1,6 @@
 ---@diagnostic disable: need-check-nil
--- Three engines with about 40 steps each, and every start of fzf takes 1 to 21 s under Windows (about 5 min here,
--- 160 s of it fzf-lua; the waits of the spec itself are under half a second a step):
+-- Three engines with about 40 steps each, run at the same time; every start of fzf takes 1 to 21 s under Windows
+-- (one engine after the other was about 5 min there, 160 s of it fzf-lua):
 -- @timeout case=480000 file=480000
 -- TESTS/pick_location_real_spec.lua -- `location` of `lib.nvim.pick.list` on the real telescope.nvim, fzf-lua and
 -- snacks.nvim: the preview, and the engines' own keys for a split, a tab and the quickfix list. An embedded Neovim with
@@ -63,6 +63,46 @@ return function(H)
     },
   }
 
+  -- The engines run at the same time, each in its own Neovim and its own coroutine: a pause of one is when the others
+  -- work, so the file takes about as long as the slowest engine alone instead of the sum of all three.
+
+  ---Let `ms` pass. Inside `together` the other engines run meanwhile.
+  ---@param ms integer
+  local function pause(ms)
+    coroutine.yield(ms)
+  end
+
+  ---Run `jobs` to their ends, whichever of them fails, then raise every failure.
+  ---@param jobs fun()[]
+  local function together(jobs)
+    local todo, failures = {}, {}
+    for i, job in ipairs(jobs) do
+      todo[i] = { co = coroutine.create(job), due = 0 }
+    end
+    while #todo > 0 do
+      for i = #todo, 1, -1 do
+        local t = todo[i]
+        if t.due <= vim.uv.hrtime() then
+          local fine, ms = coroutine.resume(t.co)
+          if not fine then
+            failures[#failures + 1] = tostring(ms)
+          end
+          if coroutine.status(t.co) == "dead" then
+            table.remove(todo, i)
+          else
+            t.due = vim.uv.hrtime() + ms * 1e6
+          end
+        end
+      end
+      if #todo > 0 then
+        vim.wait(5)
+      end
+    end
+    if #failures > 0 then
+      error(table.concat(failures, "\n"), 0)
+    end
+  end
+
   ---@param name string
   ---@param engine table
   ---@param dirs string[]
@@ -98,9 +138,12 @@ return function(H)
     end
     local function wait(what, code, ...)
       local args = vim.F.pack_len(...)
-      local there = vim.wait(engine.patience or 5000, function()
-        return lua(code, vim.F.unpack_len(args)) == true
-      end, 20)
+      local ends = vim.uv.hrtime() + (engine.patience or 5000) * 1e6
+      local there = lua(code, vim.F.unpack_len(args)) == true
+      while not there and vim.uv.hrtime() < ends do
+        pause(20)
+        there = lua(code, vim.F.unpack_len(args)) == true
+      end
       if not there then
         error(
           ("%s: %s; state %s; screen:\n%s"):format(
@@ -122,14 +165,14 @@ return function(H)
       if engine.program then
         wait("fzf has read its list", "return not _G.reading()")
       end
-      vim.wait(200)
+      pause(200)
     end
     ---The list is over, and that is how.
     ---@param want { log: string[], wins: integer, tabs?: integer, at?: any }
     ---@param msg string
     local function ended(want, msg)
       wait(msg .. ": the end", "return #_G.LOG >= 1 and _G.floats() == 0")
-      vim.wait(150)
+      pause(150)
       local got = lua("return _G.state()")
       eq({
         log = got.log,
@@ -284,7 +327,7 @@ return function(H)
       -- the preview: the line, in colours, without a buffer for the file
       open("{ cursor_key = 1 }")
       wait("the place of the first row", [[return _G.preview("local v90 ") ~= nil]])
-      vim.wait(100)
+      pause(100)
       local seen = lua([[return _G.preview("local v90 ")]])
       eq(seen, { at = 90, colour = true, names = {}, seen = true }, name .. ": the preview")
       eq(
@@ -356,7 +399,7 @@ return function(H)
         wait("the reason", "return #_G.SAID >= 1")
         ok(lua("return _G.SAID[1]"):find(why, 1, true), name .. ": " .. why)
         if not engine.closes then
-          vim.wait(100)
+          pause(100)
           eq(lua("return { #_G.LOG, _G.floats() > 0 }"), { 0, true }, name .. ": the list stays")
           keys("<C-c>")
         end
@@ -383,7 +426,7 @@ return function(H)
       open("{ cursor_key = 1 }")
       if engine.closes then
         keys("<Tab><Tab>")
-        vim.wait(200)
+        pause(200)
       end
       keys(engine.quickfix)
       ended({ log = { "cancel quickfix" }, wins = 2, at = "quickfix 1" }, "the quickfix list")
@@ -397,7 +440,7 @@ return function(H)
         open()
         keys("money")
         wait("filtered", "return _G.shown():find('first row', 1, true) == nil")
-        vim.wait(150)
+        pause(150)
         keys(engine.quickfix)
         ended(
           { log = { "cancel quickfix" }, wins = 2, at = "quickfix 1" },
@@ -422,7 +465,7 @@ return function(H)
       wait("the reason", "return #_G.SAID >= 1")
       ok(lua("return _G.SAID[1]"):find("nothing to put in the quickfix list", 1, true), name)
       if not engine.closes then
-        vim.wait(100)
+        pause(100)
         eq(
           lua("return { #_G.LOG, _G.floats() > 0, _G.state().wins }"),
           { 0, true, 1 },
@@ -459,7 +502,7 @@ return function(H)
             wait("the reason for " .. key, "return #_G.SAID >= 1")
             ok(lua("return _G.SAID[1]"):find(does[name], 1, true), lua("return _G.SAID[1]"))
           end
-          vim.wait(200)
+          pause(200)
           eq(
             lua("return { #_G.LOG, _G.floats() > 0, _G.state().wins, #_G.SAID }"),
             { 0, true, 1, does[name] and 1 or 0 },
@@ -479,13 +522,13 @@ return function(H)
         if engine.program then
           wait("fzf has read its list again", "return not _G.reading()")
         end
-        vim.wait(300)
+        pause(300)
       end
       ---@param log string[]
       ---@param msg string
       local function round(log, msg)
         wait(msg .. ": the end", "return #_G.LOG >= ... and _G.floats() == 0", #log)
-        vim.wait(150)
+        pause(150)
         eq(lua("return _G.LOG"), log, name .. ": " .. msg)
       end
       open("{ cursor_key = 1 }")
@@ -515,7 +558,7 @@ return function(H)
         { "cancel vsplit", "cancel vsplit", "cancel nil", "select 1", "select 1" },
         "twice in one round"
       )
-      vim.wait(300)
+      pause(300)
       eq(#lua("return _G.LOG"), 5, name .. ": twice in one round is once")
       lua("vim.cmd.cd(...)", work)
 
@@ -531,7 +574,7 @@ return function(H)
         lua(engine.dismiss .. " " .. engine.resume)
         wait("the list again", "return _G.shown():find('gone row', 1, true) ~= nil")
         wait("the dismissal", "return #_G.LOG == 1")
-        vim.wait(200)
+        pause(200)
         keys("<CR>")
         round({ "cancel nil", "select 1" }, "dismissed and brought back in one step")
       end
@@ -548,7 +591,7 @@ return function(H)
           keys("<C-c>") -- a key that opened nothing leaves the list where it is
         end
         wait("the list is gone", "return _G.floats() == 0")
-        vim.wait(100)
+        pause(100)
         eq(lua("return { #_G.LOG, _G.state().wins }"), before, name .. ": nothing done, " .. why)
       end
 
@@ -574,7 +617,7 @@ return function(H)
 
       lua("_G.reset() vim.cmd('new') _G.open_list('{ cursor_key = 1 }')")
       wait("the list", "return _G.shown():find('gone row', 1, true) ~= nil")
-      vim.wait(200)
+      pause(200)
       keys("<CR>")
       ended({ log = { "select 1" }, wins = 2, at = " 1 0" }, "answered in a window")
       lua("vim.cmd('close')")
@@ -587,17 +630,17 @@ return function(H)
         "the new rows",
         "return _G.shown():find('first row', 1, true) == nil and _G.floats() > 0"
       )
-      vim.wait(300)
+      pause(300)
       keys("<CR>")
       wait("the end after set_items", "return #_G.LOG >= 1 and _G.floats() == 0")
       if name == "telescope" then
         -- it keeps the replaced list, too
         lua([[_G.SAID = {} require("telescope.builtin").resume({ cache_index = 2 })]])
         wait("the replaced list", "return _G.shown():find('first row', 1, true) ~= nil")
-        vim.wait(300)
+        pause(300)
         keys("<CR>")
         wait("the end of it", "return _G.floats() == 0")
-        vim.wait(150)
+        pause(150)
         eq(#lua("return _G.LOG"), 1, "a list that was replaced stays over")
       end
     end)
@@ -608,7 +651,7 @@ return function(H)
     end
   end
 
-  local ci, absent = engines.is_ci(), {}
+  local ci, absent, jobs = engines.is_ci(), {}, {}
   for _, name in ipairs({ "telescope", "snacks", "fzf-lua" }) do
     local engine = ENGINES[name]
     local dirs, missing = {}, nil
@@ -629,8 +672,11 @@ return function(H)
     elseif missing then
       H.skipped("pick location " .. name, missing)
     else
-      run(name, engine, dirs)
+      jobs[#jobs + 1] = function()
+        run(name, engine, dirs)
+      end
     end
   end
+  together(jobs)
   ok(#absent == 0, "under CI every engine is there: " .. table.concat(absent, "; "))
 end
