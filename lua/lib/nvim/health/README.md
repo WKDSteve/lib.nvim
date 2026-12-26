@@ -27,14 +27,14 @@ Both were literal, byte-identical duplicates found by
 ```lua
 local health = require("lib.nvim.health")
 
-local MIN_NVIM = { 0, 10, 0 }
+local MIN_NVIM = { 0, 11, 0 }
 
 function M.check()
   vim.health.start("myplugin: environment")
   if health.version_ok(MIN_NVIM) then
     vim.health.ok("Neovim version OK")
   else
-    vim.health.warn("Neovim 0.10+ recommended")
+    vim.health.warn("Neovim 0.11+ recommended")
   end
 
   health.check_require("lib.nvim.notify", "lib.nvim", "warn")
