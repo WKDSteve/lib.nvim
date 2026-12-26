@@ -19,7 +19,7 @@ M.PLUGINS = {
   },
   ["fzf-lua"] = {
     repo = "ibhagwan/fzf-lua",
-    commit = "bf59dcee2a8d894724b060401d2abf3d71d4bd47",
+    commit = "029a162a6671fdd453001fc1bca047ee3ecd5481",
   },
   ["snacks.nvim"] = {
     repo = "folke/snacks.nvim",
