@@ -14,6 +14,10 @@
 --- The handler of Windows takes `url:` off the front and opens what is left, so both questions are about what is left:
 --- `url:\\server\share\x.exe` and `url:C:\dir\x.exe` are asked about like the paths. From WSL the handler gets the
 --- whole text, so there the computer in what is left is asked about even where Linux has a file of that name.
+---
+--- Windows may make another name of a path than what stands there: `%ComSpec%`, `%LOGONSERVER%\share`, and behind
+--- `url:` a name without an extension (`url:calc`). Nothing here can say what that runs, so it is asked about as
+--- unclear, on Windows and from WSL.
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -42,6 +46,24 @@ local function behind_url(text)
     rest = rest:sub(5):match("^[%s%c\"']*(.*)$")
   until not rest:find("^[Uu][Rr][Ll]:")
   return (rest:gsub("[%s\"']+$", ""))
+end
+
+---Whether Windows may open something else than the name that stands in `path`: a `%NAME%` it expands, or, behind
+---`url:`, a name without an extension, which it looks up with those of programs. An address is not a path: its `%20`
+---is no variable.
+---@param path string
+---@param cut boolean  `url:` was taken off it
+---@param system "windows"|"wsl"|"other"
+---@return boolean
+local function renamed(path, cut, system)
+  if system == "other" or path:find("^%a[%w+.-]+:") or path:find("^www%.") then
+    return false
+  end
+  if path:find("%%[^%%/\\]+%%") then
+    return true
+  end
+  local name = path:match("[^/\\]*$")
+  return cut and name ~= "" and not name:find("%.[^.]+$")
 end
 
 ---@class Lib.Fs.AskProgram.Opts
@@ -240,8 +262,9 @@ end
 ---@param warn? fun(message: string)
 ---@param system "windows"|"wsl"|"other"
 ---@param computer_only boolean|nil  Only ask when an address may name another computer that was not seen before
+---@param cut boolean  As in `leaves`
 ---@return boolean|nil
-local function ask_program(path, open, warn, system, computer_only)
+local function ask_program(path, open, warn, system, computer_only, cut)
   local stat = uv.fs_stat(path)
   local address = not stat and as_file(path) or nil
   local program, unclear = path, nil
@@ -254,7 +277,11 @@ local function ask_program(path, open, warn, system, computer_only)
   elseif not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
     -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
     return open()
-  elseif computer_only or not require("lib.nvim.fs.open.is_program").path(path, system) then
+  elseif computer_only then
+    return open()
+  elseif renamed(path, cut, system) then
+    unclear = true
+  elseif not require("lib.nvim.fs.open.is_program").path(path, system) then
     return open()
   end
   local real = stat and uv.fs_realpath(program)
@@ -268,8 +295,7 @@ local function ask_program(path, open, warn, system, computer_only)
   if real and literal.normalize(real) ~= literal.normalize(full) then
     names = names .. "\nwhich is\n" .. vim.fn.strtrans(real)
   end
-  local question = unclear
-      and "It is not clear what this address names, it may be a program:\n%s\nOpen it?"
+  local question = unclear and "It is not clear what this names, it may be a program:\n%s\nOpen it?"
     or "The system runs this file instead of showing it:\n%s\nStart it?"
   return ask(
     question:format(names),
@@ -322,7 +348,7 @@ return function(path, open, warn, opts)
   end
   local host = other_computer(path, opts, system, cut)
   if not host then
-    return ask_program(path, open, warn, system, opts.computer_only)
+    return ask_program(path, open, warn, system, opts.computer_only, cut)
   end
   local names = vim.fn.strtrans(path)
   local computer = host ~= "" and vim.fn.strtrans(host) or "(its name is not clear)"
@@ -337,7 +363,7 @@ return function(path, open, warn, opts)
     warn,
     function()
       -- whether it is a program shows only now
-      ask_program(path, open, warn, system, opts.computer_only)
+      ask_program(path, open, warn, system, opts.computer_only, cut)
     end
   )
 end

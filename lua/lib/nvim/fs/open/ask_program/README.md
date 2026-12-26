@@ -63,3 +63,6 @@ Any other address (`https:`, `mailto:`) is passed through.
 A `url:` in front of a path or address is taken off before both questions: the handler of Windows does the same
 and opens what is left. Outside Windows and WSL a file that is there under the whole name (`url:run`) is judged as
 that file.
+
+On Windows and from WSL, a path with `%NAME%` in it and a name without an extension behind `url:` (`url:calc`) are
+asked about as unclear: what Windows makes of them cannot be said here.
