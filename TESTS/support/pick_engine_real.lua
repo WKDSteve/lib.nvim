@@ -658,5 +658,8 @@ return function(H, name)
   elseif not missing then
     run(engine, dirs)
   end
-  ok(not (ci and missing), ("the engine %s is required and there: %s"):format(name, missing or "yes"))
+  ok(
+    not (ci and missing),
+    ("the engine %s is required and there: %s"):format(name, missing or "yes")
+  )
 end
