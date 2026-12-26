@@ -41,6 +41,13 @@ return function(H)
       answerable()
       press("<CR>")
       eq(started, 0, "<CR> is no")
+      -- the moment without answers was seen above; the later questions need only a short one
+      local confirm = require("lib.nvim.ui.kit.confirm")
+      local grace = confirm.ASK_HOTKEY_GRACE_MS
+      confirm.ASK_HOTKEY_GRACE_MS = 20
+      H.after_spec(function()
+        confirm.ASK_HOTKEY_GRACE_MS = grace
+      end)
 
       eq(ask_program(path, open), nil)
       answerable()

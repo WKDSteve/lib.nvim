@@ -7,6 +7,15 @@ return function(H)
   local ask_program = require("lib.nvim.fs.open.ask_program")
   local foreign_host = require("lib.nvim.fs.foreign_host")
 
+  -- How long a question takes no answer is not what this spec is about (ui_kit_ask_grace_spec is): a short moment,
+  -- which `press` still waits out.
+  local confirm = require("lib.nvim.ui.kit.confirm")
+  local grace = confirm.ASK_HOTKEY_GRACE_MS
+  confirm.ASK_HOTKEY_GRACE_MS = 20
+  H.after_spec(function()
+    confirm.ASK_HOTKEY_GRACE_MS = grace
+  end)
+
   local looks, opened, uis = {}, 0, { {} }
   local function open()
     opened = opened + 1
