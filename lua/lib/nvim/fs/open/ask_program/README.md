@@ -58,4 +58,5 @@ program just agreed to is answered already.
 Any other address (`https:`, `mailto:`) is passed through.
 
 A `url:` in front of a path or address is taken off before both questions: the handler of Windows does the same
-and opens what is left.
+and opens what is left. Outside Windows and WSL a file that is there under the whole name (`url:run`) is judged as
+that file.
