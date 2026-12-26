@@ -78,13 +78,11 @@ local function spawn_opts(ropts)
     return ropts
   end
   local out = vim.tbl_extend("force", {}, ropts or {})
-  local env = vim.tbl_extend("force", {}, out.env or {})
+  local removed = {}
   for _, name in ipairs(names) do
-    if env[name] == nil then
-      env[name] = false
-    end
+    removed[name] = false
   end
-  out.env = env
+  out.env = require("lib.nvim.cross.run.env").overlay(removed, out.env or {})
   return out
 end
 
@@ -726,7 +724,7 @@ local function net_ropts(opts)
   end
   return {
     timeout_ms = ms,
-    env = vim.tbl_extend("force", { GIT_TERMINAL_PROMPT = "0" }, opts.env or {}),
+    env = require("lib.nvim.cross.run.env").overlay({ GIT_TERMINAL_PROMPT = "0" }, opts.env or {}),
   }
 end
 
@@ -1137,7 +1135,7 @@ end
 ---@param ropts Lib.RunArgv.Opts
 ---@return Lib.RunArgv.Opts
 local function with_pathspec_env(ropts)
-  ropts.env = vim.tbl_extend("keep", ropts.env or {}, PATHSPEC_ENV)
+  ropts.env = require("lib.nvim.cross.run.env").overlay(PATHSPEC_ENV, ropts.env or {})
   return ropts
 end
 

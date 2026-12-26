@@ -59,7 +59,7 @@ local function resolve_env(opts)
     build_opts = vim.tbl_extend(
       "force",
       build_opts,
-      { vars = vim.tbl_extend("force", opts.env, build_opts.vars or {}) }
+      { vars = require("lib.nvim.cross.run.env").overlay(opts.env, build_opts.vars or {}) }
     )
   end
 

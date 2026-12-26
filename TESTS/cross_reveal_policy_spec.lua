@@ -109,7 +109,14 @@ return function(H)
     local argv = started("windows", 'C:\\no"such', nil, nil, { pwsh = true })
     local function under(policy)
       return vim
-        .system(argv, { text = true, timeout = 90000, env = { PSExecutionPolicyPreference = policy } })
+        .system(argv, {
+          text = true,
+          timeout = 90000,
+          env = require("lib.nvim.cross.run.env").spelled(
+            { PSExecutionPolicyPreference = policy },
+            vim.uv.os_environ()
+          ),
+        })
         :wait()
     end
     local ran = under("RemoteSigned")

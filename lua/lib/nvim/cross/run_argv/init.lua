@@ -505,8 +505,10 @@ M._windows_names = nil
 --- inherited one without those names, with `clear_env`. `vim.system` alone can
 --- only add or replace a variable, never take one away. Uses
 --- `uv.os_environ()`, so it also works in a fast event. Windows names are
---- case-insensitive (`Path` and `PATH` are one variable), so a removal there
---- matches any spelling.
+--- case-insensitive (`Path` and `PATH` are one variable): a name takes the
+--- spelling the inherited environment has (`cross.run.env.spelled`), else the
+--- child would get both entries, and two names of `env` that differ in case
+--- only are an error.
 ---@param env table<string, string|false>|nil
 ---@return table<string, string>|nil env
 ---@return boolean|nil clear_env
@@ -514,6 +516,8 @@ function M._resolve_env(env)
   if env == nil then
     return nil, nil
   end
+  local windows = M._windows_names == nil and IS_WIN or M._windows_names
+  env = require("lib.nvim.cross.run.env").spelled(env, uv.os_environ(), windows)
   local drop = {}
   for name, value in pairs(env) do
     if value == false then
@@ -523,7 +527,6 @@ function M._resolve_env(env)
   if #drop == 0 then
     return env, nil
   end
-  local windows = M._windows_names == nil and IS_WIN or M._windows_names
   local function same(a, b)
     if windows then
       return a:upper() == b:upper()

@@ -89,6 +89,64 @@ local function env_path_key(env)
   return "PATH"
 end
 
+---Under Windows one variable has many spellings (`Path`, `PATH`), but `vim.system` merges the names of `env` as they
+---are written: an override in another spelling than the inherited one gives the child both entries, and which of them
+---it reads is chance. So the overrides take the spelling `base` has, every one of them if `base` has several. Elsewhere
+---the names are different variables and `overrides` comes back as it is.
+---
+---Two overrides that differ in upper and lower case only are an error: a table has no order, so neither is the later
+---one, and picking one would hide the mistake.
+---@param overrides table<string, any>  name to value; a value of `false` (a removal) is kept as such
+---@param base table<string, any>  the environment the overrides go on top of
+---@param windows? boolean  default: whether this is Windows
+---@return table<string, any> overrides  the same table when no name changes
+function M.spelled(overrides, base, windows)
+  if windows == nil then
+    windows = is_windows()
+  end
+  if not windows then
+    return overrides
+  end
+  local inherited = {} ---@type table<string, string[]>
+  for name in pairs(base) do
+    local key = name:upper()
+    inherited[key] = inherited[key] or {}
+    table.insert(inherited[key], name)
+  end
+  local out, seen, changed = {}, {}, false
+  for name, value in pairs(overrides) do
+    local key = name:upper()
+    if seen[key] then
+      local a, b = name, seen[key]
+      if b < a then
+        a, b = b, a
+      end
+      error(("env: %q and %q are one variable under Windows"):format(a, b), 2)
+    end
+    seen[key] = name
+    local names = inherited[key]
+    if names then
+      for _, spelling in ipairs(names) do
+        out[spelling] = value
+      end
+      changed = changed or #names > 1 or names[1] ~= name
+    else
+      out[name] = value
+    end
+  end
+  return changed and out or overrides
+end
+
+---`upper` on top of `lower`, both tables of environment variables: a name of `upper` wins over every spelling of it in
+---`lower` (under Windows, see `M.spelled`).
+---@param lower table<string, any>
+---@param upper table<string, any>
+---@param windows? boolean
+---@return table<string, any>
+function M.overlay(lower, upper, windows)
+  return vim.tbl_extend("force", lower, M.spelled(upper, lower, windows))
+end
+
 --- Environment variables that carry desktop-session / keyring / agent state —
 --- the ones whose absence makes an authenticated CLI report "not logged in"
 --- even though the credential is still valid in the keyring.
@@ -436,11 +494,7 @@ function M.build(opts)
 
   env[env_path_key(env)] = M.path(vim.tbl_extend("force", opts, { base = env }))
 
-  for k, v in pairs(opts.vars or {}) do
-    env[k] = v
-  end
-
-  return env
+  return M.overlay(env, opts.vars or {})
 end
 
 ---Build the completed environment as an array of `"KEY=VALUE"` strings,
@@ -477,7 +531,7 @@ function M.apply(spawn_opts, opts)
   local out = vim.tbl_extend("force", {}, spawn_opts or {})
   local build_opts = vim.tbl_extend("force", {}, opts or {})
   if type(out.env) == "table" then
-    build_opts.vars = vim.tbl_extend("force", out.env, build_opts.vars or {})
+    build_opts.vars = M.overlay(out.env, build_opts.vars or {})
   end
   out.env = M.build(build_opts)
   return out
