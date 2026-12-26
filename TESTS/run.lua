@@ -530,6 +530,8 @@ local specs = {
 ---@param s string
 local function say(s)
   io.stdout:write(s, "\n")
+  -- into a file the output is buffered: a run that is killed would lose what it had to say
+  io.stdout:flush()
 end
 
 -- Spec files named on the command line run alone (`nvim ... -l TESTS/run.lua tree_spec.lua`): the
@@ -616,11 +618,37 @@ local function record(verdict)
   end
 end
 
+-- Under CI (or with LIB_TESTS_PROGRESS=1) every spec is named before it runs, with the time and the free memory, and
+-- has a time limit: a job that hangs says where. The limit ends the run only while a spec lets the event loop turn
+-- (`vim.wait`, `:wait()`), which is where a spec waits; a call that blocks in C is left to the limit of the job.
+local progress = not vim.tbl_contains({ "", "0", "false" }, outer_env.CI or "")
+  or outer_env.LIB_TESTS_PROGRESS == "1"
+local limit_ms = (tonumber(outer_env.LIB_TESTS_SPEC_TIMEOUT) or 300) * 1000
+local watchdog = progress and vim.uv.new_timer() or nil
+
 local failed = {}
 for _, name in ipairs(specs) do
+  if watchdog then
+    say(
+      ("run   %s  %s  %d MB free"):format(
+        name,
+        os.date("!%H:%M:%S"),
+        math.floor(vim.uv.get_free_memory() / 1048576)
+      )
+    )
+    vim.uv.update_time()
+    watchdog:start(limit_ms, 0, function()
+      say(("FAIL  %s\n      not over after %d s: the run ends here"):format(name, limit_ms / 1000))
+      os.exit(124)
+    end)
+    watchdog:unref()
+  end
   local run = dofile(dir .. name)
   local ok, err = pcall(run, H)
   H.run_after_spec()
+  if watchdog then
+    watchdog:stop()
+  end
   if ok then
     say(("ok    %s"):format(name))
   else

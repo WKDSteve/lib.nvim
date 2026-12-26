@@ -136,8 +136,13 @@ jobs:
           limit=""
           command -v timeout >/dev/null && limit="timeout -k 30 1200"
           rc=0
-          $limit nvim -n -i NONE --headless -u NONE -l TESTS/run.lua >"$log" 2>&1 || rc=$?
-          cat "$log"
+          : >"$log"
+          # shown while it grows, by a process of the step's own: a run that hangs has said where it is
+          tail -n +1 -f "$log" &
+          show=$!
+          $limit nvim -n -i NONE --headless -u NONE -l TESTS/run.lua >>"$log" 2>&1 || rc=$?
+          sleep 3
+          kill "$show" 2>/dev/null || true
           exit $rc
         env:
           # a missing picker engine fails here; suites that run this repo elsewhere skip it
