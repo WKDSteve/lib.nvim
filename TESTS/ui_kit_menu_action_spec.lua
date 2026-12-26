@@ -263,7 +263,7 @@ return function(H)
     )
     eq(warned(), "", "... warns about nothing")
   end)
-  pcall(vim.fn.jobstop, chan)
+  dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
   assert(done, err)
 
   -- ── without a main loop: the timer ───────────────────────────────────────

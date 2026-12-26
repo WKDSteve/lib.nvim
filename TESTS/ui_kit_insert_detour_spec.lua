@@ -248,6 +248,6 @@ return function(H)
     eq(s.mode, "i", "a compare opened from Insert mode is in Insert mode")
   end)
 
-  pcall(vim.fn.jobstop, chan)
+  dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
   assert(done, err)
 end

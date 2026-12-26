@@ -41,25 +41,58 @@ SUITE_CWD=$(cygpath -w "$PWD")
 start='
 (Get-Date).ToString("o") | Set-Content -Path (Join-Path $env:SUITE_OUT since)
 $line = "/d /c call " + [char]34 + $env:SUITE_CMD_FILE + [char]34
-(Start-Process -FilePath cmd.exe -ArgumentList $line -WorkingDirectory $env:SUITE_CWD -WindowStyle Hidden -PassThru).Id
+$suite = Start-Process -FilePath cmd.exe -ArgumentList $line -WorkingDirectory $env:SUITE_CWD -WindowStyle Hidden -PassThru
+# the suite and everything above it: a child that gets one of these pids, or the pid of a parent that is gone, is what a
+# tree kill of Neovim reaches the suite through
+$all = @{}
+foreach ($p in Get-CimInstance Win32_Process) { $all[[int]$p.ProcessId] = $p }
+$at = [int]$suite.Id
+$chain = @()
+while ($all.ContainsKey($at) -and $chain.Count -lt 16) {
+  $p = $all[$at]
+  $chain += "{0} pid={1} parent={2} since={3:HH:mm:ss}" -f $p.Name, $p.ProcessId, $p.ParentProcessId, $p.CreationDate
+  $at = [int]$p.ParentProcessId
+}
+$chain | Set-Content -Path (Join-Path $env:SUITE_OUT chain.txt)
+$suite.Id | Set-Content -Path (Join-Path $env:SUITE_OUT pid)
+$suite.WaitForExit()
 '
 # shellcheck disable=SC2016
 list='
 $since = [datetime]::Parse((Get-Content (Join-Path $env:SUITE_OUT since)), $null, [Globalization.DateTimeStyles]::RoundtripKind)
 $all = Get-CimInstance Win32_Process
-$names = @{}
-foreach ($p in $all) { $names[[int]$p.ProcessId] = $p.Name }
-$all | Where-Object { $_.CreationDate -ge $since -and $_.ProcessId -ne $PID } | ForEach-Object {
-  "{0} pid={1} parent={2} ({3}) since={4:HH:mm:ss} mem={5}MB {6}" -f $_.Name, $_.ProcessId, $_.ParentProcessId,
-    $names[[int]$_.ParentProcessId], $_.CreationDate, [int]($_.WorkingSetSize / 1MB), $_.CommandLine
+$byId = @{}
+foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }
+# SUITE_LIST_ALL: everything, not only what is new since the suite started
+$all | Where-Object { ($env:SUITE_LIST_ALL -or $_.CreationDate -ge $since) -and $_.ProcessId -ne $PID } | ForEach-Object {
+  $parent = $byId[[int]$_.ParentProcessId]
+  # a parent younger than its child is another process that got the pid of the real parent
+  $mark = if (-not $parent) { " PARENT-GONE" } elseif ($parent.CreationDate -gt $_.CreationDate) { " PARENT-PID-REUSED" } else { "" }
+  "{0} pid={1} parent={2} ({3}){4} since={5:HH:mm:ss} mem={6}MB {7}" -f $_.Name, $_.ProcessId, $_.ParentProcessId,
+    $parent.Name, $mark, $_.CreationDate, [int]($_.WorkingSetSize / 1MB), $_.CommandLine
 }
 '
 
-pid=$(powershell.exe -NoProfile -NonInteractive -Command "${start//\"/\'}" | tr -dc '0-9')
+# PowerShell stays as long as the suite runs: a `jobstop` of Neovim on Windows ends every process whose parent pid is
+# the stopped one's, and a child Neovim that got the pid of a parent that is gone would take the suite with it.
+rm -f "$out/pid"
+powershell.exe -NoProfile -NonInteractive -Command "${start//\"/\'}" >"$out/start.log" 2>&1 </dev/null &
+starter=$!
+pid=
+while [ -z "$pid" ] && kill -0 "$starter" 2>/dev/null; do
+  sleep 1
+  [ -f "$out/pid" ] && pid=$(tr -dc '0-9' <"$out/pid")
+done
+[ -z "$pid" ] && [ -f "$out/pid" ] && pid=$(tr -dc '0-9' <"$out/pid")
 if [ -z "$pid" ]; then
   echo "::error::the suite did not start"
+  cat "$out/start.log"
   exit 1
 fi
+
+echo "--- the suite and its parents at the start ---"
+cat "$out/chain.txt"
+echo "---"
 
 shown=0
 show() {
@@ -89,6 +122,9 @@ while [ -z "$rc" ]; do
   show
   if [ -f "$exitfile" ]; then
     rc=$(tr -dc '0-9-' <"$exitfile")
+  elif ! kill -0 "$starter" 2>/dev/null && sleep 2 && [ ! -f "$exitfile" ]; then
+    echo "::error::the suite ended without saying its exit code"
+    rc=1
   elif [ "$SECONDS" -ge "$limit" ]; then
     echo "::error::the suite did not end within $limit s"
     rc=124
@@ -117,6 +153,12 @@ list_processes() {
   timeout 60 powershell.exe -NoProfile -NonInteractive -Command "$list" | tee "$out/processes.txt"
   echo "--- end of the list ---"
 }
+
+# 15 is what a tree kill of Neovim leaves (`jobstop`): list everything then, with its parents
+if [ "$rc" = 15 ]; then
+  echo "::error::the suite was ended from outside (exit code 15)"
+  export SUITE_LIST_ALL=1
+fi
 
 # A suite that was ended is listed first, to name what it was doing, and killed even when the list does not come.
 list_processes

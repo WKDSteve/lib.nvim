@@ -57,7 +57,7 @@ function T.new(lib_root)
   end
 
   function child.stop()
-    pcall(vim.fn.jobstop, chan)
+    dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
   end
 
   child.lua(

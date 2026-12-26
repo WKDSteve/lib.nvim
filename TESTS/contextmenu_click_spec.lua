@@ -177,7 +177,7 @@ return function(H)
     vim.rpcrequest(chan, "nvim_input", "<F9>")
     eq(lua("return _G.ASKED"), "nil@1", "a keyboard trigger")
   end)
-  vim.fn.jobstop(chan)
+  dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
   if not done then
     error(err, 0)
   end

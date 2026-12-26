@@ -185,6 +185,7 @@ local specs = {
   "run_argv_spec.lua",
   "run_spec.lua",
   "spec_limit_spec.lua",
+  "stop_child_spec.lua",
   "cross_run_shell_args_spec.lua",
   "spawn_env_spec.lua",
   "async_spec.lua",

@@ -146,7 +146,7 @@ return function(H)
     click_yes()
     eq(answers(), "Yes", "a click too")
   end)
-  vim.fn.jobstop(chan)
+  dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
   if not passed then
     error(err, 0)
   end

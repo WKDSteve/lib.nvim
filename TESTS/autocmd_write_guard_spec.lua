@@ -67,7 +67,7 @@ return function(H)
         or ""
       return vim.fn.readfile(file)[1], text, is_alive
     end)
-    pcall(vim.fn.jobstop, chan)
+    dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
     if not passed then
       error(disk, 0)
     end

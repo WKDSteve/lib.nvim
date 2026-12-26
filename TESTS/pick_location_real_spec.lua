@@ -601,7 +601,7 @@ return function(H)
         eq(#lua("return _G.LOG"), 1, "a list that was replaced stays over")
       end
     end)
-    vim.fn.jobstop(chan)
+    dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/support/stop_child.lua")(chan)
     vim.fn.delete(home, "rf")
     if not done then
       error(err, 0)

@@ -630,7 +630,9 @@ return function(H, name)
       end
     end)
     -- it is over before the spec is: a Neovim that still runs holds its folder
-    vim.fn.jobstop(chan)
+    dofile(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)) .. "/../support/stop_child.lua")(
+      chan
+    )
     vim.fn.jobwait({ chan }, 10000)
     vim.fn.delete(home, "rf")
     if not done then
