@@ -93,6 +93,30 @@ return function(H)
       end
     end
   end
+  -- the same in front of `url:` alone: what is behind it may be a program or a share
+  for _, system in ipairs({ "windows", "wsl" }) do
+    for _, target in ipairs({
+      '"url:calc',
+      '"url:\\\\lib-far\\x',
+      "<url:calc",
+      bom .. "url:calc",
+      "url:<url:calc",
+    }) do
+      local question, opened = run(target, system)
+      H.ok(
+        question:find("not clear", 1, true),
+        system .. " asked as unclear: " .. target .. " " .. question
+      )
+      eq(opened, 0, system .. " not opened on no: " .. target)
+    end
+    eq(
+      (run('"url:calc', system, { computer_only = true })),
+      "",
+      system .. " a browser runs nothing"
+    )
+  end
+  eq((run('"url:calc', "other")), "", "other: a name like any other")
+
   local question = run('"file:///C:/lib-none/calc.exe', "other")
   H.ok(not question:find("not clear", 1, true), "other: a quote is part of a name: " .. question)
 

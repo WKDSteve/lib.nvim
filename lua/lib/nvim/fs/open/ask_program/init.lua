@@ -314,6 +314,9 @@ local function ask_program(path, open, warn, system, computer_only, cut)
     return open()
   elseif computer_only then
     return open()
+  elseif system ~= "other" and path:lower():find("^[^a-z]+url:") then
+    -- `url:` behind a quote and the like: a handler that drops those opens what is behind it, a program or a share
+    unclear = true
   elseif renamed(path, cut, system) then
     unclear = true
   elseif not require("lib.nvim.fs.open.is_program").path(path, system) then
