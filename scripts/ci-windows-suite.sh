@@ -100,7 +100,10 @@ while [ -z "$rc" ]; do
     else
       if [ $((SECONDS - said)) -ge 30 ]; then
         said=$SECONDS
-        echo "[$SECONDS s] free memory $((free / 1024)) MB, $(tasklist //nh | wc -l) processes"
+        # its own limit: a count that does not come must not keep the step from its limit and its memory watch
+        # (`tasklist` took a minute on a full machine)
+        count=$(timeout 15 powershell.exe -NoProfile -NonInteractive -Command '(Get-Process).Count' | tr -dc '0-9')
+        echo "[$SECONDS s] free memory $((free / 1024)) MB, ${count:-?} processes"
       fi
       sleep 2
     fi
