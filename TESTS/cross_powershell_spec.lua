@@ -1,6 +1,7 @@
 -- TESTS/cross_powershell_spec.lua — lib.nvim.cross.powershell
 
 return function(H)
+  local ok = H.ok
   local eq = H.eq
   local escape = require("lib.nvim.cross.powershell").escape_single
 
@@ -18,12 +19,20 @@ return function(H)
   eq(escape("'\226\128\153'"), "''\226\128\153\226\128\153''", "a mix is doubled quote by quote")
   eq(select("#", escape("x")), 1, "a single return value")
 
-  local inline = require("lib.nvim.cross.powershell").inline
-  eq(
-    inline("param($A, [switch]$B)", { { "A", "it's" }, { "B", true } }),
-    "& {\nparam($A, [switch]$B)\n} -A 'it''s' -B",
-    "inline: values are quoted, a switch has none"
+  local refused = require("lib.nvim.cross.powershell").is_policy_refusal
+  ok(
+    refused("... see about_Execution_Policies at https:/go.microsoft.com/..."),
+    "refusal: the help topic"
   )
+  ok(
+    refused("+ CategoryInfo : SecurityError: (:) [], PSSecurityException"),
+    "refusal: the exception"
+  )
+  ok(
+    not refused("Access to the path is denied.\n + FullyQualifiedErrorId : UnauthorizedAccess"),
+    "an access error of a script is no refusal"
+  )
+  ok(not refused(nil), "no stderr is no refusal")
 
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
     local name = "x\226\128\153; Write-Output INJECTED; \226\128\153"

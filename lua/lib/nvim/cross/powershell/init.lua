@@ -1,5 +1,5 @@
 ---@module 'lib.nvim.cross.powershell'
---- Escaping for text spliced into a PowerShell script, and a script file as the text of `-Command`.
+--- Escaping for text spliced into a PowerShell script, and telling a refusal of the execution policy.
 ---
 --- PowerShell's tokenizer treats not only the ASCII `'` but also U+2018 to
 --- U+201B (the typographic single quotes) as single-quote characters, both to
@@ -22,22 +22,15 @@ function M.escape_single(s)
   return escaped
 end
 
---- The text for `-Command` that runs `script`, the content of a script file that begins with its `param(...)`, with
---- `params`. Text on the command line runs under every execution policy; `-File` is refused where the policy of the
---- machine allows no unsigned script. A command line of Windows ends at 32767 characters.
----@param script string
----@param params { [1]: string, [2]: string|true }[]  Name and value; `true` is a switch.
----@return string
-function M.inline(script, params)
-  local args = {}
-  for _, param in ipairs(params) do
-    local value = param[2]
-    args[#args + 1] = "-" .. param[1]
-    if type(value) == "string" then
-      args[#args + 1] = "'" .. M.escape_single(value) .. "'"
-    end
-  end
-  return "& {\n" .. script .. "\n} " .. table.concat(args, " ")
+--- Whether `stderr` of `powershell -File <script>` says that the execution policy refused the script. lib.nvim does
+--- not pass `-ExecutionPolicy Bypass`, so under `Restricted` or `AllSigned` this is what happens. The id of Windows
+--- PowerShell and the help topic every version names are the same in every language.
+---@param stderr string|nil
+---@return boolean
+function M.is_policy_refusal(stderr)
+  stderr = stderr or ""
+  return stderr:find("about_Execution_Policies", 1, true) ~= nil
+    or stderr:find("PSSecurityException", 1, true) ~= nil
 end
 
 return M

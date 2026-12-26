@@ -13,8 +13,8 @@
 ---   Windows → win_reveal.ps1, which runs explorer.exe /select,"<path>" (file,
 ---             reveal) or explorer.exe <dir> and then RAISES the resulting
 ---             window (see below)
----   WSL     → the same script via powershell.exe, after converting the
----             target with `wslpath -w`
+---   WSL     → the same script via powershell.exe, after converting both the
+---             target and the script path with `wslpath -w`
 ---   macOS   → open -R <file> / open <dir>; open -R for a bundle (`X.app`), which `open` would start
 ---   Linux   → the first available manager on PATH. Revealing a FILE only
 ---             uses a manager known to select it (nautilus, nemo, dolphin,
@@ -91,7 +91,7 @@ local function to_win_sep(path)
 end
 
 ---@internal
----The text of win_reveal.ps1, which ships next to this file.
+---Absolute path of win_reveal.ps1, which ships next to this file.
 ---Resolved from this chunk's own source rather than `nvim_get_runtime_file`
 ---so it also works when lib.nvim is loaded from outside 'runtimepath'.
 ---@return string|nil
@@ -101,7 +101,8 @@ local function win_script()
     return nil
   end
   local path = vim.fn.fnamemodify(source:sub(2), ":h") .. "/win_reveal.ps1"
-  return (require("lib.nvim.fs.read")(path))
+  local uv = vim.uv or vim.loop
+  return uv.fs_stat(path) and path or nil
 end
 
 ---@internal
@@ -133,24 +134,39 @@ end
 ---second or two, nothing ever waits on it, and if Neovim quits in that window
 ---there is no window left to raise.
 ---@param argv string[]
+---@param refused fun()  Called when the execution policy refused the script.
 ---@return boolean ok
 ---@return string|nil err
-local function spawn_helper(argv)
+local function spawn_helper(argv, refused)
+  local function ended(code, stderr)
+    if code ~= 0 and require("lib.nvim.cross.powershell").is_policy_refusal(stderr) then
+      vim.schedule(refused)
+    end
+  end
+
   if vim.system then
-    local ok, err = pcall(vim.system, argv, {})
+    local ok, err = pcall(vim.system, argv, { text = true }, function(res)
+      ended(res.code, res.stderr)
+    end)
     if not ok then
       return false, tostring(err)
     end
     return true, nil
   end
 
-  -- Neovim < 0.10. The empty handlers are load-bearing: they are what makes
+  -- Neovim < 0.10. The handlers are load-bearing: they are what makes
   -- jobstart set up the pipes the child needs.
+  local stderr = {}
   local jid = vim.fn.jobstart(argv, {
     stdout_buffered = true,
     stderr_buffered = true,
     on_stdout = function() end,
-    on_stderr = function() end,
+    on_stderr = function(_, data)
+      stderr = data
+    end,
+    on_exit = function(_, code)
+      ended(code, table.concat(stderr, "\n"))
+    end,
   })
   if jid <= 0 then
     return false, "jobstart failed"
@@ -174,17 +190,33 @@ local function win_reveal_argv(win_path, select, reuse, wsl)
     return nil
   end
 
-  local params = { { "Path", win_path } } ---@type { [1]: string, [2]: string|true }[]
+  local script_arg ---@type string|nil
+  if wsl then
+    -- powershell.exe is a Windows process: it cannot read the /mnt/... form.
+    script_arg = require("lib.nvim.cross.fs.wslpath").to_win(script)
+    if not script_arg then
+      return nil
+    end
+  else
+    script_arg = to_win_sep(script)
+  end
+
+  local argv = {
+    exe,
+    "-NoProfile",
+    "-NonInteractive",
+    "-File",
+    script_arg,
+    "-Path",
+    win_path,
+  }
   if select then
-    params[#params + 1] = { "Select", true }
+    argv[#argv + 1] = "-Select"
   end
   if reuse then
-    params[#params + 1] = { "Reuse", true }
+    argv[#argv + 1] = "-Reuse"
   end
-  -- The text of the script, not its file: a file is refused where the execution policy of the machine allows no
-  -- unsigned script, and Windows would have to reach a file of WSL first.
-  local text = require("lib.nvim.cross.powershell").inline(script, params)
-  return { exe, "-NoProfile", "-NonInteractive", "-Command", text }
+  return argv
 end
 
 ---@internal
@@ -218,6 +250,26 @@ local function linux_argv(path, file, want_select)
   end
 
   return fallback
+end
+
+---@internal
+---The bare `explorer.exe` call of WSL, without the helper.
+---@param win string      Windows path.
+---@param select boolean  Highlight a file inside its parent directory.
+---@return string[]|nil argv
+---@return string|nil err
+local function wsl_explorer_argv(win, select)
+  -- WSL quotes the argument itself, so the path cannot get its own quotes
+  -- (see explorer.lua). With a comma in it the folder is opened instead, by rundll32 when the
+  -- comma is in the path of the folder.
+  if select and win:find(",", 1, true) then
+    win = win:gsub("\\[^\\]*$", ""):gsub("^%a:$", "%0\\")
+    select = false
+  end
+  if win:find(",", 1, true) then
+    return require("lib.nvim.cross.open_default.windows").argv(win, true, true)
+  end
+  return { "explorer.exe", select and ("/select," .. win) or win }
 end
 
 ---Reveal `target` in the system file manager.
@@ -264,6 +316,7 @@ return function(target, opts)
 
   local cmd ---@type string[]|nil
   local via_helper = false ---@type boolean
+  local without_helper ---@type fun()|nil  opens the window when the helper was refused
 
   local reuse = opts.reuse == true
 
@@ -272,14 +325,18 @@ return function(target, opts)
     local win = to_win_sep(select and path or (file and parent_of(path) or path))
     cmd = win_reveal_argv(win, select, reuse, false)
     via_helper = cmd ~= nil
-    if not cmd then
-      -- No PowerShell: the window will open behind other windows, but it
-      -- opens.
+    local function bare()
       local explorer = require("lib.nvim.cross.reveal_in_fm.explorer")
       if select then
         return explorer.select(win)
       end
       return explorer.open(win)
+    end
+    without_helper = bare
+    if not cmd then
+      -- No PowerShell: the window will open behind other windows, but it
+      -- opens.
+      return bare()
     end
   elseif is_wsl then
     local unix_target = (file and not reveal) and parent_of(path) or path
@@ -295,22 +352,17 @@ return function(target, opts)
       local select = file and reveal
       cmd = win_reveal_argv(win, select, reuse, true)
       via_helper = cmd ~= nil
-      if not cmd then
-        -- WSL quotes the argument itself, so the path cannot get its own quotes
-        -- (see explorer.lua). With a comma in it the folder is opened instead, by rundll32 when the
-        -- comma is in the path of the folder.
-        if select and win:find(",", 1, true) then
-          win = win:gsub("\\[^\\]*$", ""):gsub("^%a:$", "%0\\")
-          select = false
+      without_helper = function()
+        local argv = wsl_explorer_argv(win, select)
+        if argv then
+          run.run_detached(argv)
         end
-        if win:find(",", 1, true) then
-          local err
-          cmd, err = require("lib.nvim.cross.open_default.windows").argv(win, true, true)
-          if not cmd then
-            return false, err
-          end
-        else
-          cmd = { "explorer.exe", select and ("/select," .. win) or win }
+      end
+      if not cmd then
+        local err
+        cmd, err = wsl_explorer_argv(win, select)
+        if not cmd then
+          return false, err
         end
       end
     end
@@ -332,7 +384,14 @@ return function(target, opts)
   end
 
   if via_helper then
-    return spawn_helper(cmd)
+    return spawn_helper(cmd, function()
+      require("lib.nvim.notify").create("[lib.nvim.cross.reveal_in_fm]").warn(
+        "PowerShell refused win_reveal.ps1 (execution policy, not bypassed): the window may open behind others"
+      )
+      if without_helper then
+        without_helper()
+      end
+    end)
   end
   return run.run_detached(cmd)
 end

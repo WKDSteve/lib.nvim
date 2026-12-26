@@ -65,6 +65,11 @@ than any change in this module.
 `AppActivate` uses internally — applied to a handle looked up directly
 instead of a guessed window title.
 
+The script is run with `-File` and without `-ExecutionPolicy Bypass`. Where the
+execution policy of the machine refuses it (`Restricted`, `AllSigned`, or
+`RemoteSigned` for a script on a network path such as the one of WSL), the
+module warns and opens the window with the plain `explorer.exe` call below.
+
 If PowerShell or the script cannot be found, the module falls back to the
 plain `explorer.exe` spawn: a window behind other windows still beats no
 window. For a file that is [`explorer.lua`](explorer.lua), which hands over
