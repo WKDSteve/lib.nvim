@@ -36,7 +36,7 @@ local function lines(path)
   end
   local text = f:read("*a")
   f:close()
-  return vim.split(text, "\n", { trimempty = true })
+  return vim.split((text:gsub("\r", "")), "\n", { trimempty = true })
 end
 if lines(lib .. "/findings.txt")[1] == "broken" then
   os.exit(3)
@@ -78,6 +78,8 @@ io.stdout:write(vim.json.encode({ checks = checks }))
   write(lib .. "/scripts/check_consumers.lua", script)
   write(lib .. "/findings.txt", "")
   git(lib, "init", "-q")
+  -- as on a hosted Windows runner: the export then has CRLF line ends, whatever this machine is set to
+  git(lib, "config", "core.autocrlf", "true")
   git(lib, "add", "-A")
   git(lib, "commit", "-qm", "base")
   git(lib, "tag", "base")
