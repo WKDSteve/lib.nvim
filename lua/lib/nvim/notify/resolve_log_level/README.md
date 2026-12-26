@@ -7,5 +7,5 @@ to `vim.log.levels.WARN`).
   outside that range it falls back to `default`.
 - A `string` is matched case-insensitively against `TRACE`, `DEBUG`, `INFO`,
   `WARN`, `ERROR`, `OFF`; an unrecognized name falls back to `default`.
-- Any other type (including a table, e.g. a `vim.log.levels.*` value passed by
-  accident instead of the plain number) falls back to `default`.
+- Any other type (for example the whole `vim.log.levels` table passed by
+  accident instead of one of its numbers) falls back to `default`.
