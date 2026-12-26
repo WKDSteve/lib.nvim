@@ -45,13 +45,27 @@ local function joinpath(windows, dir, name)
   return (path:gsub(windows and "[/\\][/\\]*" or "//+", "/"))
 end
 
----What the walk can run on. Neovim 0.13 takes `dirname` from `fnamemodify(":h")`: on Windows a share is then its
----own parent, before it the walk could go on above the share. Elsewhere both give the same for these paths.
+---What the walk can run on. Neovim 0.13 takes `dirname` from `fnamemodify(":h")`, which differs at the top: on
+---Windows a share is its own parent (before, the walk could go on above it), elsewhere all slashes a path starts with
+---stay (the parent of `//server` is `//`, before it `/`).
 local ELSEWHERE = {
-  windows = false,
-  dirname = function(file)
-    return dirname_lua(false, file)
-  end,
+  {
+    name = "elsewhere up to 0.12",
+    windows = false,
+    dirname = function(file)
+      return dirname_lua(false, file)
+    end,
+  },
+  {
+    name = "elsewhere from 0.13",
+    windows = false,
+    dirname = function(file)
+      if file:find("^//+[^/]*$") then
+        return file:match("^/+")
+      end
+      return dirname_lua(false, file)
+    end,
+  },
 }
 local WINDOWS = {
   {
@@ -188,15 +202,18 @@ return function(H)
     )
   end
 
-  same(
-    asked(H, ELSEWHERE, function()
-      find_upward_dir({ ".git" }, "//server/share/x")
-    end),
-    { "//server/share/x/.git", "//server/share/.git", "//server/.git", "/.git" },
-    "elsewhere the walk goes on to the root, as it did"
-  )
+  for _, system in ipairs(ELSEWHERE) do
+    same(
+      asked(H, system, function()
+        find_upward_dir({ ".git" }, "//server/share/x")
+      end),
+      { "//server/share/x/.git", "//server/share/.git", "//server/.git", "/.git" },
+      system.name .. ": the walk goes on to the root, as it did"
+    )
+  end
 
   -- ── the stand-ins are what the system here does ────────────────────────────
+  local at = vim.fn.has("nvim-0.13") == 1 and 2 or 1 -- the stand-in of this Neovim
   if package.config:sub(1, 1) == "\\" then
     ---@param path string
     local function bare(path)
@@ -216,16 +233,13 @@ return function(H)
     end
     local share = "//server/share"
     local above = bare(vim.fs.dirname(share))
-    H.ok(
-      above == bare(WINDOWS[1].dirname(share)) or above == bare(WINDOWS[2].dirname(share)),
-      "dirname here, of a share: " .. above
-    )
+    eq(above, bare(WINDOWS[at].dirname(share)), "dirname here, of a share")
     eq(vim.fs.joinpath(share, ".git"), joinpath(true, share, ".git"), "joinpath here")
   else
     for _, start in ipairs({ "//server/share/x/y", "//server/share/", "/a/b" }) do
       local path = start
       repeat
-        local parent = ELSEWHERE.dirname(path)
+        local parent = ELSEWHERE[at].dirname(path)
         eq(vim.fs.dirname(path), parent, "dirname here, " .. vim.inspect(path))
         eq(vim.fs.joinpath(path, ".git"), joinpath(false, path, ".git"), "joinpath here")
         local done = parent == path
