@@ -256,7 +256,8 @@ function M.identity(path)
   if not stat then
     return nil
   end
-  local id = { type = stat.type, dev = stat.dev, ino = stat.ino }
+  -- `birthtime`: a file number of Windows arrives rounded, and another folder made there later can show the same one
+  local id = { type = stat.type, dev = stat.dev, ino = stat.ino, birthtime = stat.birthtime }
   if stat.type ~= "directory" then
     id.size, id.mtime = stat.size, stat.mtime
   end

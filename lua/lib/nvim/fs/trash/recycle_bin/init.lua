@@ -446,7 +446,9 @@ function M.settle(held, results)
   for i, h in pairs(held) do
     local here, keep = uv.fs_lstat(h.path), uv.fs_lstat(h.guard)
     local ok = results[i] ~= nil and results[i].ok
-    if here and here.ino == h.ino and here.dev == h.dev then
+    -- A held file that is still there has its own name and the guard. With one name left the guard is the last link,
+    -- and what lies at the path is another file whose rounded number looks the same: the guard is not removed then.
+    if here and here.ino == h.ino and here.dev == h.dev and not (keep and keep.nlink < 2) then
       -- not sure: only when it can be opened. After a timeout the program may still be at it, and take it yet.
       local late = results[i] ~= nil and results[i].late
       fate[i] = not late and (h.sure or opens(h)) and "untouched" or "unclear"

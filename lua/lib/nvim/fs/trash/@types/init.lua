@@ -16,6 +16,7 @@
 ---@field type string
 ---@field dev integer
 ---@field ino integer
+---@field birthtime? { sec: integer, nsec: integer }  A number alone may be rounded.
 ---@field size? integer  Not of a folder.
 ---@field mtime? { sec: integer, nsec: integer }  Not of a folder.
 
