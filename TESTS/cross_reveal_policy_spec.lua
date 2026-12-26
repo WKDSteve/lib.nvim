@@ -1,6 +1,6 @@
--- TESTS/cross_reveal_policy_spec.lua -- cross.reveal_in_fm hands win_reveal.ps1 to PowerShell as text: a script file is
--- refused where the execution policy allows no unsigned script. No window is opened: the spawn is replaced, and the one
--- real run is handed a path that the script refuses before it starts Explorer.
+-- TESTS/cross_reveal_policy_spec.lua -- cross.reveal_in_fm runs win_reveal.ps1 with -File and no policy switch; where
+-- the execution policy refuses it, it warns and opens the window without the helper. No window is opened: every spawn is
+-- replaced, and the real runs are handed a path that the script refuses before it starts Explorer.
 
 return function(H)
   local eq, ok = H.eq, H.ok
@@ -8,14 +8,23 @@ return function(H)
   local file = vim.fn.tempname() .. " it's.txt"
   vim.fn.writefile({ "x" }, file)
 
-  ---What `reveal(target)` starts as on `os_name` ("windows"|"wsl").
-  ---@return string[]
-  local function started(os_name, target, opts)
-    local ran
+  local explorer = require("lib.nvim.cross.reveal_in_fm.explorer")
+  local run = require("lib.nvim.cross.run")
+  local notify = require("lib.nvim.notify")
+
+  ---`reveal(target)` on `os_name` ("windows"|"wsl"), the helper ending with `result`.
+  ---@return string[] argv, table seen  What was started, what happened after it.
+  local function started(os_name, target, opts, result)
+    local argv
+    local seen = { bare = {}, warned = {} }
     local function platform(name)
       return function()
         return name == os_name
       end
+    end
+    local function bare(path)
+      seen.bare[#seen.bare + 1] = path
+      return true
     end
     local loaded = package.loaded
     H.with_patched(loaded, "lib.nvim.cross.platform.is_windows", platform("windows"), function()
@@ -26,45 +35,75 @@ return function(H)
           H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
             return "W:" .. path:gsub("/", "\\")
           end, function()
-            H.with_patched(vim, "system", function(argv)
-              ran = argv
+            H.with_patched(vim, "system", function(cmd, _, on_exit)
+              argv = cmd
+              if on_exit and result then
+                on_exit(result)
+              end
               return {}
             end, function()
-              ok(reveal(target, opts), os_name .. ": " .. target)
+              H.with_patched(explorer, "select", bare, function()
+                H.with_patched(run, "run_detached", function(cmd)
+                  return bare(cmd)
+                end, function()
+                  H.with_patched(notify, "create", function()
+                    return {
+                      warn = function(text)
+                        seen.warned[#seen.warned + 1] = text
+                      end,
+                    }
+                  end, function()
+                    ok(reveal(target, opts), os_name .. ": " .. target)
+                    vim.wait(200, function()
+                      return #seen.bare > 0
+                    end, 10)
+                  end)
+                end)
+              end)
             end)
           end)
         end)
       end)
     end)
-    return ran
+    return argv, seen
   end
 
+  local refusal = { code = 1, stderr = "... see about_Execution_Policies ..." }
   for os_name, exe in pairs({ windows = "powershell", wsl = "powershell.exe" }) do
-    local argv = started(os_name, file, { reuse = true })
+    local argv, seen = started(os_name, file, { reuse = true }, { code = 0, stderr = "" })
     eq(argv[1], exe, os_name .. ": the program")
     eq(
       table.concat(argv, " ", 2, 4),
-      "-NoProfile -NonInteractive -Command",
-      os_name .. ": no policy switch, no script file"
+      "-NoProfile -NonInteractive -File",
+      os_name .. ": no policy switch"
     )
-    eq(#argv, 5, os_name .. ": the text is one argument")
-    ok(argv[5]:find("AttachThreadInput", 1, true) ~= nil, os_name .. ": the text is the script")
-    ok(vim.endswith(argv[5], " it''s.txt' -Select -Reuse"), os_name .. ": path and switches")
-    ok(#argv[5] < 16000, os_name .. ": far from the end of a command line")
+    ok(argv[5]:find("win_reveal.ps1", 1, true), os_name .. ": the script file")
+    eq(argv[#argv - 1] .. argv[#argv], "-Select-Reuse", os_name .. ": the switches")
+    eq(#seen.bare + #seen.warned, 0, os_name .. ": a run that works says nothing")
+
+    local _, refused = started(os_name, file, nil, refusal)
+    eq(#refused.warned, 1, os_name .. ": a refusal is said")
+    eq(#refused.bare, 1, os_name .. ": and the window opens without the helper")
+
+    local _, broke = started(os_name, file, nil, { code = 1, stderr = "something else" })
+    eq(#broke.bare + #broke.warned, 0, os_name .. ": another failure is left alone")
   end
-  local folder = started("windows", vim.fs.dirname(file))
-  ok(not folder[5]:find("-Select$") and vim.endswith(folder[5], "'"), "a folder is not selected")
 
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
     local argv = started("windows", 'C:\\no"such')
-    local res = vim
-      .system(argv, { text = true, timeout = 90000, env = { PSExecutionPolicyPreference = "Restricted" } })
-      :wait()
-    eq(res.code, 1, "Restricted: the script ends itself")
+    local function under(policy)
+      return vim
+        .system(argv, { text = true, timeout = 90000, env = { PSExecutionPolicyPreference = policy } })
+        :wait()
+    end
+    local ran = under("RemoteSigned")
     ok(
-      (res.stderr or ""):find('refusing a path containing a double quote: C:\\no"such', 1, true)
-        ~= nil,
-      "Restricted: the script ran: " .. tostring(res.stderr)
+      (ran.stderr or ""):find('refusing a path containing a double quote: C:\\no"such', 1, true),
+      "RemoteSigned: the script ran: " .. tostring(ran.stderr)
+    )
+    ok(
+      require("lib.nvim.cross.powershell").is_policy_refusal(under("Restricted").stderr),
+      "Restricted: the refusal is recognized"
     )
   end
   vim.fn.delete(file)
