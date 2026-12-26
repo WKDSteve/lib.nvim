@@ -1,4 +1,7 @@
 ---@diagnostic disable: need-check-nil
+-- Three engines with about 40 steps each, and every start of fzf takes 1 to 21 s under Windows (about 5 min here,
+-- 160 s of it fzf-lua; the waits of the spec itself are under half a second a step):
+-- @timeout case=480000 file=480000
 -- TESTS/pick_location_real_spec.lua -- `location` of `lib.nvim.pick.list` on the real telescope.nvim, fzf-lua and
 -- snacks.nvim: the preview, and the engines' own keys for a split, a tab and the quickfix list. An embedded Neovim with
 -- an attached screen gets real keys, as in pick_engine_real_spec.lua; the same rules for an engine that is not there.
