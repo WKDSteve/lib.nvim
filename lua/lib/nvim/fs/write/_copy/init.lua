@@ -4,25 +4,9 @@
 local io = require("lib.nvim.fs.write._io")
 local replace = require("lib.nvim.fs.write._replace").write
 local retry = require("lib.nvim.cross.fs.mutate._retry")
+local same_file = require("lib.nvim.fs.same_file")
 
----Device and inode name a file, but a Lua number does not hold every inode of Windows exactly: two neighbours can look
----the same. Two different files do not agree in all of these.
----@param a uv.fs_stat.result
----@param b uv.fs_stat.result
----@return boolean
-local function same_file(a, b)
-  for _, field in ipairs({ "dev", "ino", "size", "nlink" }) do
-    if a[field] ~= b[field] then
-      return false
-    end
-  end
-  for _, field in ipairs({ "mtime", "ctime", "birthtime" }) do
-    if not vim.deep_equal(a[field], b[field]) then
-      return false
-    end
-  end
-  return true
-end
+local uv = vim.uv or vim.loop
 
 local TAG = "copy-tmp"
 
@@ -68,8 +52,21 @@ return function(src, dst, opts)
     if old and old.type ~= "file" then
       return false, "EINVAL: the target is no plain file" .. names
     end
-    if old and same_file(stat, old) then
-      return false, "EINVAL: source and target are the same file" .. names
+    if old then
+      -- File numbers of Windows arrive rounded, so "cannot be told" is common for two different files: refusing it
+      -- would fail ordinary copies. Copying then loses nothing even if the two are one after all, since neither way
+      -- of `replace` empties the target first (a temp file renamed over it, or the same bytes written over
+      -- themselves). A file with several names is the exception: there a hard link of the source may be meant.
+      local same = same_file(stat, old, src, dst)
+      -- one resolved path is one file, also where the stat results alone cannot say (no creation time)
+      local resolved = same == nil and uv.fs_realpath(src)
+      if same or (resolved and resolved == uv.fs_realpath(dst)) then
+        return false, "EINVAL: source and target are the same file" .. names
+      end
+      if same == nil and ((stat.nlink or 1) > 1 or (old.nlink or 1) > 1) then
+        return false,
+          "EINVAL: source and target may be the same file (several names, not told apart)" .. names
+      end
     end
     local source = { path = src, fd = fd, stat = stat, size = stat.size }
     return replace(io, dst, source, { tag = TAG, retry = opts, excl = opts.excl })

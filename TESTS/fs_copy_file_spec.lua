@@ -136,7 +136,7 @@ return function(H)
         has(err, "the same file", what .. ": the error says it")
         eq(read(src), "content", what .. ": nothing is lost")
       end
-      -- the number of a file is not exact on Windows: a neighbour can seem to have the same
+      -- the number of a file is not exact on Windows: above 2^53 it is rounded, and a neighbour can show the same
       local fstat, stat = uv.fs_fstat, uv.fs_stat
       local function copied_as_one(fields, from, to)
         local function alike(real_stat)
@@ -154,10 +154,10 @@ return function(H)
       end
       local one, two = put(dir .. "/one", "1"), put(dir .. "/two", "2")
       uv.fs_utime(two, 1, 1)
-      copied_as_one({ ino = 7 }, one, two)
+      copied_as_one({ ino = 2 ^ 53 + 8 }, one, two)
       local time = { sec = 1, nsec = 0 }
       copied_as_one(
-        { ino = 7, mtime = time, ctime = time, birthtime = time },
+        { ino = 2 ^ 53 + 8, mtime = time, ctime = time, birthtime = time },
         one,
         put(dir .. "/longer", "longer")
       )
@@ -203,18 +203,29 @@ return function(H)
           ok(read(dst) == big, what .. ": byte for byte")
           ok(largest <= 1048576, what .. ": no more than a piece is in the memory: " .. largest)
           put(dst, old)
-          local inode, seen = uv.fs_stat(dst).ino, 0
+          -- by the handle, not by the file number: a rounded one may be that of another file
+          local of_target, seen = {}, 0
+          local open = uv.fs_open
           local done, err
-          H.with_patched(uv, "fs_write", function(fd, text, at)
-            if uv.fs_fstat(fd).ino == inode then
+          local function write(fd, text, at)
+            if of_target[fd] then
               seen = seen + 1
               if seen == 2 then
                 return nil, "ENOSPC: no space left on device", "ENOSPC"
               end
             end
             return real.fs_write(fd, text, at)
+          end
+          H.with_patched(uv, "fs_open", function(name, ...)
+            local fd, open_err, code = open(name, ...)
+            if fd then
+              of_target[fd] = name == dst
+            end
+            return fd, open_err, code
           end, function()
-            done, err = copy(src, dst)
+            H.with_patched(uv, "fs_write", write, function()
+              done, err = copy(src, dst)
+            end)
           end)
           eq(done, false, what .. ", full disk: reported")
           has(err:match("^%u+: "), "ENOSPC: ", what .. ", full disk: the code comes first")

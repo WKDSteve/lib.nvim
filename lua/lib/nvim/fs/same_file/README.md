@@ -23,7 +23,8 @@ ones the two results were read at, with no move in between:
 | 2^53 or more: all of them equal | the paths decide, below |
 
 With everything equal the two can still be two files: of 200 pairs of files with the same content made one after the
-other on one Windows machine, about 6 % agreed in number, size and all times. The paths are resolved with
+other on one Windows machine, about 6 % agreed in number, size and all times; on a second one (NTFS, 1,000 pairs of
+the same size, five runs) 14 to 16 %, and 18 to 20 % had the same number. The paths are resolved with
 `fs_realpath` (of a link: its folder, then its name as given):
 
 | rounded number, all equal | answer |
