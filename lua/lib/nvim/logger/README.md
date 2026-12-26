@@ -113,7 +113,9 @@ right after.
 `:LibLogger dump`) appends the records of the ring that the logger's file does
 not hold yet, so a record stands in the file once: one whose write failed or
 one sent elsewhere with `to`, and all of the ring after the file was rotated,
-deleted or renamed. It reads the file to know this, from its end.
+deleted or renamed. It reads the file to know this, from its end and only a few
+MiB back: a line further back than that (a large file others write to) is
+appended again rather than searched for.
 
 ## Counters and extra sinks
 

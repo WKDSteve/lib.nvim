@@ -64,18 +64,26 @@ end
 -- How much of the file is read at a time, from its end towards its start.
 local CHUNK = 65536
 
+-- How far back from the end of the file `flush` looks, on top of twice the size
+-- of its own lines. It runs on exit too and reads synchronously: a log of
+-- hundreds of MB would hold the editor for seconds.
+local REACH = 4 * 1024 * 1024
+
 ---@internal
 ---Take out of `wanted` (line -> how often it is still looked for) what the
 ---file holds. Reads from the end, where the records of a running session are,
----and stops when nothing is left to find. A file that cannot be read leaves
----`wanted` as it is.
+---and stops when nothing is left to find or `reach` bytes are read. What lies
+---before that, like a file that cannot be read, leaves `wanted` as it is: such
+---a line is then appended a second time, never dropped.
 ---@param f file*
 ---@param size integer
 ---@param wanted table<string, integer>
 ---@param missing integer  # the sum of the counts in `wanted`
-local function find_lines(f, size, wanted, missing)
+---@param reach integer
+local function find_lines(f, size, wanted, missing, reach)
   local pos, rest = size, ""
-  while pos > 0 and missing > 0 do
+  local floor = math.max(0, size - reach)
+  while pos > floor and missing > 0 do
     local n = math.min(CHUNK, pos)
     pos = pos - n
     local chunk = f:seek("set", pos) and f:read(n)
@@ -105,7 +113,8 @@ end
 ---Append those of `lines` that `path` does not hold yet, in one open/close and
 ---in the order given (used by flush / crash dump). The file itself is asked,
 ---not a memory of what was written: it may have been rotated, deleted or never
----written to. A line given twice is in the file twice afterwards.
+---written to. A line given twice is in the file twice afterwards. Only the end of
+---the file is searched (`REACH`); a line further back is appended again.
 ---@param path string
 ---@param lines string[]  # encoded records, without newlines
 ---@return boolean ok
@@ -114,9 +123,10 @@ function M.write_missing(path, lines)
   if #lines == 0 then
     return true, nil
   end
-  local wanted = {}
+  local wanted, own = {}, 0
   for i = 1, #lines do
     wanted[lines[i]] = (wanted[lines[i]] or 0) + 1
+    own = own + #lines[i] + 1
   end
 
   -- Only a regular file is read: opening a pipe for reading would wait.
@@ -126,7 +136,7 @@ function M.write_missing(path, lines)
     local f = io.open(path, "rb")
     if f then
       torn = f:seek("set", stat.size - 1) ~= nil and f:read(1) ~= "\n"
-      find_lines(f, stat.size, wanted, #lines)
+      find_lines(f, stat.size, wanted, #lines, REACH + 2 * own)
       f:close()
     end
   end

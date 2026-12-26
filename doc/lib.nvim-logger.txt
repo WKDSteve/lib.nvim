@@ -113,9 +113,12 @@ There is no global "uncaught error" hook in Neovim, so capture combines:
      raising E5560.
 
 `log.flush()` appends the records of the ring that the logger's file does not
-hold yet (a failed write, a record sent elsewhere with `to`, a file since rotated, deleted or renamed), so each record stands in the
-file once; it reads the file to know this, from its end. `log.snapshot()`
-returns a copy of the ring; `log.clear()` empties it.
+hold yet (a failed write, a record sent elsewhere with `to`, a file since
+rotated, deleted or renamed), so each record stands in the file once. It reads
+the file to know this, from its end and only a few MiB back: a line further
+back than that (a large file others write to) is appended again rather than
+searched for. `log.snapshot()` returns a copy of the ring; `log.clear()`
+empties it.
 
 ==============================================================================
 6. FILE SINK                                              *lib.nvim-logger-file*
