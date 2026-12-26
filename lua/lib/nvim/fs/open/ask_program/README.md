@@ -59,3 +59,6 @@ link still leads where it led; on Windows `/` and `\` count as one. Any other
 spelling is asked about again.
 
 Any other address (`https:`, `mailto:`) is passed through.
+
+A `url:` in front of a path or address is taken off before both questions: the handler of Windows does the same
+and opens what is left.

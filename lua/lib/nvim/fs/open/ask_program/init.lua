@@ -10,6 +10,9 @@
 --- is an ordinary path (Linux, macOS, WSL), and `file://localhost/x`, which is on this one.
 ---
 --- A `file:` address is asked about like the path it stands for; `open` still gets nothing but its own call.
+---
+--- The handler of Windows takes `url:` off the front and opens what is left, so both questions are about what is left:
+--- `url:\\server\share\x.exe` and `url:C:\dir\x.exe` are asked about like the paths.
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -23,6 +26,21 @@ local function absolute(path)
     return path
   end
   return (uv.cwd() or ".") .. "/" .. path
+end
+
+---What the system opens for `text`: without the `url:` prefixes, and without the blanks and quotes a handler may
+---drop with them. A text without such a prefix comes back as it is. Taking too much off only asks more often.
+---@param text string
+---@return string
+local function behind_url(text)
+  local rest = text:match("^[%s%c]*(.*)$")
+  if not rest:find("^[Uu][Rr][Ll]:") then
+    return text
+  end
+  repeat
+    rest = rest:sub(5):match("^[%s%c\"']*(.*)$")
+  until not rest:find("^[Uu][Rr][Ll]:")
+  return (rest:gsub("[%s\"']+$", ""))
 end
 
 ---@class Lib.Fs.AskProgram.Opts
@@ -280,6 +298,8 @@ end
 return function(path, open, warn, opts)
   opts = opts or {}
   local system = opts.system or current_system()
+  -- judged and looked at is what the system opens; `open` keeps the text it was given
+  path = behind_url(path)
   local host = other_computer(path, opts, system)
   if not host then
     return ask_program(path, open, warn, system, opts.computer_only)
