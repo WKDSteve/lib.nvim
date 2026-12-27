@@ -25,6 +25,15 @@ mechanical paths like `children.1.attrs.id`, not a human-curated summary —
 see [`data.nvim`'s own architecture notes](https://github.com/WKDSteve/data.nvim/blob/main/docs/architecture.md)
 for how it uses this in practice.
 
+## Whitespace
+
+- Typed whitespace between elements, and a typed line break as the only text of
+  an element, is indentation and dropped (`xml:space="preserve"` keeps it).
+- A character reference is always content: `<b>&#10;</b>` holds a line break.
+- In an attribute value a typed tab or line break reads as a space; `&#9;`,
+  `&#10;` and `&#13;` stay. `encode` writes such characters as references, so a
+  value survives the round trip.
+
 ## Usage
 
 ```lua
