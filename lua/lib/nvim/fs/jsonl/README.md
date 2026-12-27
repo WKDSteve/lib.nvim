@@ -39,3 +39,4 @@ end
 - A leading UTF-8 BOM is dropped. CRLF line endings and blank lines are accepted; blank lines are not counted.
 - The last line need not end with a line ending.
 - A missing file gives an empty list and `info.err`, not an error.
+- A read that fails part way sets `info.err` and `info.truncated`; the records read before it are returned.

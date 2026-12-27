@@ -9,9 +9,9 @@
 
 ---@class Lib.Fs.Jsonl.Info
 ---@field skipped integer Lines that did not decode or were longer than `max_line_bytes` (blank lines are not counted)
----@field truncated boolean A limit (`max_bytes`, `max_lines`) stopped the read before the end
+---@field truncated boolean A limit (`max_bytes`, `max_lines`) or a read error stopped the read before the end
 ---@field bytes integer Bytes read so far
----@field err? string Why nothing was read: not found, not a regular file, open failed
+---@field err? string Why nothing was read (not found, not a regular file, open failed), or why the read broke off
 ---@field close fun() Close the file early (`iter`); calling it twice is harmless
 
 ---@class Lib.Fs.Jsonl
