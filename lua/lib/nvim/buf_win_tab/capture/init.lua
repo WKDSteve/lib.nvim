@@ -149,6 +149,49 @@ function M.capture(cmd, opts, cb)
     return nil
   end
 
+  -- Without a callback the loop below waits and answers. A timer polling beside it would find the same
+  -- objects and emit the event a second time.
+  if not cb then
+    local deadline = uv.now() + timeout
+    while uv.now() < deadline do
+      vim.wait(interval)
+      local wins_after = api.nvim_list_wins()
+      local bufs_after = api.nvim_list_bufs()
+
+      local new_wins = delta(wins_before, wins_after)
+      local new_bufs = delta(bufs_before, bufs_after)
+
+      -- CRITICAL: Filter to only focusable content windows
+      new_wins = filter_focusable_windows(new_wins)
+
+      if #new_wins > 0 or #new_bufs > 0 then
+        local result = {
+          wins = new_wins,
+          bufs = new_bufs,
+        }
+
+        apply_tags(result, opts.tag)
+
+        if opts.emit_event then
+          emit_event(result)
+        end
+
+        return result
+      end
+    end
+
+    local result = {
+      wins = {},
+      bufs = {},
+    }
+
+    if opts.emit_event then
+      emit_event(result)
+    end
+
+    return result
+  end
+
   local start = uv.now()
   local timer = uv.new_timer()
   if not timer then
@@ -209,44 +252,7 @@ function M.capture(cmd, opts, cb)
 
   timer:start(0, interval, vim.schedule_wrap(poll))
 
-  -- Async path returns nothing immediately
-  if cb then
-    return nil
-  end
-
-  -- Sync fallback: block until timeout
-  local deadline = uv.now() + timeout
-  while uv.now() < deadline do
-    vim.wait(interval)
-    local wins_after = api.nvim_list_wins()
-    local bufs_after = api.nvim_list_bufs()
-
-    local new_wins = delta(wins_before, wins_after)
-    local new_bufs = delta(bufs_before, bufs_after)
-
-    -- CRITICAL: Filter to only focusable content windows
-    new_wins = filter_focusable_windows(new_wins)
-
-    if #new_wins > 0 or #new_bufs > 0 then
-      local result = {
-        wins = new_wins,
-        bufs = new_bufs,
-      }
-
-      apply_tags(result, opts.tag)
-
-      if opts.emit_event then
-        emit_event(result)
-      end
-
-      return result
-    end
-  end
-
-  return {
-    wins = {},
-    bufs = {},
-  }
+  return nil
 end
 
 ---@type Lib.BufWinTab.Capture
