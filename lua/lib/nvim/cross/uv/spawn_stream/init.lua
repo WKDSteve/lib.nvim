@@ -33,9 +33,13 @@ end
 
 local unpack_fn = require("lib.lua.functions.varargs").unpack
 
---- How long after the exit the output is still read when a pipe has not reported its end: a program
---- the child left running keeps it open, and `on_exit` must not wait for that one.
-local DRAIN_MS = 1000
+--- After the exit the output is still read while a pipe has not reported its end: a program the child
+--- left running keeps it open, and `on_exit` must not wait for that one. The wait is counted in ticks,
+--- not in time: a slow `on_line` lets a timer come due before the pipe was read again. There is no
+--- upper limit while output keeps coming.
+local TICK_MS = 100
+--- Ticks in a row without output that end the wait.
+local QUIET_TICKS = 10
 
 ---@internal
 ---Build a chunk consumer that emits complete lines and keeps the trailing
@@ -128,6 +132,7 @@ return function(argv, opts, on_line, on_exit)
   local timer
   local drain
   local done = false
+  local quiet = 0
 
   local feed_out, flush_out = line_splitter(on_line)
   local feed_err, flush_err = line_splitter(opts.on_stderr_line)
@@ -202,8 +207,11 @@ return function(argv, opts, on_line, on_exit)
     if not done then
       drain = loop.new_timer()
       if drain then
-        drain:start(DRAIN_MS, 0, function()
-          finish(exit_code, exit_signal, false)
+        drain:start(TICK_MS, TICK_MS, function()
+          quiet = quiet + 1
+          if quiet >= QUIET_TICKS then
+            finish(exit_code, exit_signal, false)
+          end
         end)
       else
         finish(exit_code, exit_signal, false)
@@ -233,6 +241,7 @@ return function(argv, opts, on_line, on_exit)
   -- EOF too, since nothing further will arrive on it either way.
   stdout_pipe:read_start(function(err, data)
     if data and not err then
+      quiet = 0
       feed_out(data)
     else
       out_eof = true
@@ -241,6 +250,7 @@ return function(argv, opts, on_line, on_exit)
   end)
   stderr_pipe:read_start(function(err, data)
     if data and not err then
+      quiet = 0
       feed_err(data)
     else
       err_eof = true

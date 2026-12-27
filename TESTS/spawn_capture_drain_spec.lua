@@ -107,7 +107,9 @@ return function(H)
   end)
   c.events(function()
     ok(c.timers[1] ~= nil, "a drain timer runs")
-    c.timers[1].fire()
+    for _ = 1, 10 do
+      c.timers[1].fire()
+    end
   end)
   delivered()
   eq(c.calls, 1, "the drain timer answers")

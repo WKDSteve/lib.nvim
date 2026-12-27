@@ -88,4 +88,4 @@ as [`lib.nvim.fs.mkdirp`](../../../fs/mkdirp/README.md).
   unread data — settling on exit alone would truncate the tail of a chatty
   process.
 - A pipe can stay open after the exit (a program the child left running holds it):
-  `on_exit` then comes after about a second, with the child's exit code.
+  `on_exit` then comes after about a second without further output, with the child's exit code.
