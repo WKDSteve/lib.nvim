@@ -501,6 +501,8 @@ surfaces the library already uses:
 
 ### 13a. `kit.sync` — bridging kit's async components back to a plain return value — shipped
 
+`kit.sync` no longer exists; this section is kept only as the design record.
+
 **Problem.** `kit.input`/`kit.confirm`/`kit.select`/`kit.form`/`kit.live_input`
 are all async/callback-based (`on_submit`/`on_answer`/`on_select` fire later,
 once the user responds) — a deliberate consequence of being pure-Lua floating

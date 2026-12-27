@@ -212,7 +212,7 @@ end
 ---off the same way `:Lib deps install <plugin>` does — confirmation and a
 ---terminal the user submits themselves.
 ---@param opts? Lib.Deps.ManagerOpts
----@return boolean started
+---@return boolean|nil started true when a terminal was opened; nil while the question is open
 function M.install(opts)
   local collected = M.collect()
   local install = require("lib.nvim.deps.install")

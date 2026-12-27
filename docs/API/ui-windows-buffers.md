@@ -352,7 +352,7 @@ M.compare(opts): Lib.UI.Kit.CompareHandle|nil
 M.confirm(opts): Lib.UI.Kit.Surface|nil
 M.menu(opts): Lib.UI.Kit.Surface|nil
 M.progress(opts): table   -- passthrough to lib.nvim.progress.create
-M.sync(open_fn, opts, timeout_ms?): any result, boolean cancelled, boolean timed_out
+M.async.run(fn)   -- coroutine form of the callback dialogs (lazy submodule `kit.async`)
 M.popup(opts): any   -- dispatch on opts.type (default "note")
 ```
 
