@@ -24,6 +24,7 @@ return function(predicate, opts, cb)
     return
   end
   local attempts = 0
+  local reported = false
 
   local function stop(ok)
     pcall(timer.stop, timer)
@@ -35,7 +36,18 @@ return function(predicate, opts, cb)
 
   timer:start(0, interval_ms, function()
     attempts = attempts + 1
-    local ok = predicate()
+    -- a predicate that throws counts as "not yet": letting it through would skip the attempt limit
+    local ran, ok = pcall(predicate)
+    if not ran then
+      if not reported then
+        reported = true
+        local err = tostring(ok)
+        vim.schedule(function()
+          vim.notify("[lib.nvim.cross.uv.wait_until] " .. err, vim.log.levels.ERROR)
+        end)
+      end
+      ok = false
+    end
     if ok then
       stop(true)
     elseif attempts >= max_attempts then
