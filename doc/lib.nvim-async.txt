@@ -193,6 +193,69 @@ async.shared({key}, {start}, {cb})                              *async.shared*
     Return: ~
         {started}  (boolean)  true when this call ran {start}.
 
+async.all({tasks}, {on_done}, {opts})                              *async.all*
+
+    Start every task at once and answer once, when the last one is back.
+    This is `map_limit` without a limit, with the same guarantees.
+
+    Each `tasks[i](done)` starts one piece of work and calls
+    `done(result, err)` exactly once; it may return a handle with `stop()`.
+
+    Parameters: ~
+        {tasks}    (function[])   The tasks.
+        {on_done}  (function)     on_done(results, errors, stopped);
+                                  `vim.schedule`-dispatched. results[i] and
+                                  errors[i] belong to tasks[i].
+        {opts}     (table|nil)    See below.
+
+    Options: ~
+        {in_flight}  A counter from `async.in_flight()`; the run counts as
+                     busy until {on_done} has returned.
+
+    Return: ~
+        {stop}  A table with `stop()`, as for `map_limit`.
+
+async.in_flight()                                             *async.InFlight*
+
+    Counter of callbacks still to come, for a spec to wait on. Use one per
+    plugin.
+
+    Methods: ~
+        :track(cb)   Count one piece of work and return {cb} wrapped; the
+                     count goes down once, after {cb} returned (also when it
+                     threw). {cb} may be nil.
+        :count()     How many tracked pieces have not called back yet.
+        :idle()      True when the count is zero.
+
+    Example: >
+      local flight = async.in_flight()
+      git.run_async(args, opts, flight:track(function(res) end))
+      -- in a spec:
+      vim.wait(5000, function() return flight:idle() end)
+<
+async.latest_wins()                                         *async.LatestWins*
+
+    "Newest request wins" gate for overlapping async work. Plain synchronous
+    calls; no coroutine needed.
+
+    Methods: ~
+        :begin({key})      Mint a token; supersedes the earlier one of the
+                           same {key} (no key: one token per gate).
+        :is_current({token}, {key})
+                           Whether {token} is still the newest one.
+        :ticket({key})     `begin` as a closure: returns `valid()`.
+        :if_current({token}, {fn}, ...)
+                           Call {fn}(...) only if {token} is current. Takes no
+                           key, so it is for unkeyed tokens only.
+
+    Example: >
+      local gate = async.latest_wins()
+      local valid = gate:ticket("status")
+      git.run_async(args, opts, function(res)
+        if not valid() then return end -- asked again meanwhile
+        show(res)
+      end)
+<
 ================================================================================
 CONTROL PRIMITIVES                                               *async-control*
 
