@@ -25,6 +25,11 @@ CONTENTS                                          *lib.nvim-window-contents*
        ensure_bottom/make_focusable/force_focus/
          reveal_at_bottom ....................... |lib.nvim-window-focus_helpers|
        attach .................................. |lib.nvim-window-attach|
+       best_target_window ...................... |lib.nvim-window-best_target_window|
+       find_by_filetype ........................ |lib.nvim-window-find_by_filetype|
+       matches ................................. |lib.nvim-window-matches|
+       max_float_width ......................... |lib.nvim-window-max_float_width|
+       context ................................. |lib.nvim-window-context|
 
 ==============================================================================
 1. DESIGN                                           *lib.nvim-window-design*
@@ -32,7 +37,7 @@ CONTENTS                                          *lib.nvim-window-contents*
 * One responsibility per function — small, independently testable building
   blocks.
 * Idempotent and defensive — an invalid window id is a safe no-op (guarded by
-  `pcall` / `nvim_win_is_valid`), never a crash.
+  `pcall` / `nvim_win_is_valid`), never a crash. Exception: `tag.set` raises.
 * Buffer-local — keymaps and autocommands only affect the target window.
 * Composable — make_scratch builds on nice_quit; nothing is implemented twice.
 
@@ -90,7 +95,9 @@ Options ~
     title_pos   string          "left" | "center" | "right"
     footer      string          float footer (left out without a border)
     footer_pos  string          "left" | "center" | "right"
-    focusable  boolean         whether the float is focusable (default true)
+    anchor      string          "NW" | "NE" | "SW" | "SE" corner at (row, col),
+                                default "NW" (see below)
+    focusable boolean         whether the float is focusable (default true)
     enter       boolean         focus the new window on creation (default true)
     zindex      integer         stacking order
     filetype    string          buffer filetype
@@ -99,10 +106,19 @@ Options ~
     wo          table           window-local option overrides
     bo          table           buffer-local option overrides
 
+A `width` / `height` strictly between 0 and 1 is a fraction of 'columns' /
+'lines'; anything larger is cells (so `1` is one cell). A value of 0, or a
+fraction rounding to zero cells, counts as not given.
+
+With `relative` "cursor" or "mouse" the float opens one row below the anchor
+and flips to anchor "SW" when it would not fit above the bottom of the screen;
+passing `anchor` disables the flip.
+
 Overlay window defaults (number=false, relativenumber=false, signcolumn=no,
-wrap=false, cursorline=false, style=minimal) can be overridden via `opts.wo`.
-Content is set first, then the buffer is locked to `nomodifiable` (unless
-`modifiable = true`).
+wrap=false, cursorline=false, scrolloff=0, sidescrolloff=0, style=minimal) can
+be overridden via `opts.wo`. Content is set first, then the buffer is locked
+to `nomodifiable` (unless `modifiable = true`). A line containing a newline
+raises an error.
 
 ------------------------------------------------------------------------------
 nice_quit({winid}, {opts})                          *lib.nvim-window-nice_quit*
@@ -153,9 +169,13 @@ Options ~
     events  string[]    events counting as focus loss
                         (default { "WinLeave", "BufLeave" })
     force   boolean      discard unsaved changes (default true)
+    recheck boolean      on the next loop turn keep the window if it is current
+                        again; the autocommand then stays armed (default false)
+    close   function     `close(winid)` instead of the plain window close
 
-The autocommand is `once = true` (self-cleaning) and closes via `vim.schedule`,
-since closing directly from inside WinLeave would be unsafe.
+Without `recheck` the autocommand is `once = true` (self-cleaning). It closes
+via `vim.schedule`, since closing directly from inside WinLeave would be
+unsafe. Returns nil for an invalid window id.
 
 ------------------------------------------------------------------------------
 center({winid})                                       *lib.nvim-window-center*
@@ -200,8 +220,10 @@ or list view — instead of piling up duplicates. Returns `bufnr, winid`. >lua
     })
 <
 If a window already shows the buffer (in any tab), that window is focused
-and its content replaced rather than opening a second one; otherwise a new
-split is opened per `opts.split`.
+and its content replaced (when `lines` is given) rather than opening a second
+one; otherwise a new split is opened per `opts.split`, and only then does
+`size` apply. The name is matched exactly, never as a pattern; an empty name
+raises.
 
 Options ~
     filetype      string    buffer filetype
@@ -223,16 +245,16 @@ option, so windows tagged by either can be found by the other. >lua
     local found = window.tag.find("my-plugin://report")  -- nil if not open
     local t = window.tag.get(winid)                        -- read it back
 <
-`tag.find` only matches live, real content windows (not hidden or degenerate
-floats with width/height <= 1).
+`tag.find` only matches live, real content windows (not floats anchored to
+another window, `relative = "win"`, and not windows with width/height <= 1).
 
 ------------------------------------------------------------------------------
 is_usable_window({winid}), target_window({opts})
                                              *lib.nvim-window-find_usable*
 
 `is_usable_window(winid)` is true for a normal, non-floating window that
-isn't a well-known sidebar (neo-tree, NvimTree, aerial, Outline, qf by
-filetype) — for a plugin that wants to reuse an existing normal split
+isn't a well-known sidebar (neo-tree, filetree, NvimTree, aerial, Outline, qf
+by filetype) — for a plugin that wants to reuse an existing normal split
 instead of always opening a new one. `target_window(opts)` returns the
 first such window, preferring the current one, or nil if none qualifies. >lua
 
@@ -254,7 +276,12 @@ valid yet (e.g. right after creation). `make_focusable` flips a floating
 window created with `focusable = false` to focusable; a no-op returning
 `false` on a non-floating window. `force_focus` makes the window focusable
 first, then focuses it. `reveal_at_bottom` does both: focus, then scroll
-to bottom. All but `ensure_bottom` return `ok` (boolean). >lua
+to bottom; it returns false without doing anything for a float anchored to a
+window (`relative = "win"`) or a window of width/height <= 1. All but
+`ensure_bottom` return `ok` (boolean). `ensure_bottom(winid, opts)` takes
+`retries` (default 3, window not valid yet), `attempts` (default 1) and
+`retry_delay_ms` (default 60, content still arriving); `reveal_at_bottom`
+passes its `opts` on to it. >lua
 
     local h = window.make_scratch({ lines = {}, focusable = false })
     window.reveal_at_bottom(h)  -- streamed output: focus + follow the tail
@@ -271,5 +298,52 @@ its first argument is available as a method (dot syntax). >lua
     w.center()
     w.close_on_focus_lost()
 <
+------------------------------------------------------------------------------
+best_target_window({opts})            *lib.nvim-window-best_target_window*
+
+The window to put text into: `opts.source_win`, then the alternate window
+(`:wincmd p`), then the first usable one, or nil. Each must pass
+`is_usable_window` and, unless `writable = false`, show a normal, modifiable
+buffer. `current_tab_only = true` limits the last step. >lua
+
+    local win = window.best_target_window({ source_win = origin })
+<
+------------------------------------------------------------------------------
+find_by_filetype({filetype})            *lib.nvim-window-find_by_filetype*
+
+The first open window whose buffer has `filetype`, or `false`. >lua
+
+    local winid = window.find_by_filetype("neo-tree")
+<
+------------------------------------------------------------------------------
+matches.new()                                    *lib.nvim-window-matches*
+
+A ledger of named window-local matches (|matchadd()|), so the caller never
+keeps match ids. Methods (colon syntax): `add(win, name, group, pattern,
+opts)` and `add_pos(win, name, group, positions, opts)` return `id` or
+`nil, err` and replace a match of the same name; `has(win, name)`,
+`list(win)`, `remove(win, name)`, `clear(win)`, `clear_all()`. Options:
+`priority` (default 10), `conceal`. >lua
+
+    local ledger = window.matches.new()
+    ledger:add(winid, "cursorword", "Search", [[\<foo\>]])
+<
+------------------------------------------------------------------------------
+max_float_width()                        *lib.nvim-window-max_float_width*
+
+The width `make_scratch` clamps every float to ('columns' - 4). Clamp to it
+before deriving `col` from a width.
+
+------------------------------------------------------------------------------
+context                                          *lib.nvim-window-context*
+
+A separate module, `require("lib.nvim.window.context")`, not part of
+`lib.nvim.window`. `get(winid)` returns a cached snapshot (`winid`,
+`is_valid`, `bufnr`, `cursor`, `topline`, `botline`, `width`, `height`,
+`:is_cursor_in_range(a, b)`, `:get_visible_lines()`). The caller decides when
+it is stale: `clear_cache()`, `invalidate(winid)`; `get_stats()` counts hits.
+`topline`/`botline` come from |winsaveview()| and so describe the CURRENT
+window, also when `winid` is another one.
+
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:
