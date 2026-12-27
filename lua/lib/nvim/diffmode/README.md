@@ -19,7 +19,8 @@ dm.close(res)  -- diff off everywhere, closes res.opened
 - `dm.set(win, true)` also sets what `:diffthis` sets around `'diff'`: `scrollbind`, `cursorbind`,
   `foldmethod=diff`, `foldenable` and `nowrap`, so the panes scroll together and unchanged text folds away.
   `dm.set(win, false)` puts back the values the window had before, like `:diffoff`.
-- A split that fails (E36, E86 for a wiped buffer) is detected by checking the new window's buffer; everything
-  this call opened is closed again and the answer is `nil, err`. Diffmode is never enabled on the wrong window.
+- A split that fails (E36 no room, a window that does not take the buffer) is detected: no window changes its
+  buffer, everything this call opened is closed again and the answer is `nil, err`. Diffmode is never enabled on the
+  wrong window.
 
 Neovim diffs three or more diff windows against each other; no extra logic is needed beyond the layout.

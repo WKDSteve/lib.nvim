@@ -116,6 +116,49 @@ return function(H)
   eq(vim.wo[plain].scrollbind, false, "a new window does not inherit scrollbind")
   vim.api.nvim_win_close(plain, true)
 
+  -- no room for a split (E36): no window of the user is taken over, what was opened is closed again
+  vim.cmd("silent! only")
+  local user = vim.api.nvim_get_current_win()
+  local kept = buf({ "kept" })
+  vim.api.nvim_win_set_buf(user, kept)
+  local columns, lines = vim.o.columns, vim.o.lines
+  local winwidth, winminwidth = vim.o.winwidth, vim.o.winminwidth
+  local winheight, winminheight = vim.o.winheight, vim.o.winminheight
+  vim.o.columns, vim.o.lines = 80, 24
+
+  local function refused(view, list, opts, what)
+    local tabs = #vim.api.nvim_list_tabpages()
+    local got, why = dm.open_n_way(list, view, opts)
+    eq(got, nil, what .. ": no result")
+    ok(why and why:find("could not open buffer", 1, true), what .. ": says so")
+    eq(#vim.api.nvim_list_tabpages(), tabs, what .. ": no tab left behind")
+    eq(#vim.api.nvim_tabpage_list_wins(0), 1, what .. ": no window left behind")
+    eq(vim.api.nvim_get_current_win(), user, what .. ": back in the user's window")
+    eq(vim.api.nvim_win_get_buf(user), kept, what .. ": which shows what it did")
+    eq(diff_on(user), false, what .. ": and is in no diff")
+  end
+
+  -- room for no split at all
+  vim.o.winwidth, vim.o.winheight = 50, 20
+  vim.o.winminwidth, vim.o.winminheight = 50, 20
+  refused("vsplit", { kept, b }, { origin_win = user }, "vsplit beside the origin")
+  refused("vsplit", { a, b }, nil, "vsplit without an origin")
+  refused("split", { kept, b }, { origin_win = user }, "split below the origin")
+  refused("tab", { a, b }, nil, "tab")
+
+  -- room for one split, not for two
+  vim.o.winminwidth, vim.o.winminheight = 1, 1
+  vim.o.winwidth, vim.o.winheight = 30, 8
+  vim.o.winminwidth, vim.o.winminheight = 30, 8
+  refused("vsplit", { kept, b, c }, { origin_win = user }, "third window beside")
+  refused("split", { kept, b, c }, { origin_win = user }, "third window below")
+
+  vim.o.winminwidth, vim.o.winminheight = 1, 1
+  vim.o.winwidth, vim.o.winheight = winwidth, winheight
+  vim.o.winminwidth, vim.o.winminheight = winminwidth, winminheight
+  vim.o.columns, vim.o.lines = columns, lines
+  vim.api.nvim_buf_delete(kept, { force = true })
+
   dm.close(nil) -- nothing to do, no error
   for _, x in ipairs({ a, b, c, d, e }) do
     pcall(vim.api.nvim_buf_delete, x, { force = true })
