@@ -134,7 +134,11 @@ return function(H)
     end)
     H.eq(ret, nil, "with a callback the copy returns nil at once")
     H.eq(#starts, 1, "one tool started")
-    H.eq(starts[1].argv[1], "powershell", "the Windows fallback is PowerShell")
+    H.eq(
+      (starts[1].argv[1]:match("[^\\/]+$"):gsub("%.exe$", "")),
+      "powershell",
+      "the Windows fallback is PowerShell"
+    )
     H.eq(starts[1].argv[#starts[1].argv], "$input | Set-Clipboard", "Set-Clipboard reads stdin")
     H.eq(starts[1].stdin, "alpha", "the text goes in on stdin")
     drain()

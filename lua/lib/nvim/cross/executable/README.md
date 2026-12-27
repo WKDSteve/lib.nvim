@@ -14,6 +14,7 @@ executable.path("rg")                --> absolute path, or nil if not on PATH
 executable.find("rg")                --> "rg", or nil
 executable.find({ "rg", "grep" })    --> first candidate found on PATH, or nil
 executable.on_search_path("pwsh")    --> full path of pwsh.exe on PATH, never from the cwd (Windows)
+executable.powershell("pwsh")      --> what to spawn: the full path on Windows, the name elsewhere
 executable.mason_bin("stylua")       --> stdpath("data")/mason/bin/stylua[.cmd], or nil if not installed
 executable.clear()                   --> drop every memoized lookup (and the $PATH index)
 executable.clear("rg")               --> drop the memoized lookup for "rg" only

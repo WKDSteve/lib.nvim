@@ -15,7 +15,7 @@ local M = {}
 function M.shell()
   if require("lib").is_windows() and not require("lib").is_wsl() then
     return {
-      prog = "powershell",
+      prog = require("lib.nvim.cross.executable").powershell("powershell"),
       args = { "-NoProfile", "-Command" },
       is_powershell = true,
     }

@@ -218,7 +218,11 @@ function M.copy(html, text, on_done)
     return finish(false, plan_err)
   end
 
-  local started, err = pcall(vim.system, plan.argv, M.system_opts(plan, html, text), function(obj)
+  local argv = plan.argv
+  if argv[1] == "powershell.exe" or argv[1] == "pwsh" then
+    argv = { require("lib.nvim.cross.executable").powershell(argv[1]), unpack(argv, 2) }
+  end
+  local started, err = pcall(vim.system, argv, M.system_opts(plan, html, text), function(obj)
     if obj.code == 0 then
       return finish(true, nil)
     end

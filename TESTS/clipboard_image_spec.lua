@@ -97,7 +97,7 @@ return function(H)
     platform = "windows",
     system = function(cmd)
       ok(
-        cmd[1] == "powershell.exe" and vim.tbl_contains(cmd, "-STA"),
+        cmd[1]:match("powershell%.exe$") and vim.tbl_contains(cmd, "-STA"),
         "windows runs powershell.exe -STA"
       )
       ok(

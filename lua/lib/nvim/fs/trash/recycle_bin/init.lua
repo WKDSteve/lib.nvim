@@ -217,7 +217,8 @@ end
 local function start(targets, opts, cb)
   local results, used = {}, {}
   local scripts = M._scripts(targets)
-  local exe = is_wsl() and "powershell.exe" or "powershell"
+  local exe = is_wsl() and "powershell.exe"
+    or require("lib.nvim.cross.executable").powershell("powershell")
   each(#scripts, function(n, next_one)
     local script, filled = scripts[n], {}
     for letter, bytes in pairs(used) do

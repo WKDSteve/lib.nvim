@@ -119,7 +119,7 @@ return function(H)
     if argv[1] == "wslpath" then
       return { ok = true, code = 0, stdout = argv[3]:gsub("/", "\\") .. "\n", stderr = "" }
     end
-    eq(argv[1], system == "wsl" and "powershell.exe" or "powershell", "the program")
+    eq((argv[1]:match("[^\\/]+$"):gsub("%.exe$", "")), "powershell", "the program")
     return answer or { ok = true, code = 0, stdout = powershell(argv[#argv]), stderr = "" }
   end
   run_argv.run_blocking_result = result

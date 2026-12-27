@@ -23,7 +23,7 @@ return function(H)
 
   as_platform(true, function()
     eq(
-      table.concat(run.argv("echo x"), "|"),
+      (table.concat(run.argv("echo x"), "|"):gsub("^.*[\\/]", ""):gsub("%.exe|", "|", 1)),
       "powershell|-NoProfile|-Command|echo x",
       "argv: PowerShell is started without an execution policy switch"
     )

@@ -157,7 +157,9 @@ end
 ---@return string|nil path
 function M.on_search_path(name)
   local uv = vim.uv or vim.loop
-  for _, entry in ipairs(vim.split(vim.env.PATH or "", ";", { plain = true, trimempty = true })) do
+  for _, entry in
+    ipairs(vim.split(uv.os_getenv("PATH") or "", ";", { plain = true, trimempty = true }))
+  do
     local dir = entry:gsub('"', "")
     if dir:match("^%a:[/\\]") or dir:match("^[/\\][/\\]") then
       local path = dir:gsub("[/\\]+$", "") .. "\\" .. name .. ".exe"
@@ -169,6 +171,26 @@ function M.on_search_path(name)
     end
   end
   return nil
+end
+
+---What to hand to a spawn for Windows PowerShell (`powershell`) or PowerShell 7 (`pwsh`). On Windows it is the
+---full path (`on_search_path`), and where PATH has none, Windows PowerShell in SystemRoot: never a bare name, which
+---the current directory would answer first. Everywhere else (WSL included) `name` comes back unchanged.
+---Safe in a fast event.
+---Which of the two to prefer, and whether it is there at all, stays with the caller.
+---@param name "powershell"|"powershell.exe"|"pwsh"|"pwsh.exe"
+---@return string
+function M.powershell(name)
+  if not require("lib.nvim.cross.platform.is_windows")() then
+    return name
+  end
+  local found = M.on_search_path((name:gsub("%.exe$", "")))
+  if found then
+    return found
+  end
+  local uv = vim.uv or vim.loop
+  local root = uv.os_getenv("SystemRoot") or uv.os_getenv("windir") or "C:\\Windows"
+  return root .. "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 end
 
 ---Return the first executable found on PATH from a single name or a list

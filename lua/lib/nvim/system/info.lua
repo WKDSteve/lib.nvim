@@ -93,7 +93,9 @@ function M.build_cmd(opts)
   end
 
   if require("lib.nvim.cross.platform.is_windows")() then
-    local ps_exe = vim.fn.executable("pwsh") == 1 and "pwsh" or "powershell"
+    local ps_exe = require("lib.nvim.cross.executable").powershell(
+      vim.fn.executable("pwsh") == 1 and "pwsh" or "powershell"
+    )
     return { ps_exe, "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SCRIPT }
   elseif require("lib.nvim.cross.platform.is_macos")() then
     return { "/bin/bash", "-c", MACOS_SCRIPT }

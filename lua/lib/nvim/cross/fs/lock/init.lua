@@ -114,7 +114,9 @@ function M.who(path, cb, opts)
     return
   end
 
-  local exe = (fn.executable("pwsh") == 1) and "pwsh" or "powershell"
+  local exe = require("lib.nvim.cross.executable").powershell(
+    (fn.executable("pwsh") == 1) and "pwsh" or "powershell"
+  )
   local timeout = (opts and opts.timeout) or 60000
   local started, why = pcall(
     vim.system,

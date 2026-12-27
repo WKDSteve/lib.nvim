@@ -55,13 +55,14 @@ return function()
     end
   end
 
-  -- 2) Environment variables exposed by WSL
-  if not is and vim and vim.env then
-    local env = vim.env
-    if type(env.WSL_DISTRO_NAME) == "string" and env.WSL_DISTRO_NAME ~= "" then
-      is = true
-    elseif type(env.WSL_INTEROP) == "string" and env.WSL_INTEROP ~= "" then
-      is = true
+  -- 2) Environment variables exposed by WSL. Read through libuv, not `vim.env`: that raises E5560 in a fast
+  -- event, which made the first call of a cold process fail from a `vim.uv` callback (as in `is_windows`).
+  if not is and uv and uv.os_getenv then
+    for _, name in ipairs({ "WSL_DISTRO_NAME", "WSL_INTEROP" }) do
+      local value = uv.os_getenv(name)
+      if value and value ~= "" then
+        is = true
+      end
     end
   end
 

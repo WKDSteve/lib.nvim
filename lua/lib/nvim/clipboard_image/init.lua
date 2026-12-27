@@ -71,7 +71,14 @@ local function command(path, opts)
       ("$img.Save(%s, [System.Drawing.Imaging.ImageFormat]::Png);"):format(ps_quote(path)),
     }, " ")
     return {
-      cmd = { "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", script },
+      cmd = {
+        require("lib.nvim.cross.executable").powershell("powershell.exe"),
+        "-NoProfile",
+        "-NonInteractive",
+        "-STA",
+        "-Command",
+        script,
+      },
       stdout = false,
       tool = "powershell.exe",
     }
