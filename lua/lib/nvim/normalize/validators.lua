@@ -43,7 +43,8 @@ end
 ---@return integer|nil
 function M.to_int(v, min, max)
   local n = tonumber(v)
-  if not n then
+  -- NaN and the infinities are no integers
+  if not n or n ~= n or n == math.huge or n == -math.huge then
     return nil
   end
   -- truncate toward zero; `+ 0` turns the -0 of `ceil(-0.5)` into 0
