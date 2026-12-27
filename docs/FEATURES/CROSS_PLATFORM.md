@@ -39,6 +39,7 @@ Mason-managed binary lookup in one place.
 ```lua
 cross.executable.find({ "rg", "grep" })     -- first one that exists
 cross.executable.mason_bin("stylua")        -- stdpath("data")/mason/bin/stylua(.cmd on Windows)
+cross.executable.argv({ "git", "status" })  -- full path on Windows, never a file of the current folder
 ```
 
 ## Cross-platform clipboard write

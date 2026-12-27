@@ -472,6 +472,7 @@ local specs = {
   "config_schema_spec.lua",
   "config_new_spec.lua",
   "cross_executable_spec.lua",
+  "cross_program_spec.lua",
   "core_has_exec_spec.lua",
   "cross_detached_spec.lua",
   "cross_stop_job_spec.lua",
