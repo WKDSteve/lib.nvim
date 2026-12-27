@@ -26,6 +26,18 @@ local M = {}
 ---@type integer
 local DEFAULT_TTL_SECONDS = 5
 
+--- Per cache key, the number of the walk started last: only that one may fill the entry.
+---@type table<string, integer>
+local latest = {}
+
+---@internal
+---@param key string
+---@return integer ticket
+local function start_walk(key)
+  latest[key] = (latest[key] or 0) + 1
+  return latest[key]
+end
+
 ---@internal
 ---The key carries every input that changes the result. `opts.ignore`
 ---decides which paths are emitted, so two callers with different predicates
@@ -99,6 +111,7 @@ function M.scan(root, opts)
     end
   end
 
+  start_walk(key)
   local found, errors = collect_recursive.collect(root, { kind = kind, ignore = opts.ignore })
   if not errors then
     ns.set(key, remember(found, opts.ignore))
@@ -133,11 +146,13 @@ function M.scan_async(root, opts, on_done)
     end
   end
 
+  local ticket = start_walk(key)
   collect_recursive.collect_async(
     root,
     { kind = kind, ignore = opts.ignore },
     function(found, errors)
-      if not errors then
+      -- a walk that ends after a later one was started holds the older list
+      if not errors and latest[key] == ticket then
         ns.set(key, remember(found, opts.ignore))
       end
       on_done(found, errors)
