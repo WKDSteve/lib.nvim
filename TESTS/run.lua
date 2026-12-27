@@ -346,6 +346,7 @@ local specs = {
   "focus_helpers_spec.lua",
   "selection_spec.lua",
   "context_spec.lua",
+  "strings_width_spec.lua",
   "cache_spec.lua",
   "cache_invocation_spec.lua",
   "frecency_spec.lua",

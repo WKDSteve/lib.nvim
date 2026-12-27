@@ -21,7 +21,7 @@
 --- local width = require("lib.lua.strings.width")
 ---
 --- width.display_width("日本")        --> 4
---- width.display_width("a\tb")        --> 10  (tab to the next stop of 8)
+--- width.display_width("a\tb")        --> 9   (the tab goes to the next stop of 8)
 --- width.truncate("日本語テキスト", 6) --> "日本語"
 --- width.pad_end("日本", 6)            --> "日本  "
 ---```
@@ -60,6 +60,73 @@ local WIDE_RANGES = {
   { 0x1F900, 0x1F9FF }, -- Supplemental symbols/pictographs
   { 0x20000, 0x2FFFD }, -- CJK Extension B..F
   { 0x30000, 0x3FFFD }, -- CJK Extension G
+}
+
+--- Symbols and emoji outside the blocks above that Neovim counts two columns (`strdisplaywidth`, measured with
+--- Neovim 0.12 and the default 'emoji'; `TESTS/strings_width_spec.lua` compares them with the running Neovim).
+local WIDE_SYMBOLS = {
+  { 0x231A, 0x231B },
+  { 0x2329, 0x232A },
+  { 0x23E9, 0x23EC },
+  { 0x23F0, 0x23F0 },
+  { 0x23F3, 0x23F3 },
+  { 0x25FD, 0x25FE },
+  { 0x2614, 0x2615 },
+  { 0x2630, 0x2637 },
+  { 0x2648, 0x2653 },
+  { 0x267F, 0x267F },
+  { 0x268A, 0x268F },
+  { 0x2693, 0x2693 },
+  { 0x26A1, 0x26A1 },
+  { 0x26AA, 0x26AB },
+  { 0x26BD, 0x26BE },
+  { 0x26C4, 0x26C5 },
+  { 0x26CE, 0x26CE },
+  { 0x26D4, 0x26D4 },
+  { 0x26EA, 0x26EA },
+  { 0x26F2, 0x26F3 },
+  { 0x26F5, 0x26F5 },
+  { 0x26FA, 0x26FA },
+  { 0x26FD, 0x26FD },
+  { 0x2705, 0x2705 },
+  { 0x270A, 0x270B },
+  { 0x2728, 0x2728 },
+  { 0x274C, 0x274C },
+  { 0x274E, 0x274E },
+  { 0x2753, 0x2755 },
+  { 0x2757, 0x2757 },
+  { 0x2795, 0x2797 },
+  { 0x27B0, 0x27B0 },
+  { 0x27BF, 0x27BF },
+  { 0x2B1B, 0x2B1C },
+  { 0x2B50, 0x2B50 },
+  { 0x2B55, 0x2B55 },
+  { 0x1F004, 0x1F004 },
+  { 0x1F0CF, 0x1F0CF },
+  { 0x1F18E, 0x1F18E },
+  { 0x1F191, 0x1F19A },
+  { 0x1F1E6, 0x1F202 },
+  { 0x1F210, 0x1F23B },
+  { 0x1F240, 0x1F248 },
+  { 0x1F250, 0x1F251 },
+  { 0x1F260, 0x1F265 },
+  { 0x1F680, 0x1F6C5 },
+  { 0x1F6CB, 0x1F6D2 },
+  { 0x1F6D5, 0x1F6D8 },
+  { 0x1F6DC, 0x1F6E5 },
+  { 0x1F6E9, 0x1F6E9 },
+  { 0x1F6EB, 0x1F6EC },
+  { 0x1F6F0, 0x1F6F0 },
+  { 0x1F6F3, 0x1F6FC },
+  { 0x1F7E0, 0x1F7EB },
+  { 0x1F7F0, 0x1F7F0 },
+  { 0x1FA70, 0x1FA7C },
+  { 0x1FA80, 0x1FA8A },
+  { 0x1FA8E, 0x1FAC6 },
+  { 0x1FAC8, 0x1FAC8 },
+  { 0x1FACD, 0x1FADC },
+  { 0x1FADF, 0x1FAEA },
+  { 0x1FAEF, 0x1FAF8 },
 }
 
 --- Codepoint ranges that occupy no column of their own: combining marks
@@ -117,7 +184,7 @@ function M.char_width(cp)
   if in_ranges(cp, ZERO_RANGES) then
     return 0
   end
-  if in_ranges(cp, WIDE_RANGES) then
+  if in_ranges(cp, WIDE_RANGES) or (cp >= 0x231A and in_ranges(cp, WIDE_SYMBOLS)) then
     return 2
   end
   return 1
