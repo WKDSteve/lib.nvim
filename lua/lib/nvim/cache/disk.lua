@@ -25,8 +25,8 @@ local uv = vim.uv or vim.loop
 local M = {}
 
 ---@internal
----Cache files that could be neither decoded nor backed up, by path. Such a file is the only copy of its bytes,
----and not every caller looks at the error of `load` before it saves: `save` refuses these.
+---Cache files that could not be read, or neither decoded nor backed up, by path. Such a file is the only copy of its
+---bytes, and not every caller looks at the error of `load` before it saves: `save` refuses these.
 ---@type table<string, true>
 local unkept = {}
 
@@ -120,9 +120,11 @@ local function read_entry(namespace, opts)
     return text, err
   end)
   if not ok_read then
+    unkept[path] = true
     return nil, "read failed: " .. tostring(content)
   end
   if not content then
+    unkept[path] = true
     return nil, "read failed: " .. tostring(read_err or path)
   end
 
@@ -157,8 +159,8 @@ end
 
 ---Persist `data` under `namespace`.
 ---
----Refused while the file on disk is one that `load` could neither decode nor back up: it stays until a backup
----works, it reads again, or `clear` removes it.
+---Refused while the file on disk is one that `load` could not read, or could neither decode nor back up: it stays
+---until it reads again, a backup works, or `clear` removes it.
 ---@param namespace string
 ---@param data any
 ---@param opts? Lib.Cache.SaveOpts
