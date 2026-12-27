@@ -91,8 +91,10 @@ strings.url_under_cursor(line, col)      --> URL string under `col`, or nil
 ```
 
 `url_under_cursor` matches `<https://...>` autolinks first, then bare
-`https?://` URLs, trimming trailing punctuation (`)`, `]`, `.`, `,`, `;`,
-`:`) off a bare-URL match.
+`https?://` URLs, non-ASCII letters included. Quotes, angle brackets, backticks
+and a no-break space end a bare URL; trailing punctuation (`.`, `,`, `;`, `:`,
+`'`, `…`, dashes) is trimmed, and a `)` or `]` only when the URL did not open
+it.
 
 ## UTF-8 ([`utf8.lua`](utf8.lua))
 

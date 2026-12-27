@@ -284,6 +284,7 @@ local specs = {
   "markdown_html_spec.lua",
   "git_relative_path_nul_spec.lua",
   "markdown_link_cursor_brackets_spec.lua",
+  "strings_url_under_cursor_spec.lua",
   "ui_list_spec.lua",
   "statusline_spec.lua",
   "statusline_provider_spec.lua",
