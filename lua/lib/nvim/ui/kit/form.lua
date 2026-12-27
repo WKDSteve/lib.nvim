@@ -139,6 +139,8 @@ function M.open(opts)
       width = field.width or opts.width,
       relative = field.relative or opts.relative,
       expand_env = field.expand_env,
+      secret = field.secret,
+      mask = field.mask,
       completion = field.completion,
       on_back = on_back,
       buttons = buttons,
@@ -153,7 +155,11 @@ function M.open(opts)
           end
           return
         end
-        values[field.name] = field.default or ""
+        local skipped = field.default or ""
+        if field.expand_env then
+          skipped = require("lib.nvim.cross.fs.expand_path")(skipped)
+        end
+        values[field.name] = skipped
         step(i + 1)
       end,
       on_closed = function()

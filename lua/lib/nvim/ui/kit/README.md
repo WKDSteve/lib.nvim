@@ -521,7 +521,8 @@ Closing a field's window (`:q`, or its tab) aborts the whole form, on an optiona
 `<Esc>` (and `[Skip]`) skips one.
 
 Each field accepts the same options as `kit.input` (`default`, `theme`,
-`width`, `relative`, `expand_env`), falling back to `opts.theme`/`opts.width`/
+`width`, `relative`, `expand_env`, `completion`, `secret`, `mask`; skipping a field with `expand_env` gives the
+expanded default), falling back to `opts.theme`/`opts.width`/
 `opts.relative` when omitted.
 
 **Back navigation (`back = true`, opt-in; mirrored from `ui.nvim`).** Off by
@@ -760,6 +761,9 @@ kit.create_on_missing({
   end,
 })
 ```
+
+`c` is Cancel. A share (`\\\\server\\share`) that cannot be reached is not asked about: the result is `error`, and
+nothing is made on the local drive.
 
 - **filetree.nvim is optional.** The button is offered only when filetree.nvim is loaded *and*
   set up and its adapter can reveal a path; the kit reads `package.loaded["filetree"]` and never

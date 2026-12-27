@@ -142,6 +142,16 @@ function M.open(opts)
     return nil
   end
 
+  -- a share is no folder that could be made: without it there is no ancestor, and climbing further up would
+  -- make `\\server\share\...` as folders on the current drive
+  local share = require("lib.nvim.cross.platform.is_windows")() and abs:match("^//[^/]+/[^/]+")
+  if share and not is_dir(share) then
+    local err = "the share " .. share .. " cannot be reached"
+    notify.error(("could not create %s: %s"):format(abs, err))
+    on_done({ action = "error", path = abs, err = err })
+    return nil
+  end
+
   local ancestor, rest = split_at_existing(abs)
   local reveal = resolve_reveal(opts.filetree)
   local choices = { M.CREATE }
@@ -164,7 +174,8 @@ function M.open(opts)
     question = table.concat(lines, "\n"),
     title = opts.title or (want_dir and "Create directory?" or "Create file?"),
     theme = opts.theme,
-    choices = choices,
+    -- as a `vim.fn.confirm` string, so that "c" is Cancel: in a list the first button, Create, would take it
+    choices = (table.concat(choices, "\n"):gsub(M.CANCEL .. "$", "&" .. M.CANCEL)),
     default = 1,
     on_answer = function(choice)
       if choice == M.CREATE then
