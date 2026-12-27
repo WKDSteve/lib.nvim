@@ -13,6 +13,7 @@ CONTENTS                                     *lib.nvim-contextmenu-contents*
   1. Integration shapes ........................ |lib.nvim-contextmenu-shapes|
   2. Functions ................................. |lib.nvim-contextmenu-functions|
   3. Types ...................................... |lib.nvim-contextmenu-types|
+  4. Catalogue ................................. |lib.nvim-contextmenu-catalog|
 
 ==============================================================================
 1. INTEGRATION SHAPES                          *lib.nvim-contextmenu-shapes*
@@ -29,7 +30,7 @@ lua/filetree/features/ui/context_menu/init.lua). >lua
     function M.items()
       local out = {}
       contextmenu.group(out,
-        contextmenu.entry(feature("x") ~= nil, "  Do X", do_x, "<leader>x")
+        contextmenu.entry(feature("x") ~= nil, "Do X", do_x, "<leader>x")
       )
       return out
     end
@@ -49,7 +50,7 @@ config/menu/mappings.lua).
 2. FUNCTIONS                                *lib.nvim-contextmenu-functions*
 
 ------------------------------------------------------------------------------
-entry({available}, {label}, {fn}, {rtxt})       *lib.nvim-contextmenu-entry*
+entry({available}, {label}, {fn}, {rtxt}, {opts}) *lib.nvim-contextmenu-entry*
 
 Build one entry, or nil when `available` is falsy — lets a caller write a
 flat list of entry(...) calls and rely on group() to drop the gaps, instead
@@ -60,9 +61,18 @@ Parameters ~
     label       string
     fn          function  Called with no arguments when the entry is picked
     rtxt        string?   Right-aligned hint text (usually a default keymap)
+    opts        table?    { icon?, icon_hl?, hl? }. Put a leading glyph in
+                          `icon`, not in `label`: icons have their own column
 
 Returns ~
-    table|nil   {name, rtxt, cmd} or nil
+    table|nil   {name, rtxt, cmd, icon, icon_hl, hl} or nil
+
+------------------------------------------------------------------------------
+heading({title})                             *lib.nvim-contextmenu-heading*
+
+A marker that titles a group; pass it as the first argument to group(). It is
+dropped when every entry of the group is gated off, and a heading replaces the
+separator. The kit draws a named group as a titled frame.
 
 ------------------------------------------------------------------------------
 group({out}, {...})                             *lib.nvim-contextmenu-group*
@@ -87,7 +97,7 @@ Returns ~
     boolean   Whether anything from the arguments was appended
 
 ------------------------------------------------------------------------------
-submenu({label}, {items})                     *lib.nvim-contextmenu-submenu*
+submenu({label}, {items}, {opts})             *lib.nvim-contextmenu-submenu*
 
 Wrap `items` as one nested fly-out entry (the "Lsp Actions ▸" shape).
 Returns nil when `items` is empty.
@@ -95,9 +105,10 @@ Returns nil when `items` is empty.
 Parameters ~
     label   string
     items   table
+    opts    table?   { icon?, icon_hl?, hl? }
 
 Returns ~
-    table|nil   {name = label, items = items} or nil
+    table|nil   {name = label, items = items, icon, icon_hl, hl} or nil
 
 ------------------------------------------------------------------------------
 bind_buffer({bufnr}, {get_items}, {opts})  *lib.nvim-contextmenu-bind_buffer*
@@ -125,6 +136,17 @@ Draw `items` (a built item list) with lib.nvim.ui.kit.menu. Returns the kit
 surface (`surf:on_close(cb)` tells a caller when the menu closes), or nil
 when the menu is disabled (set_enabled(false)) or `items` is empty.
 
+`opts` (all optional): `mouse` (anchor at the pointer, default true),
+`title`, `theme`, `group_style` ("box" (default), "header" or "plain"),
+`submenu_marker`, `relative`, `win`, `anchor`, `row`, `col`, `hover`
+(follow the mouse, default true).
+
+------------------------------------------------------------------------------
+set_enabled({value})                     *lib.nvim-contextmenu-set_enabled*
+
+`false` stops open(), and with it bind_buffer() triggers, from drawing; the
+item builders keep working. is_enabled() returns the current state.
+
 ------------------------------------------------------------------------------
 setup({opts})                                  *lib.nvim-contextmenu-setup*
 
@@ -141,6 +163,8 @@ Lib.ContextMenu.Item ~
     cmd     function|string?   Leaf action: callback, or an Ex command string
     items   table?             Nested fly-out entries (mutually exclusive with cmd)
     rtxt    string?            Right-aligned hint text
+    icon    string?            Leading glyph, drawn in its own column
+    icon_hl string?            Highlight group for the icon
     hl      string?            Highlight group for the label
 
 Lib.ContextMenu.BindOpts ~
@@ -151,6 +175,24 @@ Lib.ContextMenu.BindOpts ~
     modes    string[]?  Modes to bind in (default {"n", "v"})
     mouse    boolean?   Anchor the menu at the mouse pointer (default true)
     desc     string?    Keymap description (default "Context menu")
+
+==============================================================================
+4. CATALOGUE                                  *lib.nvim-contextmenu-catalog*
+
+`require("lib.nvim.contextmenu.catalog")` lists, as metadata only, the menu
+actions the plugins provide. Look there before building a new menu.
+
+  list({filter})     Entries; filter keys: `plugin`, `context`, `group`,
+                     `effect`, `provides` (inputs you can supply),
+                     `available` (only what runs on this machine), `cross`
+                     (true or a plugin name).
+  get({id})          One entry.
+  available({entry}) `ok, missing` (`missing.plugins`, `.tools`, `.nvim`);
+                     takes an entry or an id.
+  register({entry})  Add or replace, by `id`, one entry or a list. An invalid
+                     entry raises.
+
+The overview of all entries is docs/CONTEXTMENU-CATALOG.md.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:
