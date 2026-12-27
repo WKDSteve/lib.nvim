@@ -15,5 +15,9 @@ return function(hex)
     -- nr2char(0) returned "" (NUL can't live in a normal Vim string); match that.
     return ""
   end
+  -- Surrogates and values above U+10FFFF are no characters: `encode` would give invalid UTF-8 or raise.
+  if n > 0x10FFFF or (n >= 0xD800 and n <= 0xDFFF) then
+    return ""
+  end
   return utf8.encode(n)
 end
