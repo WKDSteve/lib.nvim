@@ -69,7 +69,7 @@ local function spawn_project_command(cmd, opts)
   -- luv's own meta declares every uv.spawn option required (cwd, env, uid,
   -- gid, verbatim, detached, hide), which no real caller passes.
   ---@diagnostic disable-next-line: missing-fields
-  handle = uv.spawn(shell, {
+  handle = uv.spawn(require("lib.nvim.cross.executable").argv0(shell, { uv = true }), {
     args = shell_args,
     cwd = cwd,
     stdio = stdio,

@@ -23,6 +23,8 @@
 require("lib.nvim.system.@types")
 
 local lines = require("lib.nvim.system.lines")
+--- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -155,7 +157,7 @@ function M.start(opts)
   if opts.kill_tree then
     return start_tree(opts)
   end
-  return vim.system(build_cmd(opts), {
+  return vim.system(executable.argv(build_cmd(opts)), {
     stdout = lines.buffered(opts.on_stdout),
     stderr = lines.buffered(opts.on_stderr),
   })
@@ -168,7 +170,10 @@ end
 ---@return vim.SystemCompleted
 function M.start_blocking(opts)
   return vim
-    .system(build_cmd(opts), { text = true, timeout = opts.timeout_ms, stdin = opts.stdin })
+    .system(
+      executable.argv(build_cmd(opts)),
+      { text = true, timeout = opts.timeout_ms, stdin = opts.stdin }
+    )
     :wait(opts.timeout_ms)
 end
 
@@ -201,7 +206,7 @@ function M.chain(job_specs, on_done)
     end
 
     vim.system(
-      build_cmd(spec),
+      executable.argv(build_cmd(spec)),
       { text = true, timeout = spec.timeout_ms, stdin = stdin },
       function(obj)
         results[i] = obj
