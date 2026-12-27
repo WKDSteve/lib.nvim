@@ -52,6 +52,23 @@ return function(H)
         eq(dropped and dropped[1], 7, "mute helper: the request is dropped")
         eq(dropped and dropped[2], "cancel", "mute helper: and the program is told to stop it")
 
+        -- the main loop was blocked: the timer runs out before the answer that waits is read
+        local blocked = walk_of()
+        local answer = assert(uv.new_timer())
+        answer:start(300, 0, function()
+          answer:close()
+          vim.schedule(function()
+            handler("files", { "late" })
+          end)
+        end)
+        uv.sleep(500)
+        vim.wait(150)
+        eq(#blocked.ends, 0, "blocked editor: a waiting answer counts, the walk goes on")
+        eq(#blocked.files, 1, "blocked editor: and its files arrive")
+        handler("done", { ok = true })
+        wait(blocked)
+        eq(tostring(blocked.ends[1]), "true", "blocked editor: ends well")
+
         local slow = walk_of()
         for i = 1, 4 do
           vim.wait(100)
