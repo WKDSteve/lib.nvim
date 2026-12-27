@@ -86,6 +86,13 @@ load_declined()
 ---@internal
 ---@return nil
 local function persist_declined()
+  -- Another Neovim may have declined a language since this one read the file: keep its answers.
+  local data = disk.load(CACHE_NS)
+  if type(data) == "table" and type(data.declined) == "table" then
+    for lang, no in pairs(data.declined) do
+      DECLINED[lang] = no
+    end
+  end
   local ok, err = disk.save(CACHE_NS, { declined = DECLINED })
   if not ok then
     notify.warn("failed to persist declined parsers: " .. tostring(err))
