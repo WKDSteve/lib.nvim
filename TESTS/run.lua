@@ -347,6 +347,7 @@ local specs = {
   "selection_spec.lua",
   "context_spec.lua",
   "strings_width_spec.lua",
+  "time_diff_calc_spec.lua",
   "cache_spec.lua",
   "cache_invocation_spec.lua",
   "frecency_spec.lua",

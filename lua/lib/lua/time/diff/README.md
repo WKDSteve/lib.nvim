@@ -113,7 +113,7 @@ print("Delta:", delta, "ms")
 ### 2. Checkpoint against statistical values
 
 ```lua
--- Checkpoint 2 against the average
+-- The interval of checkpoint 2 against the average interval ("average" and "median" compare intervals)
 local d1 = diff.calc_diff(2, "average", "ms")
 print("Checkpoint 2 vs Average:", d1, "ms")
 
@@ -125,7 +125,7 @@ print("Checkpoint 1 vs Fastest:", d2, "ms")
 local d3 = diff.calc_diff(3, "longest", "ms")
 print("Checkpoint 3 vs Longest:", d3, "ms")
 
--- Checkpoint 2 against the median
+-- The interval of checkpoint 2 against the median interval
 local d4 = diff.calc_diff(2, "median", "ms")
 print("Checkpoint 2 vs Median:", d4, "ms")
 ```

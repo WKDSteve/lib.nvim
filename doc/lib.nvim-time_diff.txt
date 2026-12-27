@@ -431,7 +431,10 @@ diff.calc_diff({iv1}, {iv2}, {unit})                       *diff.calc_diff()*
 Note: ~
   Checkpoints represent cumulative time since start.
   Statistics (fastest, longest, average, median) represent intervals (deltas)
-  between consecutive checkpoints. The `calc_diff()` function works with both.
+  between consecutive checkpoints. Against "average" or "median" a checkpoint
+  index therefore stands for that checkpoint's own interval (its time minus the
+  one of the checkpoint before it). Everywhere else, "fastest" and "longest"
+  included, an index stands for the time since the start.
 
 ================================================================================
 ITERATOR SUPPORT                                            *time_diff-iterator*

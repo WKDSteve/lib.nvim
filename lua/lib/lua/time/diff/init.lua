@@ -330,6 +330,27 @@ local function create_timer()
     local val1 = resolve_value(iv1)
     local val2 = resolve_value(iv2)
 
+    -- "average" and "median" are statistics of the intervals, so a checkpoint on the other side stands with its own
+    -- interval there, not with the time since the start.
+    ---@param spec TimeDiffIntervalSpec
+    ---@param other TimeDiffIntervalSpec
+    ---@param value string|number|nil
+    ---@return string|number|nil value_ns
+    local function against(spec, other, value)
+      local _, spec_type, index = validate.resolve_interval_spec(spec, #instance._checks)
+      local _, other_type, keyword = validate.resolve_interval_spec(other, #instance._checks)
+      if
+        spec_type == "index"
+        and other_type == "keyword"
+        and (keyword == "average" or keyword == "median")
+      then
+        return instance._checks[index] - (instance._checks[index - 1] or instance._start)
+      end
+      return value
+    end
+
+    val1, val2 = against(iv1, iv2, val1), against(iv2, iv1, val2)
+
     if not val1 or not val2 then
       return nil
     end
