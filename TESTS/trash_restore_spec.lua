@@ -1,7 +1,7 @@
 -- TESTS/trash_restore_spec.lua — lib.nvim.fs.trash.restore_blocking
 --
 -- Windows: a real round trip through the recycle bin (a uniquely named file is trashed and
--- restored at once, so nothing is left in the user's bin). Linux: an XDG trash directory
+-- restored at once), only with LIB_REAL_TRASH=1: nothing sets it by itself. Linux: an XDG trash directory
 -- under a temp dir. macOS: only the documented "unsupported" answer.
 
 return function(H)
@@ -22,7 +22,9 @@ return function(H)
     return path
   end
 
-  if is_windows and not is_wsl then
+  if is_windows and not is_wsl and vim.env.LIB_REAL_TRASH ~= "1" then
+    print("n/a  trash_restore on Windows uses the real recycle bin: set LIB_REAL_TRASH=1")
+  elseif is_windows and not is_wsl then
     local f = make("lib_trash_restore_" .. vim.fn.getpid() .. "_" .. os.time() .. ".txt", "payload")
     local t_ok, t_err = trash.trash_blocking(f)
     ok(t_ok, "trash_blocking: " .. tostring(t_err))
