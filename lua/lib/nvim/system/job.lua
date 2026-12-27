@@ -223,7 +223,12 @@ function M.chain(job_specs, on_done)
       end
     )
     if not started then
-      results[i] = { code = -1, signal = 0, stdout = "", stderr = tostring(err) }
+      results[i] = {
+        code = -1,
+        signal = 0,
+        stdout = "",
+        stderr = require("lib.nvim.cross.executable.plain")(err),
+      }
       vim.schedule(function()
         on_done(false, results)
       end)

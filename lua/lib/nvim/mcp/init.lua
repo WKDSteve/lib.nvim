@@ -453,8 +453,13 @@ local function ensure_started(self)
 
     if not ok then
       self._state = "closed"
-      local e =
-        err("spawn", ("cannot start %s: %s"):format(tostring(self._opts.cmd[1]), tostring(proc)))
+      local e = err(
+        "spawn",
+        ("cannot start %s: %s"):format(
+          tostring(self._opts.cmd[1]),
+          require("lib.nvim.cross.executable.plain")(proc)
+        )
+      )
       self._last_error = e
       fail_all(self, e)
       return

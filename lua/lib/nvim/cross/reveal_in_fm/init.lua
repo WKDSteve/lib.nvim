@@ -153,7 +153,7 @@ local function spawn_helper(argv, not_run)
       ended(res.code, res.stdout, res.stderr)
     end)
     if not ok then
-      return false, tostring(err)
+      return false, require("lib.nvim.cross.executable.plain")(err)
     end
     return true, nil
   end

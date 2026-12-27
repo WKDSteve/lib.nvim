@@ -87,6 +87,18 @@ local MAX_STDERR = 64 * 1024
 local GRACE_MS = 1500
 
 ---@type string|nil
+---@internal
+--- `cross.executable.argv`, and `cmd` as it is where that module is a stand-in without it (a spec of a consumer).
+---@param cmd string[]
+---@param opts? Lib.Cross.Executable.ProgramOpts
+---@return string[]
+local function located(cmd, opts)
+  if not executable.argv then
+    return cmd
+  end
+  return executable.argv(cmd, opts)
+end
+
 local taskkill_path
 
 ---@internal
@@ -609,7 +621,7 @@ end
 ---@param on_exit? fun(res: table)
 ---@return table job  The `vim.system` object.
 local function spawn(cmd, sys_opts, on_exit)
-  local job = vim.system(executable.argv(cmd, { env = sys_opts.env }), sys_opts, on_exit)
+  local job = vim.system(located(cmd, { env = sys_opts.env }), sys_opts, on_exit)
   if sys_opts.detach then
     OWN_GROUP[job] = true
   end
@@ -637,10 +649,10 @@ function M.run_blocking(cmd, input)
     -- it so that case returns (false, err) like every other failure here,
     -- instead of an uncaught error escaping to the caller.
     local ok, res = pcall(function()
-      return vim.system(executable.argv(cmd), { text = true, stdin = input }):wait()
+      return vim.system(located(cmd), { text = true, stdin = input }):wait()
     end)
     if not ok then
-      return false, tostring(res)
+      return false, require("lib.nvim.cross.executable.plain")(res)
     end
     local signal = res.signal or 0
     if res.code == 0 and signal == 0 then
@@ -655,7 +667,7 @@ function M.run_blocking(cmd, input)
   end
 
   -- Legacy fallback
-  local out = vim.fn.system(executable.argv(cmd), input or "")
+  local out = vim.fn.system(located(cmd), input or "")
   if vim.v.shell_error == 0 then
     return true, nil
   end
@@ -699,7 +711,7 @@ function M.run_blocking_captured(cmd, input, opts)
     local timed_out = deadline ~= nil and deadline.fired
     stop_deadline(deadline)
     if not ok then
-      return false, tostring(res)
+      return false, require("lib.nvim.cross.executable.plain")(res)
     end
     kill_abandoned(job, deadline, settled)
     if res == nil then
@@ -717,7 +729,7 @@ function M.run_blocking_captured(cmd, input, opts)
 
   -- Legacy fallback (Neovim < 0.10): no byte-exact mode exists here, so
   -- `opts.binary` cannot be honoured.
-  local out = vim.fn.system(executable.argv(cmd), input or "")
+  local out = vim.fn.system(located(cmd), input or "")
   return vim.v.shell_error == 0, out
 end
 
@@ -739,7 +751,7 @@ end
 function M.run_blocking_result(cmd, input, opts)
   if not vim.system then
     -- Legacy fallback: no separate stderr, no timeout/env/cwd.
-    local out = vim.fn.system(executable.argv(cmd), input or "")
+    local out = vim.fn.system(located(cmd), input or "")
     local code = vim.v.shell_error
     return { ok = code == 0, code = code, signal = 0, stdout = out, stderr = nil, timed_out = false }
   end
@@ -773,7 +785,7 @@ function M.run_blocking_result(cmd, input, opts)
       code = -1,
       signal = 0,
       stdout = "",
-      stderr = tostring(res),
+      stderr = require("lib.nvim.cross.executable.plain")(res),
       timed_out = false,
     }
   end
@@ -898,7 +910,7 @@ function M.run_async_captured(cmd, on_done, input, opts)
     -- (e.g. "did this fetch move a ref") can tell "unknown, this platform
     -- can't say" apart from "known and genuinely empty" instead of a
     -- confident-looking wrong answer either way.
-    local out = vim.fn.system(executable.argv(cmd), input or "")
+    local out = vim.fn.system(located(cmd), input or "")
     local code = vim.v.shell_error
     vim.schedule(function()
       on_done(code == 0, out, code, nil)
@@ -963,7 +975,7 @@ function M.run_async_captured(cmd, on_done, input, opts)
   end)
 
   if not ok_spawn then
-    settle(false, tostring(spawned), -1, "", 0)
+    settle(false, require("lib.nvim.cross.executable.plain")(spawned), -1, "", 0)
     return { stop = function() end }
   end
   job = spawned

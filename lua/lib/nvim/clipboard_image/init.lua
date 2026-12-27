@@ -223,7 +223,10 @@ function M.save_async(path, opts, on_done)
   -- The exit callback of vim.system runs in a fast event; `exited` only schedules from there.
   local ran, serr = pcall(vim.system, executable.argv(spec.cmd), system_opts(opts), exited)
   if not ran then
-    answer(false, ("cannot run %s: %s"):format(spec.tool, tostring(serr)))
+    answer(
+      false,
+      ("cannot run %s: %s"):format(spec.tool, require("lib.nvim.cross.executable.plain")(serr))
+    )
   end
 end
 

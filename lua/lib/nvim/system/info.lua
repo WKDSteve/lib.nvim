@@ -115,7 +115,7 @@ end
 function M.get(opts)
   local ok, data = pcall(vim.fn.systemlist, executable.argv(M.build_cmd(opts)))
   if not ok then
-    return nil, tostring(data)
+    return nil, require("lib.nvim.cross.executable.plain")(data)
   end
 
   local lines = {}

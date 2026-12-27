@@ -212,7 +212,8 @@ function M.open(opts)
   local ok, proc = pcall(vim.system, start, { detach = not direct, stdin = false }, on_exit)
   if not ok or type(proc) ~= "table" then
     registry:drop(handle.id)
-    return nil, ("failed to start %s: %s"):format(argv[1], tostring(proc))
+    return nil,
+      ("failed to start %s: %s"):format(argv[1], require("lib.nvim.cross.executable.plain")(proc))
   end
   if direct then
     handle.stop = function()

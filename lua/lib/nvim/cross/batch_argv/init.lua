@@ -242,7 +242,9 @@ local function resolved(program)
     return program
   end
   -- a bare name is started as `cross.executable` answers it (never from the current folder)
-  local found = require("lib.nvim.cross.executable").program(program)
+  local executable = require("lib.nvim.cross.executable")
+  -- a stand-in of that module (a spec of a consumer) may not have `program`
+  local found = executable.program and executable.program(program)
   if found and found ~= program then
     return found
   end

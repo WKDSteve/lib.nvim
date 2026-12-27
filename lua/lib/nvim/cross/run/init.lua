@@ -250,7 +250,7 @@ function M.run_detached(argv, opts)
   if vim.system then
     local ok, res = pcall(vim.system, executable.argv(argv), { detach = true })
     if not ok then
-      return false, tostring(res)
+      return false, require("lib.nvim.cross.executable.plain")(res)
     end
     track(res and res.pid)
     return true, nil
