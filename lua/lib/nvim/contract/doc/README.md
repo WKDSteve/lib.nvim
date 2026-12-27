@@ -50,6 +50,8 @@ whole number from 1, `prewarm` a boolean. A `scope_key` must not be a field of t
 (`schema`, `plugin`, `kind`, `generated_at`, `engine`, `rev`, `digest`, `code`,
 `message`, `retryable`, `details`): it would overwrite that field in every head.
 
+What a report file must be so that another program reads it: [docs/report-contract.md](../../../../../docs/report-contract.md).
+
 ## The head
 
 ```json

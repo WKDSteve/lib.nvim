@@ -39,6 +39,7 @@ The short version: **modules.md** to find it, **FEATURES/** for the why,
 |---|---|
 | [modules.md](modules.md) | Every `lib.lua.*` and `lib.nvim.*` namespace, with links to per-module docs. |
 | [API/](API/README.md) | Function signatures for every module, grouped by topic. |
+| [report-contract.md](report-contract.md) | The head of a machine-readable report, the rules for a reader, who writes what where. |
 | [BINDINGS.md](BINDINGS.md) | The (deliberately small) user command and autocommand surface. |
 | [BINDINGS/Usercmds.md](BINDINGS/Usercmds.md) | Generated command table — produced by the composer, not edited by hand. |
 | [help.md](help.md) | How the `:help lib.nvim*` vimdoc tags are generated and indexed. |
