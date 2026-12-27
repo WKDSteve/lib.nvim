@@ -488,6 +488,52 @@ return function(H)
     0,
     "xml.decode: a line break in an empty element is still indentation"
   )
+  -- a character reference is content, however blank the character is
+  for reference, char in pairs({
+    ["&#13;"] = "\r",
+    ["&#10;"] = "\n",
+    ["&#xA;"] = "\n",
+    ["&#9;"] = "\t",
+  }) do
+    local leaf = xml.decode("<a><b>" .. reference .. "</b></a>").children[1]
+    eq(leaf.children[1], char, "xml.decode: a leaf keeps the reference " .. reference)
+    eq(
+      xml.decode(xml.encode(leaf)).children[1],
+      char,
+      "xml round-trip: a leaf of nothing but " .. reference
+    )
+  end
+  eq(
+    xml.decode("<a>\n  &#10;<b/>\n</a>").children[1],
+    "\n  \n",
+    "xml.decode: a reference beside an element child is no indentation"
+  )
+  eq(
+    xml.encode({ tag = "b", attrs = { ["xml:space"] = "preserve" }, children = { "\n" } }),
+    '<b xml:space="preserve">\n</b>',
+    "xml.encode: a line break stays typed where whitespace is kept"
+  )
+  eq(
+    xml.encode({ tag = "b", children = { "one\ntwo" } }),
+    "<b>one\ntwo</b>",
+    "xml.encode: a line break beside visible text stays typed"
+  )
+
+  -- attribute values: typed tabs and line breaks are spaces, references stay
+  local typed = xml.decode("<a x='1\t2\n3\r\n4\r5' y='1&#9;2&#10;3&#13;&#10;4'/>")
+  eq(typed.attrs.x, "1 2 3 4 5", "xml.decode: typed whitespace in an attribute reads as a space")
+  eq(typed.attrs.y, "1\t2\n3\r\n4", "xml.decode: references in an attribute stay")
+  eq(
+    xml.encode({ tag = "a", attrs = { y = typed.attrs.y } }),
+    '<a y="1&#9;2&#10;3&#13;&#10;4"/>',
+    "xml.encode: tabs and line breaks of an attribute are references"
+  )
+  eq(
+    xml.decode(xml.encode(typed)).attrs.y,
+    typed.attrs.y,
+    "xml round-trip: tabs and line breaks of an attribute"
+  )
+
   local mixed = xml.decode("<a> <b>1</b> </a>")
   eq(#mixed.children, 1, "xml.decode: whitespace beside an element child is still dropped")
 

@@ -19,9 +19,12 @@
 ---   * a childless element (no `children`, or an empty array) self-closes:
 ---     `<tag/>`
 ---   * a single plain-string child stays inline: `<tag>text</tag>`
----   * `&`, `<`, `>` (and `"` inside attribute values) are escaped; nothing
----     else in this subset needs it (no CDATA emission -- plain escaping
----     covers every text/attribute case this encoder produces)
+---   * `&`, `<`, `>` (and `"` inside attribute values) are escaped (no CDATA
+---     emission -- plain escaping covers every text/attribute case this
+---     encoder produces)
+---   * a tab or line break in an attribute value, and a line break in a text
+---     that is nothing but whitespace, is written as a character reference:
+---     typed, it would read back as a space, or as indentation
 ---   * cycles, or a child that is neither a string nor an element table ->
 ---     nil + error message
 ---
@@ -30,7 +33,16 @@
 local M = {}
 
 local TEXT_ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;" }
-local ATTR_ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;" }
+local ATTR_ESCAPES = {
+  ["&"] = "&amp;",
+  ["<"] = "&lt;",
+  [">"] = "&gt;",
+  ['"'] = "&quot;",
+  ["\t"] = "&#9;",
+  ["\n"] = "&#10;",
+  ["\r"] = "&#13;",
+}
+local BREAK_ESCAPES = { ["\n"] = "&#10;", ["\r"] = "&#13;" }
 
 -- Matches `lib.lua.tables.path_flatten`'s own `max_depth` default -- without
 -- this, a pathologically deep (but well-formed) element tree would overflow
@@ -49,7 +61,20 @@ end
 ---@param s string
 ---@return string
 local function escape_attr(s)
-  return (s:gsub('[&<>"]', ATTR_ESCAPES))
+  return (s:gsub('[&<>"\t\n\r]', ATTR_ESCAPES))
+end
+
+---@internal
+--- The only text of an element. Without a visible character its line breaks would read back as the
+--- indentation of an empty element, unless the element keeps its whitespace.
+---@param s string
+---@param attrs table<string, any>|nil
+---@return string
+local function escape_leaf(s, attrs)
+  if s:find("%S") or (type(attrs) == "table" and attrs["xml:space"] == "preserve") then
+    return escape_text(s)
+  end
+  return (s:gsub("[\n\r]", BREAK_ESCAPES))
 end
 
 ---@internal
@@ -102,7 +127,7 @@ local function emit_element(el, indent, level, seen)
 
   if #children == 1 and type(children[1]) == "string" then
     seen[el] = nil
-    return open .. ">" .. escape_text(children[1]) .. "</" .. el.tag .. ">", nil
+    return open .. ">" .. escape_leaf(children[1], el.attrs) .. "</" .. el.tag .. ">", nil
   end
 
   local child_pad = indent and ("\n" .. string.rep(" ", (level + 1) * indent)) or ""

@@ -28,7 +28,11 @@
 --- leaf element is kept verbatim, whitespace included, and so is a
 --- whitespace-only text of a leaf unless it holds a line break (`<t> </t>`
 --- keeps its blank, a pretty-printed `<t>\n</t>` stays empty). An element with
---- `xml:space="preserve"` keeps every whitespace-only text node.
+--- `xml:space="preserve"` keeps every whitespace-only text node. Only typed
+--- whitespace is dropped: a character reference (`<t>&#10;</t>`) is content.
+---
+--- In an attribute value a typed tab or line break reads as one space (a CR LF
+--- pair too), as XML defines it; `&#9;`, `&#10;` and `&#13;` stay what they name.
 
 local M = {}
 
@@ -91,6 +95,15 @@ local function decode_entities(s)
       return NAMED_ENTITIES[entity] or ("&" .. entity .. ";")
     end)
   )
+end
+
+---@internal
+--- What the text between the quotes of an attribute means: typed tabs and line breaks are spaces.
+--- Before the references are resolved, so that a `&#10;` stays a line break.
+---@param raw string
+---@return string
+local function attr_value(raw)
+  return decode_entities((raw:gsub("\r\n", " "):gsub("[\t\r\n]", " ")))
 end
 
 -- =========================================================
@@ -181,7 +194,7 @@ local function parse_attrs(st)
     if not close then
       return nil, ("unterminated value for attribute %q"):format(name)
     end
-    attrs[name] = decode_entities(st.text:sub(st.pos, close - 1))
+    attrs[name] = attr_value(st.text:sub(st.pos, close - 1))
     st.pos = close + 1
   end
 end
@@ -294,10 +307,10 @@ parse_element = function(st)
       local next_lt = st.text:find("<", st.pos, true)
       local raw = next_lt and st.text:sub(st.pos, next_lt - 1) or st.text:sub(st.pos)
       st.pos = next_lt or (st.len + 1)
-      local decoded = decode_entities(raw)
-      children[#children + 1] = decoded
-      -- decided at the closing tag, when it is known whether the element has element children
-      if not decoded:find("%S") then
+      children[#children + 1] = decode_entities(raw)
+      -- Decided at the closing tag, when it is known whether the element has element children. On the
+      -- text as typed: a reference to a blank (`&#13;`) is content, never indentation.
+      if not raw:find("%S") then
         blanks[#children] = true
       end
     end
