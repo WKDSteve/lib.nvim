@@ -14,7 +14,7 @@
 ---@class Lib.Store.Project
 ---@field root fun(opts?: Lib.Store.Project.Opts): string
 ---@field save fun(key: string, data: any, opts?: Lib.Store.Project.SaveOpts): boolean, string?
----@field load fun(key: string, opts?: Lib.Store.Project.LoadOpts): any
+---@field load fun(key: string, opts?: Lib.Store.Project.LoadOpts): any, string?
 ---@field clear fun(key: string, opts?: Lib.Store.Project.Opts): boolean
 ---@field stats fun(key: string, opts?: Lib.Store.Project.Opts): Lib.Cache.Stats
 
