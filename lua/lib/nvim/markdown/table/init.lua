@@ -293,7 +293,10 @@ function M.parse(lines, opts)
           end
         end
         if sep_line_idx and #rows >= 2 then
+          -- the indentation of a table in a list item; `render` puts it back
+          local indent = lines[start]:match("^[ \t]+")
           tables[#tables + 1] = {
+            indent = indent,
             start_line = start,
             end_line = stop,
             rows = rows,
@@ -450,6 +453,11 @@ function M.render(parsed, opts)
   out[2] = gen_separator(widths, parsed.separator_style)
   for i = 2, #parsed.rows do
     out[#out + 1] = format_row(parsed.rows[i], widths, entry_align, override_map, width_fn)
+  end
+  if parsed.indent then
+    for i, line in ipairs(out) do
+      out[i] = parsed.indent .. line
+    end
   end
   return out
 end
