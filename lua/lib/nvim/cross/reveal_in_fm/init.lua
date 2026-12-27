@@ -108,10 +108,15 @@ end
 ---@internal
 ---PowerShell executable for the raise step: pwsh first, as `cross.fs.lock` does, else Windows PowerShell,
 ---which every Windows has. Their execution policies are separate, and the one of pwsh allows local scripts by default.
+---On native Windows it is the full path: the bare name would start a `pwsh.exe` of the current directory.
 ---@param wsl boolean
 ---@return string|nil
 local function powershell(wsl)
-  for _, exe in ipairs(wsl and { "pwsh.exe", "powershell.exe" } or { "pwsh", "powershell" }) do
+  if not wsl then
+    local executable = require("lib.nvim.cross.executable")
+    return executable.on_search_path("pwsh") or executable.on_search_path("powershell")
+  end
+  for _, exe in ipairs({ "pwsh.exe", "powershell.exe" }) do
     if vim.fn.executable(exe) == 1 then
       return exe
     end

@@ -149,6 +149,28 @@ function M.path(name)
   return resolved
 end
 
+---The full path of `<name>.exe` in an absolute folder of $PATH, else nil. Native Windows only. For a
+---program that is started right away: a bare name is looked up in the current directory first (by libuv,
+---and by `vim.fn.exepath`), where an opened project may bring its own `pwsh.exe`. Relative entries of
+---$PATH are skipped for the same reason. Not memoized.
+---@param name string  without `.exe`
+---@return string|nil path
+function M.on_search_path(name)
+  local uv = vim.uv or vim.loop
+  for _, entry in ipairs(vim.split(vim.env.PATH or "", ";", { plain = true, trimempty = true })) do
+    local dir = entry:gsub('"', "")
+    if dir:match("^%a:[/\\]") or dir:match("^[/\\][/\\]") then
+      local path = dir:gsub("[/\\]+$", "") .. "\\" .. name .. ".exe"
+      -- lstat: an app execution alias of the Store cannot be stat'ed
+      local stat = uv.fs_lstat(path)
+      if stat and stat.type ~= "directory" then
+        return path
+      end
+    end
+  end
+  return nil
+end
+
 ---Return the first executable found on PATH from a single name or a list
 ---of candidate names, or nil if none are found.
 ---@param name_or_candidates string|string[]

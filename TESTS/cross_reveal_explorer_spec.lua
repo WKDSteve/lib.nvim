@@ -53,21 +53,25 @@ return function(H)
       platform("windows"),
       function()
         H.with_patched(package.loaded, "lib.nvim.cross.platform.is_wsl", platform("wsl"), function()
-          H.with_patched(vim.fn, "executable", function()
-            return 0
+          H.with_patched(require("lib.nvim.cross.executable"), "on_search_path", function()
+            return nil
           end, function()
-            H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
-              return windows_path or "W:" .. path:gsub("/", "\\")
+            H.with_patched(vim.fn, "executable", function()
+              return 0
             end, function()
-              H.with_patched(run, "run_detached", function(cmd)
-                argv[#argv + 1] = cmd
-                return true
+              H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
+                return windows_path or "W:" .. path:gsub("/", "\\")
               end, function()
-                H.with_patched(vim.uv, "spawn", function(program, opts)
-                  spawned[#spawned + 1] = { program, opts.args, opts.verbatim }
-                  return { unref = function() end }
+                H.with_patched(run, "run_detached", function(cmd)
+                  argv[#argv + 1] = cmd
+                  return true
                 end, function()
-                  ok(reveal(target), os_name .. ": " .. target)
+                  H.with_patched(vim.uv, "spawn", function(program, opts)
+                    spawned[#spawned + 1] = { program, opts.args, opts.verbatim }
+                    return { unref = function() end }
+                  end, function()
+                    ok(reveal(target), os_name .. ": " .. target)
+                  end)
                 end)
               end)
             end)

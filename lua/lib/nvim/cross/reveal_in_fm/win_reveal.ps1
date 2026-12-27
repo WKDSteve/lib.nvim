@@ -167,7 +167,7 @@ if (-not $reused) {
   # /select, and the path are ONE argument — a space after the comma makes
   # explorer.exe drop the path and open Documents instead.
   $argument = if ($Select) { "/select,`"$Path`"" } else { "`"$Path`"" }
-  Start-Process -FilePath 'explorer.exe' -ArgumentList $argument
+  Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList $argument
 }
 
 # Matching a pre-existing window on the target folder is only correct once

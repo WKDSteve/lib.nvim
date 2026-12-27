@@ -29,34 +29,43 @@ return function(H)
     local loaded = package.loaded
     H.with_patched(loaded, "lib.nvim.cross.platform.is_windows", platform("windows"), function()
       H.with_patched(loaded, "lib.nvim.cross.platform.is_wsl", platform("wsl"), function()
-        H.with_patched(vim.fn, "executable", function(name)
-          return (missing and missing[name]) and 0 or 1
+        local executable = require("lib.nvim.cross.executable")
+        local real = executable.on_search_path
+        H.with_patched(executable, "on_search_path", function(name)
+          if missing and missing[name] then
+            return nil
+          end
+          return real(name) or ("C:\\tools\\" .. name .. ".exe")
         end, function()
-          H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
-            return "W:" .. path:gsub("/", "\\")
+          H.with_patched(vim.fn, "executable", function(name)
+            return (missing and missing[name]) and 0 or 1
           end, function()
-            H.with_patched(vim, "system", function(cmd, _, on_exit)
-              argv = cmd
-              if on_exit and result then
-                on_exit(result)
-              end
-              return {}
+            H.with_patched(require("lib.nvim.cross.fs.wslpath"), "to_win", function(path)
+              return "W:" .. path:gsub("/", "\\")
             end, function()
-              H.with_patched(explorer, "select", bare, function()
-                H.with_patched(run, "run_detached", function(cmd)
-                  return bare(cmd)
-                end, function()
-                  H.with_patched(notify, "create", function()
-                    return {
-                      warn = function(text)
-                        seen.warned[#seen.warned + 1] = text
-                      end,
-                    }
+              H.with_patched(vim, "system", function(cmd, _, on_exit)
+                argv = cmd
+                if on_exit and result then
+                  on_exit(result)
+                end
+                return {}
+              end, function()
+                H.with_patched(explorer, "select", bare, function()
+                  H.with_patched(run, "run_detached", function(cmd)
+                    return bare(cmd)
                   end, function()
-                    ok(reveal(target, opts), os_name .. ": " .. target)
-                    vim.wait(200, function()
-                      return #seen.bare > 0
-                    end, 10)
+                    H.with_patched(notify, "create", function()
+                      return {
+                        warn = function(text)
+                          seen.warned[#seen.warned + 1] = text
+                        end,
+                      }
+                    end, function()
+                      ok(reveal(target, opts), os_name .. ": " .. target)
+                      vim.wait(200, function()
+                        return #seen.bare > 0
+                      end, 10)
+                    end)
                   end)
                 end)
               end)
@@ -73,7 +82,11 @@ return function(H)
     { code = 1, stdout = "", stderr = "FullyQualifiedErrorId : Unauthoriz\r\nedAccess" }
   for os_name, exe in pairs({ windows = "pwsh", wsl = "pwsh.exe" }) do
     local argv, seen = started(os_name, file, { reuse = true }, { code = 0, stderr = "" })
-    eq(argv[1], exe, os_name .. ": the program")
+    eq(
+      argv[1]:match("[^\\]+$"),
+      os_name == "windows" and exe .. ".exe" or exe,
+      os_name .. ": the program"
+    )
     eq(
       table.concat(argv, " ", 2, 4),
       "-NoProfile -NonInteractive -File",
@@ -101,7 +114,7 @@ return function(H)
 
   -- the order of cross.fs.lock: pwsh first, Windows PowerShell where there is no pwsh
   local old = started("windows", file, nil, nil, { pwsh = true })
-  eq(old[1], "powershell", "windows without pwsh")
+  eq(old[1]:match("[^\\]+$"), "powershell.exe", "windows without pwsh")
   old = started("wsl", file, nil, nil, { ["pwsh.exe"] = true })
   eq(old[1], "powershell.exe", "wsl without pwsh")
 
