@@ -430,6 +430,7 @@ local specs = {
   "to_absolute_spec.lua",
   "collapse_dots_spec.lua",
   "fs_literal_spec.lua",
+  "fs_literal_dir_spec.lua",
   "fs_foreign_host_spec.lua",
   "fs_entry_key_spec.lua",
   "fs_moved_buffers_spec.lua",

@@ -928,7 +928,8 @@ Not described here; each has its own README next to its source in
                                                           *lib.nvim-fs-fast*
   helper               the helper process `fast` uses
   listing              the order of a directory listing
-  literal              paths that name what is on disk (no `$VAR` expansion)
+  literal              paths that name what is on disk (no `$VAR` expansion),
+                       and `dir`, a `vim.fs.dir` that expands nothing
   norm                 one spelling of a path, pure string work
   same_path            whether two path strings name the same location
   same_file            whether two stat results are one file
