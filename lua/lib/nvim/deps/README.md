@@ -5,11 +5,14 @@ confirmation-gated install handoff, for plugins that degrade gracefully
 without optional CLI tools (pandoc, ImageMagick, tesseract, poppler-utils,
 …).
 
-**Nothing here executes an install command.** `:Lib deps install` composes
+**Nothing is installed without a confirmation.** `:Lib deps install` composes
 the correct command for the host's package manager, asks first, then opens
 a terminal with the command *typed but not submitted* — the user presses
 Enter. That way a `sudo` password prompt is answered at a real terminal the
 user opened, rather than by a backgrounded job with its prompt swallowed.
+The one case where the library runs an install command itself is the `i` key
+in the `deps.view` popup: with a package manager that needs no elevation it
+asks, then runs the command and streams its output into the popup.
 Requiring this module registers nothing and touches nothing.
 
 | Submodule | What |

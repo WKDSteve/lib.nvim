@@ -132,7 +132,7 @@
 ---@field collect fun(): Lib.Deps.Status.Collected the merge (reads spec files, touches nothing else)
 ---@field lines fun(opts?: Lib.Deps.ManagerOpts): string[] the aggregate report as lines
 ---@field show fun(opts?: Lib.Deps.ManagerOpts): boolean the aggregate report as a popup, with install keymaps
----@field install fun(opts?: Lib.Deps.ManagerOpts): boolean plan + confirm + hand off everything missing
+---@field install fun(opts?: Lib.Deps.ManagerOpts): boolean|nil plan + confirm + hand off everything missing (nil while the question is open)
 
 ---Options for one `require_tool` check.
 ---@class Lib.Deps.RequireTool.Opts

@@ -4,11 +4,12 @@
 --- CLI tools (pandoc, ImageMagick, tesseract, poppler-utils, …). The spec
 --- formats are `docs/INSTALL.md` and `docs/install.json`.
 ---
---- Requiring this module registers nothing and touches nothing. `setup()`
---- registers the `:Lib deps` routes and still executes no install command —
---- only `:Lib deps install`, invoked by hand and confirmed, ever puts a
---- command in front of the user (and even then, in a terminal they submit
---- themselves; see `lib.nvim.deps.install`).
+--- Requiring this module registers nothing and touches nothing.
+--- `require("lib.nvim_usrcmds").setup()` registers the `:Lib deps` routes and
+--- installs nothing by itself. `:Lib deps install`, confirmed, types the
+--- command into a terminal the user submits (see `lib.nvim.deps.install`). The
+--- `i` key of the `deps.view` popup is the exception: with a manager that needs
+--- no elevation it runs the command itself, after a confirmation.
 
 local M = {}
 
