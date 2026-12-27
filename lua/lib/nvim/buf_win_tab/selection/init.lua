@@ -53,6 +53,10 @@ function M.get_visual_selection()
   if end_col > last_len then
     end_col = last_len
   end
+  -- A column names the first byte of its character: take the whole of it
+  if end_col > 0 then
+    end_col = end_col + vim.str_utf_end(lines[#lines], end_col)
+  end
 
   if #lines == 1 then
     lines[1] = lines[1]:sub(start_col, end_col)
