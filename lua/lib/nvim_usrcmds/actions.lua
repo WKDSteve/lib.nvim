@@ -29,12 +29,16 @@ end
 ---Open the active PowerShell profile (`$PROFILE`) in Neovim.
 ---@return nil
 function M.powershell_profile()
-  if vim.fn.executable("powershell") ~= 1 then
+  local executable = require("lib.nvim.cross.executable")
+  if not executable.installed("powershell") then
     notify.error("PowershellProfile: powershell not available on this system")
     return
   end
   local res = vim
-    .system({ "powershell", "-NoProfile", "-Command", "[Console]::Write($PROFILE)" }, { text = true })
+    .system(
+      executable.argv({ "powershell", "-NoProfile", "-Command", "[Console]::Write($PROFILE)" }),
+      { text = true }
+    )
     :wait()
   local path = res.code == 0 and res.stdout or nil
   if path and path ~= "" then

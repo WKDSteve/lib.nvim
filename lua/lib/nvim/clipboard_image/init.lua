@@ -12,6 +12,8 @@
 --- printed anyway is never stored as an image.
 
 local atomic = require("lib.nvim.fs.write.atomic")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -176,7 +178,7 @@ function M.save(path, opts)
 
   local run = opts and opts.system
     or function(cmd, o)
-      return vim.system(cmd, o):wait(o.timeout)
+      return vim.system(executable.argv(cmd), o):wait(o.timeout)
     end
   local ran, res = pcall(run, spec.cmd, system_opts(opts))
   if not ran or type(res) ~= "table" then
@@ -219,7 +221,7 @@ function M.save_async(path, opts, on_done)
     return
   end
   -- The exit callback of vim.system runs in a fast event; `exited` only schedules from there.
-  local ran, serr = pcall(vim.system, spec.cmd, system_opts(opts), exited)
+  local ran, serr = pcall(vim.system, executable.argv(spec.cmd), system_opts(opts), exited)
   if not ran then
     answer(false, ("cannot run %s: %s"):format(spec.tool, tostring(serr)))
   end

@@ -391,7 +391,7 @@ M._parse_vimgrep = parse_vimgrep
 
 ---@param opts Lib.Pick.FilesOpts
 function M.grep(opts)
-  if vim.fn.executable("rg") ~= 1 then
+  if not require("lib.nvim.cross.executable").installed("rg") then
     vim.notify("lib.nvim.pick: grep needs `rg` without a provider", vim.log.levels.WARN)
     if opts.on_cancel then
       vim.schedule(opts.on_cancel)
@@ -425,7 +425,7 @@ function M.grep(opts)
       items = function(emit)
         local buffered = ""
         local shown = 0
-        proc = vim.system(argv, {
+        proc = vim.system(require("lib.nvim.cross.executable").argv(argv), {
           text = true,
           stdout = function(_, data)
             if not data then

@@ -114,11 +114,12 @@ function M.who(path, cb, opts)
     return
   end
 
-  local exe = (fn.executable("pwsh") == 1) and "pwsh" or "powershell"
+  local executable = require("lib.nvim.cross.executable")
+  local exe = executable.installed("pwsh") and "pwsh" or "powershell"
   local timeout = (opts and opts.timeout) or 60000
   local started, why = pcall(
     vim.system,
-    { exe, "-NoProfile", "-NonInteractive", "-File", script, "-Path", path },
+    executable.argv({ exe, "-NoProfile", "-NonInteractive", "-File", script, "-Path", path }),
     -- Its own working directory, not Neovim's: on Windows a process's cwd
     -- holds that folder, and the folder asked about is usually the one Neovim
     -- stands in (a move of it just failed). Inheriting it, the lookup itself

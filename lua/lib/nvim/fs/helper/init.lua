@@ -36,6 +36,8 @@
 require("lib.nvim.fs.helper.@types")
 
 local machine_role = require("lib.nvim.cross.machine_role")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local uv = vim.uv or vim.loop
 
@@ -254,26 +256,34 @@ local function check_async(exe, limit_ms, on_result)
   local cmd = M._command(exe)
   cmd[#cmd + 1] = "--version"
   -- vim.system's own deadline ends the program (SIGKILL) and reports exit code 124
-  local ok = pcall(vim.system, cmd, { text = true, timeout = limit_ms }, function(res)
-    vim.schedule(function()
-      if res.code == 124 then
-        on_result(nil, ("no answer within %d ms"):format(limit_ms), true)
-        return
-      end
-      local version, protocol
-      if res.code == 0 and type(res.stdout) == "string" then
-        version, protocol = res.stdout:match("filetree%-helper%s+(%S+)%s+%(protocol%s+(%d+)%)")
-      end
-      if not protocol then
-        on_result(
-          nil,
-          ("exit code %s, no version in: %s"):format(tostring(res.code), vim.trim(res.stdout or ""))
-        )
-        return
-      end
-      on_result({ version = version, protocol = tonumber(protocol) })
-    end)
-  end)
+  local ok = pcall(
+    vim.system,
+    executable.argv(cmd),
+    { text = true, timeout = limit_ms },
+    function(res)
+      vim.schedule(function()
+        if res.code == 124 then
+          on_result(nil, ("no answer within %d ms"):format(limit_ms), true)
+          return
+        end
+        local version, protocol
+        if res.code == 0 and type(res.stdout) == "string" then
+          version, protocol = res.stdout:match("filetree%-helper%s+(%S+)%s+%(protocol%s+(%d+)%)")
+        end
+        if not protocol then
+          on_result(
+            nil,
+            ("exit code %s, no version in: %s"):format(
+              tostring(res.code),
+              vim.trim(res.stdout or "")
+            )
+          )
+          return
+        end
+        on_result({ version = version, protocol = tonumber(protocol) })
+      end)
+    end
+  )
   return ok
 end
 
@@ -369,7 +379,7 @@ local function start()
     return nil
   end
   local chan
-  local ok, result = pcall(vim.fn.jobstart, M._command(exe), {
+  local ok, result = pcall(vim.fn.jobstart, executable.argv(M._command(exe)), {
     rpc = true,
     env = { FILETREE_HELPER_SINK = M.SINK },
     on_exit = function(_, code)
@@ -534,7 +544,7 @@ function M.version_of(exe)
   end
   local cmd = M._command(exe)
   cmd[#cmd + 1] = "--version"
-  local ok, proc = pcall(vim.system, cmd, { text = true })
+  local ok, proc = pcall(vim.system, executable.argv(cmd), { text = true })
   if not ok then
     return nil, nil
   end

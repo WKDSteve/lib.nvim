@@ -7,6 +7,8 @@
 
 local core = require("lib.nvim.core")
 local detect = require("lib.nvim.deps.detect")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -30,7 +32,7 @@ local function report_one(entry)
     -- which `vim.fn.system` refuses with E475.
     local python
     for _, name in ipairs({ "python3", "python", "py" }) do
-      if core.has_exec(name) and vim.fn.executable(name) == 1 then
+      if core.has_exec(name) and executable.installed(name) then
         python = name
         break
       end
@@ -38,7 +40,7 @@ local function report_one(entry)
     if not python then
       found = false
     else
-      vim.fn.system({ python, "-c", "import " .. entry.python_module })
+      vim.fn.system(executable.argv({ python, "-c", "import " .. entry.python_module }))
       found = vim.v.shell_error == 0
     end
   else

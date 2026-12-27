@@ -41,6 +41,14 @@ function H.skipped(what, reason)
   io.stderr:write(("[SKIPPED] %s: %s\n"):format(what, reason))
 end
 
+--- The name of a started program, without folder and `.exe`: on Windows a bare name is started by its full path.
+---@param program string
+---@return string
+function H.program_name(program)
+  local name = program:match("[^/\\]*$"):lower():gsub("%.exe$", "")
+  return name
+end
+
 --- Create a fresh temp file path (not created on disk).
 ---@param suffix string|nil
 ---@return string

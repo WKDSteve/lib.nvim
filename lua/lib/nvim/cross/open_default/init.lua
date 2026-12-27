@@ -199,7 +199,7 @@ return function(target, opts)
   end
 
   if opts.on_exit then
-    local jid = vim.fn.jobstart(cmd, {
+    local jid = vim.fn.jobstart(require("lib.nvim.cross.executable").argv(cmd), {
       on_exit = function(_, code)
         opts.on_exit(code)
       end,

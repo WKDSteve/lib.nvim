@@ -50,6 +50,8 @@
 
 local run = require("lib.nvim.cross.run")
 local expand_path = require("lib.nvim.cross.fs.expand_path")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 ---Linux file managers, in preference order, with whether the manager can
 ---select (highlight) a file when given the file's own path.
@@ -112,7 +114,7 @@ end
 ---@return string|nil
 local function powershell(wsl)
   for _, exe in ipairs(wsl and { "pwsh.exe", "powershell.exe" } or { "pwsh", "powershell" }) do
-    if vim.fn.executable(exe) == 1 then
+    if executable.installed(exe) then
       return exe
     end
   end
@@ -147,7 +149,7 @@ local function spawn_helper(argv, not_run)
   end
 
   if vim.system then
-    local ok, err = pcall(vim.system, argv, { text = true }, function(res)
+    local ok, err = pcall(vim.system, executable.argv(argv), { text = true }, function(res)
       ended(res.code, res.stdout, res.stderr)
     end)
     if not ok then
@@ -159,7 +161,7 @@ local function spawn_helper(argv, not_run)
   -- Neovim < 0.10. The handlers are load-bearing: they are what makes
   -- jobstart set up the pipes the child needs.
   local stdout, stderr = {}, {}
-  local jid = vim.fn.jobstart(argv, {
+  local jid = vim.fn.jobstart(executable.argv(argv), {
     stdout_buffered = true,
     stderr_buffered = true,
     on_stdout = function(_, data)

@@ -64,7 +64,7 @@ return function(H)
                 return true
               end, function()
                 H.with_patched(vim.uv, "spawn", function(program, opts)
-                  spawned[#spawned + 1] = { program, opts.args, opts.verbatim }
+                  spawned[#spawned + 1] = { H.program_name(program), opts.args, opts.verbatim }
                   return { unref = function() end }
                 end, function()
                   ok(reveal(target), os_name .. ": " .. target)
@@ -83,14 +83,10 @@ return function(H)
       return (path:gsub("/", "\\"))
     end
     local spawned, argv = started("windows", file)
-    eq(
-      spawned,
-      { { "explorer.exe", { '/select,"' .. win(file) .. '"' }, true } },
-      "windows: a file"
-    )
+    eq(spawned, { { "explorer", { '/select,"' .. win(file) .. '"' }, true } }, "windows: a file")
     eq(argv, {}, "windows: not through an argv list")
     spawned, argv = started("windows", dir)
-    eq(spawned, { { "explorer.exe", { '"' .. win(dir) .. '"' }, true } }, "windows: a folder")
+    eq(spawned, { { "explorer", { '"' .. win(dir) .. '"' }, true } }, "windows: a folder")
     eq(argv, {}, "windows: a folder, not through an argv list")
     H.with_patched(vim.uv, "spawn", function(_, opts)
       spawned = opts.args

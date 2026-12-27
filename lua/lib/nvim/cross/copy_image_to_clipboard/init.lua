@@ -27,6 +27,8 @@
 --- ```
 
 local literal = require("lib.nvim.fs.literal")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -244,16 +246,21 @@ function M.copy(path, on_done)
     return finish(false, plan_err)
   end
 
-  local started, err = pcall(vim.system, plan.argv, M.system_opts(plan, bytes), function(obj)
-    if obj.code == 0 then
-      return finish(true, nil)
+  local started, err = pcall(
+    vim.system,
+    executable.argv(plan.argv),
+    M.system_opts(plan, bytes),
+    function(obj)
+      if obj.code == 0 then
+        return finish(true, nil)
+      end
+      local msg = vim.trim(obj.stderr or "")
+      finish(
+        false,
+        ("%s failed (exit %d)%s"):format(plan.argv[1], obj.code, msg ~= "" and (": " .. msg) or "")
+      )
     end
-    local msg = vim.trim(obj.stderr or "")
-    finish(
-      false,
-      ("%s failed (exit %d)%s"):format(plan.argv[1], obj.code, msg ~= "" and (": " .. msg) or "")
-    )
-  end)
+  )
   if not started then
     finish(false, ("could not start %s: %s"):format(plan.argv[1], tostring(err)))
   end

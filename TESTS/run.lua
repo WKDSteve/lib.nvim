@@ -497,6 +497,7 @@ local specs = {
   "cross_executable_spec.lua",
   "cross_program_spec.lua",
   "planted_runners_spec.lua",
+  "planted_sites_spec.lua",
   "core_has_exec_spec.lua",
   "cross_detached_spec.lua",
   "cross_detached_register_spec.lua",

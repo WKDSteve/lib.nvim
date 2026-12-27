@@ -53,7 +53,7 @@ local DEFAULT_GLOBAL_FIELDS = {
 ---@type table<string, fun(): any>
 local DEFERRED = {
   is_pwsh = function()
-    return vim.fn.executable("pwsh") == 1
+    return require("lib.nvim.cross.executable").installed("pwsh")
   end,
 }
 

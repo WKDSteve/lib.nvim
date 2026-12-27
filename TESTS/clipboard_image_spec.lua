@@ -203,7 +203,7 @@ return function(H)
     }, function(a, b)
       got = { a, b }
     end)
-    ok(spawned and spawned.cmd[1] == "wl-paste", "save_async starts the tool")
+    ok(spawned and H.program_name(spawned.cmd[1]) == "wl-paste", "save_async starts the tool")
     ok(type(spawned.on_exit) == "function", "with an exit callback")
     eq(spawned.o.text, false, "the PNG bytes are read as bytes")
     ok(got == nil, "and returns before the tool has answered")
