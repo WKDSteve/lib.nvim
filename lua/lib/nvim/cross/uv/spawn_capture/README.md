@@ -40,6 +40,10 @@ If the timeout elapses before the process exits, the handle is killed with
 `code = -1`. If the process can't be spawned at all (e.g. binary missing),
 `on_done` still fires, with `stderr` set to `"failed to spawn: " .. argv[1]`.
 
+The result is complete when the child has exited and both pipes have ended. A
+program the child left running can keep a pipe open; the answer then comes 1 s
+after the exit, with what was read until then.
+
 `on_done` is always dispatched via `vim.schedule`, so it runs with the full
 Neovim API available — unlike the raw libuv pipe-read callbacks that feed
 it internally.

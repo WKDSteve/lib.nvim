@@ -13,6 +13,10 @@ end
 
 local unpack_fn = require("lib.lua.functions.varargs").unpack
 
+--- How long after the exit the output is still read when a pipe has not reported its end: a program
+--- the child left running keeps it open, and the answer must not wait for that one.
+local DRAIN_MS = 1000
+
 ---@param argv string[] Command and arguments, e.g. { "curl", "-sS", url }
 ---@param opts? { timeout_ms?: integer, cwd?: string, env?: string[], stdin?: string } `env`,
 ---like libuv's own spawn `env` option, is an array of `"KEY=VALUE"` strings —
@@ -35,6 +39,11 @@ return function(argv, opts, on_done)
   local handle
   local timer
   local done = false
+  -- The exit can be reported while the pipes still hold unread output, so the run is over once the
+  -- child exited and both pipes ended (or DRAIN_MS passed).
+  local exited, out_eof, err_eof = false, false, false
+  local exit_code, exit_signal
+  local drain
 
   ---@internal
   --- Report a failure that happened before the child was running, in the
@@ -78,6 +87,11 @@ return function(argv, opts, on_done)
       pcall(timer.close, timer)
       timer = nil
     end
+    if drain then
+      pcall(drain.stop, drain)
+      pcall(drain.close, drain)
+      drain = nil
+    end
     if stdin_pipe then
       pcall(stdin_pipe.close, stdin_pipe)
     end
@@ -99,6 +113,12 @@ return function(argv, opts, on_done)
     end)
   end
 
+  local function settle()
+    if exited and out_eof and err_eof then
+      finish(exit_code, exit_signal, false)
+    end
+  end
+
   local spawn_opts = {
     args = { unpack_fn(argv, 2) },
     stdio = { stdin_pipe, stdout_pipe, stderr_pipe },
@@ -107,7 +127,18 @@ return function(argv, opts, on_done)
   }
 
   handle = loop.spawn(argv[1], spawn_opts, function(code, signal)
-    finish(code, signal, false)
+    exited, exit_code, exit_signal = true, code, signal
+    settle()
+    if not done then
+      drain = loop.new_timer()
+      if drain then
+        drain:start(DRAIN_MS, 0, function()
+          finish(exit_code, exit_signal, false)
+        end)
+      else
+        finish(exit_code, exit_signal, false)
+      end
+    end
   end)
 
   if not handle then
@@ -126,11 +157,17 @@ return function(argv, opts, on_done)
   stdout_pipe:read_start(function(err, data)
     if not err and data then
       stdout_chunks[#stdout_chunks + 1] = data
+    else
+      out_eof = true
+      settle()
     end
   end)
   stderr_pipe:read_start(function(err, data)
     if not err and data then
       stderr_chunks[#stderr_chunks + 1] = data
+    else
+      err_eof = true
+      settle()
     end
   end)
 
@@ -141,7 +178,10 @@ return function(argv, opts, on_done)
     -- outcome of the two.
     if timer then
       timer:start(opts.timeout_ms, 0, function()
-        if not done and handle then
+        if exited then
+          -- it ended in time; only its output was still open
+          finish(exit_code, exit_signal, false)
+        elseif not done and handle then
           pcall(handle.kill, handle, "sigkill")
           finish(-1, 0, true)
         end
