@@ -48,27 +48,7 @@ function M.gaps(line, fargs)
   return gaps
 end
 
---- `value` written as ONE token of the command line: every blank behind a backslash, and a backslash
---- doubled where it would be read as an escape. With `quotes` (`spec.quotes`) a leading quote and the
---- backslash before a quote are escaped too.
----@param value string
----@param quotes? boolean
----@return string
-function M.escape(value, quotes)
-  local special = quotes and [=[[\"'%s]]=] or "[\\ \t]"
-  local out = {}
-  for i = 1, #value do
-    local ch, nxt = value:sub(i, i), value:sub(i + 1, i + 1)
-    if ch == "\\" then
-      out[#out + 1] = (nxt == "" or nxt:match(special)) and "\\\\" or "\\"
-    elseif ch == " " or ch == "\t" or (quotes and i == 1 and (ch == '"' or ch == "'")) then
-      out[#out + 1] = "\\" .. ch
-    else
-      out[#out + 1] = ch
-    end
-  end
-  return table.concat(out)
-end
+M.escape = tokens.escape
 
 ---@internal
 --- The flag whose value the next token would be (`--name ` / `-x `), if any.
@@ -110,9 +90,9 @@ local function insertion(route, rest, at_start, stopped, quotes)
     and not stopped
     and (flags.is_flag_token(rest) or rest == "--" or flags.find_short_spec(route, rest))
   then
-    return at_start and ("-- " .. M.escape(rest, quotes)) or nil
+    return at_start and ("-- " .. tokens.as_token(rest, quotes)) or nil
   end
-  return M.escape(rest, quotes)
+  return tokens.as_token(rest, quotes)
 end
 
 --- `<Tab>` candidates when the slot being typed belongs to a greedy argument; nil when it does not.

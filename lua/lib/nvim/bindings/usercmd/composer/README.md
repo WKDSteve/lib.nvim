@@ -210,6 +210,13 @@ Each type carries both validation and completion:
 | `BUFFER` | valid bufnr or name match     | loaded buffers' file names   |
 | `WINDOW` | valid window id               | live window ids              |
 
+`<Tab>` offers a `PATH`/`DIR`/`FILE` name that has a blank (or a backslash that
+would be read as an escape) in its escaped form (`My\ Files/`), for a positional
+argument, a `--flag=` value and a `key=` value: the line reads it back as that one
+path. A name without either is offered as before. A custom type's candidates are
+inserted as its completer returns them (except inside a `greedy` argument), so
+escape there what has blanks.
+
 Register a custom type once:
 
 ```lua

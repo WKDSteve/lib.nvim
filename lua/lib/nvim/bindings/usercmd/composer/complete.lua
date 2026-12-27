@@ -149,6 +149,13 @@ local function split_committed(cmd_line, arg_lead, quotes)
     end
     return toks, unclosed
   end
+  -- An escaped blank (from an earlier completion) joins two words into one token, as for dispatch.
+  if rest:find("\\[ \t\\]") and rest:sub(-#arg_lead) == arg_lead then
+    for i, part in ipairs(tokens.split_fargs(rest:sub(1, #rest - #arg_lead))) do
+      toks[i] = part.value
+    end
+    return toks, false
+  end
   for tok in rest:gmatch("%S+") do
     toks[#toks + 1] = tok
   end
@@ -261,7 +268,7 @@ function M.candidates(root, arg_lead, cmd_line, quotes, cursor_pos)
       for _, c in ipairs(out) do
         seen[c] = true
       end
-      for _, c in ipairs(argtypes.complete(arg_lead, route.args[1], cmd_line)) do
+      for _, c in ipairs(argtypes.complete_token(arg_lead, route.args[1], cmd_line, quotes)) do
         if not seen[c] then
           out[#out + 1] = c
         end
@@ -278,7 +285,7 @@ function M.candidates(root, arg_lead, cmd_line, quotes, cursor_pos)
       end
     end
     if spec then
-      out = argtypes.complete(arg_lead, spec, cmd_line)
+      out = argtypes.complete_token(arg_lead, spec, cmd_line, quotes)
     end
   end
 

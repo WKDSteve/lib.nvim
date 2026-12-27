@@ -260,7 +260,7 @@ function M.candidates(route, arg_lead)
         return {}
       end
       local out = {}
-      for _, v in ipairs(argtypes.complete(value_lead, spec)) do
+      for _, v in ipairs(argtypes.complete_token(value_lead, spec)) do
         out[#out + 1] = ("--%s=%s"):format(name, v)
       end
       return out

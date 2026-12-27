@@ -12,6 +12,7 @@ local complete_path = require("lib.nvim.fs.complete_path")
 local path_core = require("lib.nvim.fs.complete_path.core")
 local literal = require("lib.nvim.fs.literal")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
+local tokens = require("lib.nvim.bindings.usercmd.composer.tokens")
 
 local M = {}
 
@@ -81,6 +82,35 @@ function M.complete(arg_lead, spec, cmd_line)
     return def.complete(arg_lead, spec, cmd_line)
   end
   return {}
+end
+
+--- The types whose candidates are file names, taken as they are on disk.
+local PATH_TYPES = { PATH = true, DIR = true, FILE = true }
+
+--- `complete` for a slot of the command line: a file name with a blank (or a backslash that would be read
+--- as an escape) is offered escaped, so that the line reads it back as that one value. Every other type
+--- hands over what its completer says.
+---@param arg_lead string  # as typed, possibly escaped by an earlier completion
+---@param spec Lib.UserCmd.Composer.TypedSpec
+---@param cmd_line string|nil
+---@param quotes? boolean  # the verb's `spec.quotes`
+---@return string[]
+function M.complete_token(arg_lead, spec, cmd_line, quotes)
+  if spec.enum or not PATH_TYPES[spec.type] then
+    return M.complete(arg_lead, spec, cmd_line)
+  end
+  -- `my\ dir/` is resolved before the listing, so a folder is read once. A lead without an escaped
+  -- blank stays as it is (`\\server\share`).
+  if arg_lead:find("\\[ \t]") then
+    local unc = arg_lead:match("^\\\\[^\\]")
+    arg_lead = unc and arg_lead:gsub("\\([ \t])", "%1")
+      or (quotes and tokens.split_quoted(arg_lead) or tokens.split_fargs(arg_lead))[1].value
+  end
+  local out = {}
+  for i, value in ipairs(M.complete(arg_lead, spec, cmd_line)) do
+    out[i] = tokens.as_token(value, quotes)
+  end
+  return out
 end
 
 -- ── Built-in types ──────────────────────────────────────────────────────────

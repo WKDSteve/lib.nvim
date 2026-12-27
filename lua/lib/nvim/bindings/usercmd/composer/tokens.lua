@@ -126,4 +126,39 @@ function M.split_fargs(text)
   return out
 end
 
+--- `value` written as ONE token of the command line: every blank behind a backslash, and a backslash
+--- doubled where it would be read as an escape. With `quotes` (`spec.quotes`) a leading quote and the
+--- backslash before a quote are escaped too.
+---@param value string
+---@param quotes? boolean
+---@return string
+function M.escape(value, quotes)
+  local special = quotes and [=[[\\"'%s]]=] or "[\\ \t]"
+  local out = {}
+  for i = 1, #value do
+    local ch, nxt = value:sub(i, i), value:sub(i + 1, i + 1)
+    if ch == "\\" then
+      out[#out + 1] = (nxt == "" or nxt:match(special)) and "\\\\" or "\\"
+    elseif ch == " " or ch == "\t" or (quotes and i == 1 and (ch == '"' or ch == "'")) then
+      out[#out + 1] = "\\" .. ch
+    else
+      out[#out + 1] = ch
+    end
+  end
+  return table.concat(out)
+end
+
+--- `value` as it can stand on the line: unchanged when it is read back as it is (`C:\Users\`), escaped
+--- (`M.escape`) when it is not.
+---@param value string
+---@param quotes? boolean
+---@return string
+function M.as_token(value, quotes)
+  local back = quotes and (M.split_quoted(value)) or M.split_fargs(value)
+  if #back == 1 and back[1].value == value and not value:find("[ \t]") then
+    return value
+  end
+  return M.escape(value, quotes)
+end
+
 return M
