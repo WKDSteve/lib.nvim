@@ -214,6 +214,7 @@ local specs = {
   "spawn_stream_throwing_line_spec.lua",
   "spawn_stream_drain_spec.lua",
   "scan_cached_latest_spec.lua",
+  "scan_cached_latest_growth_spec.lua",
   "spawn_capture_drain_spec.lua",
   "spawn_drain_blocked_spec.lua",
   "system_job_kill_tree_spec.lua",

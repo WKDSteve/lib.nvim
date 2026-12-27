@@ -26,16 +26,34 @@ local M = {}
 ---@type integer
 local DEFAULT_TTL_SECONDS = 5
 
---- Per cache key, the number of the walk started last: only that one may fill the entry.
+--- Per cache key, the number of the walk started last: only that one may fill the entry. The key is
+--- there only until that walk ended (every new `ignore` function is a new key).
 ---@type table<string, integer>
 local latest = {}
+
+--- One number for all keys, so a number is never handed out twice after its key was removed.
+---@type integer
+local walks = 0
 
 ---@internal
 ---@param key string
 ---@return integer ticket
 local function start_walk(key)
-  latest[key] = (latest[key] or 0) + 1
-  return latest[key]
+  walks = walks + 1
+  latest[key] = walks
+  return walks
+end
+
+---@internal
+---@param key string
+---@param ticket integer
+---@return boolean newest No walk of this key was started after the one holding `ticket`.
+local function end_walk(key, ticket)
+  if latest[key] ~= ticket then
+    return false
+  end
+  latest[key] = nil
+  return true
 end
 
 ---@internal
@@ -111,8 +129,9 @@ function M.scan(root, opts)
     end
   end
 
-  start_walk(key)
+  local ticket = start_walk(key)
   local found, errors = collect_recursive.collect(root, { kind = kind, ignore = opts.ignore })
+  end_walk(key, ticket)
   if not errors then
     ns.set(key, remember(found, opts.ignore))
   end
@@ -152,7 +171,7 @@ function M.scan_async(root, opts, on_done)
     { kind = kind, ignore = opts.ignore },
     function(found, errors)
       -- a walk that ends after a later one was started holds the older list
-      if not errors and latest[key] == ticket then
+      if end_walk(key, ticket) and not errors then
         ns.set(key, remember(found, opts.ignore))
       end
       on_done(found, errors)
