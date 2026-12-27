@@ -144,7 +144,8 @@ combining-mark blocks, zero-width spaces/joiners and variation selectors.
 
 A codepoint outside those ranges is measured as single-width rather than
 raising, so a wide character that is not listed is under-measured. The symbols
-and emoji of U+2000-2BFF and U+1F000-1FAFF that Neovim counts two columns are
+and emoji of U+2000-2BFF and U+1F000-1FAFF that Neovim 0.12 counts two columns
+(older versions count more of U+1F000-1FAFF wide) are
 listed (U+1F680, the rocket, and U+2705, the check mark, among them). Within
 U+1F300-1F64F and U+1F900-1F9FF every code point counts 2, also the few that
 Neovim draws in one column.
