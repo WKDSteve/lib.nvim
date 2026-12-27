@@ -172,7 +172,8 @@ function M.start_blocking(opts)
     :wait(opts.timeout_ms)
 end
 
---- Run `job_specs` in sequence, stopping at the first non-zero exit —
+--- Run `job_specs` in sequence, stopping at the first non-zero exit
+--- (or a step a signal ended, or one that cannot be started: its `code` is -1) —
 --- plenary's `Job.chain`/`and_then*`/`after_success` chaining, in the
 --- shape `vim.system` actually supports: async, callback-driven (each step
 --- completes before the next one starts, no polling), raw-capture (not
@@ -208,7 +209,8 @@ function M.chain(job_specs, on_done)
       { text = true, timeout = spec.timeout_ms, stdin = stdin },
       function(obj)
         results[i] = obj
-        if obj.code ~= 0 then
+        -- libuv reports a child that a signal ended as exit code 0 plus the signal (POSIX)
+        if obj.code ~= 0 or (obj.signal or 0) ~= 0 then
           on_done(false, results)
           return
         end
