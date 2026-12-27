@@ -10,7 +10,7 @@ local M = {}
 ---@return string|nil alpha
 ---@return string|nil err
 function M.to_alpha(n)
-  if type(n) ~= "number" or n ~= math.floor(n) or n < 1 then
+  if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n == math.huge then
     return nil, "out of range"
   end
 

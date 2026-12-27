@@ -536,6 +536,7 @@ local specs = {
   "tables_empty_input_spec.lua",
   "strings_count_lines_spec.lua",
   "strings_format_bytes_spec.lua",
+  "numeral_alpha_infinite_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.
