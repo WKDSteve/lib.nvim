@@ -154,12 +154,14 @@ function M.spawn(opts)
     end,
   }
 
+  -- a bare program name is never started from the current folder
+  local run = require("lib.nvim.cross.executable").argv(argv)
   local ok, job
   if vim.fn.has("nvim-0.11") == 1 then
-    ok, job = pcall(vim.fn.jobstart, argv, vim.tbl_extend("force", job_opts, { term = true }))
+    ok, job = pcall(vim.fn.jobstart, run, vim.tbl_extend("force", job_opts, { term = true }))
   else
     ---@diagnostic disable-next-line: deprecated
-    ok, job = pcall(vim.fn.termopen, argv, job_opts)
+    ok, job = pcall(vim.fn.termopen, run, job_opts)
   end
   -- jobstart() returns 0 (invalid arguments) or -1 (not executable) on a
   -- SYNCHRONOUS failure; on_exit never fires for either, so the window around

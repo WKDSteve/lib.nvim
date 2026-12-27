@@ -132,7 +132,8 @@ return function(argv, opts, on_done)
     env = opts.env,
   }
 
-  handle = loop.spawn(argv[1], spawn_opts, function(code, signal)
+  local program = require("lib.nvim.cross.executable").argv0(argv[1], { uv = true, env = opts.env })
+  handle = loop.spawn(program, spawn_opts, function(code, signal)
     exited, exit_code, exit_signal = true, code, signal
     settle()
     if not done then

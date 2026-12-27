@@ -238,7 +238,15 @@ end
 ---@param program string
 ---@return string
 local function resolved(program)
-  if program == "" or vim.in_fast_event() then
+  if program == "" then
+    return program
+  end
+  -- a bare name is started as `cross.executable` answers it (never from the current folder)
+  local found = require("lib.nvim.cross.executable").program(program)
+  if found and found ~= program then
+    return found
+  end
+  if vim.in_fast_event() then
     return program
   end
   local ok, path = pcall(vim.fn.exepath, program)

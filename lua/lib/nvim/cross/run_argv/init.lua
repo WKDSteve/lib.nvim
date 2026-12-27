@@ -22,6 +22,8 @@ local uv = vim.uv or vim.loop
 local IS_WIN = (uv.os_uname().sysname or ""):find("Windows", 1, true) ~= nil
 -- loaded here, not in a call: a runner may be called from a fast event
 local run_env = require("lib.nvim.cross.run.env")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 --- Whether a child that can be killed is started in a process group of its own
 --- (POSIX only; Windows has `taskkill /T` for the tree and a detached Windows
@@ -95,7 +97,7 @@ local function taskkill()
   if not taskkill_path then
     local root = uv.os_getenv("SystemRoot") or uv.os_getenv("windir") or "C:/Windows"
     local full = root .. "/System32/taskkill.exe"
-    taskkill_path = uv.fs_stat(full) and full or "taskkill"
+    taskkill_path = uv.fs_stat(full) and full or executable.argv0("taskkill")
   end
   return taskkill_path
 end
@@ -607,7 +609,7 @@ end
 ---@param on_exit? fun(res: table)
 ---@return table job  The `vim.system` object.
 local function spawn(cmd, sys_opts, on_exit)
-  local job = vim.system(cmd, sys_opts, on_exit)
+  local job = vim.system(executable.argv(cmd, { env = sys_opts.env }), sys_opts, on_exit)
   if sys_opts.detach then
     OWN_GROUP[job] = true
   end
@@ -635,7 +637,7 @@ function M.run_blocking(cmd, input)
     -- it so that case returns (false, err) like every other failure here,
     -- instead of an uncaught error escaping to the caller.
     local ok, res = pcall(function()
-      return vim.system(cmd, { text = true, stdin = input }):wait()
+      return vim.system(executable.argv(cmd), { text = true, stdin = input }):wait()
     end)
     if not ok then
       return false, tostring(res)
@@ -653,7 +655,7 @@ function M.run_blocking(cmd, input)
   end
 
   -- Legacy fallback
-  local out = vim.fn.system(cmd, input or "")
+  local out = vim.fn.system(executable.argv(cmd), input or "")
   if vim.v.shell_error == 0 then
     return true, nil
   end
@@ -715,7 +717,7 @@ function M.run_blocking_captured(cmd, input, opts)
 
   -- Legacy fallback (Neovim < 0.10): no byte-exact mode exists here, so
   -- `opts.binary` cannot be honoured.
-  local out = vim.fn.system(cmd, input or "")
+  local out = vim.fn.system(executable.argv(cmd), input or "")
   return vim.v.shell_error == 0, out
 end
 
@@ -737,7 +739,7 @@ end
 function M.run_blocking_result(cmd, input, opts)
   if not vim.system then
     -- Legacy fallback: no separate stderr, no timeout/env/cwd.
-    local out = vim.fn.system(cmd, input or "")
+    local out = vim.fn.system(executable.argv(cmd), input or "")
     local code = vim.v.shell_error
     return { ok = code == 0, code = code, signal = 0, stdout = out, stderr = nil, timed_out = false }
   end
@@ -896,7 +898,7 @@ function M.run_async_captured(cmd, on_done, input, opts)
     -- (e.g. "did this fetch move a ref") can tell "unknown, this platform
     -- can't say" apart from "known and genuinely empty" instead of a
     -- confident-looking wrong answer either way.
-    local out = vim.fn.system(cmd, input or "")
+    local out = vim.fn.system(executable.argv(cmd), input or "")
     local code = vim.v.shell_error
     vim.schedule(function()
       on_done(code == 0, out, code, nil)

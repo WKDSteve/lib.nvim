@@ -6,6 +6,9 @@
 
 local M = {}
 
+--- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
+
 --- Pick a shell suitable for the platform.
 ---
 --- The PowerShell invocation leaves the execution policy alone: a command
@@ -108,15 +111,20 @@ function M.run(cmd, cb, opts)
   end
 
   if vim.system then
-    vim.system(M.argv(cmd), { text = true, env = env }, function(obj)
-      local res = pack(obj.code, obj.signal, obj.stdout, obj.stderr)
-      cb(res.code == 0, res)
-    end)
+    vim.system(
+      executable.argv(M.argv(cmd), { env = env }),
+      { text = true, env = env },
+      function(obj)
+        local res = pack(obj.code, obj.signal, obj.stdout, obj.stderr)
+        cb(res.code == 0, res)
+      end
+    )
     return
   end
 
   -- Legacy fallback
-  local full = sh.prog .. " " .. table.concat(sh.args, " ") .. " " .. cmd
+  local full = sh.is_powershell and executable.argv(M.argv(cmd))
+    or (sh.prog .. " " .. table.concat(sh.args, " ") .. " " .. cmd)
   local stdout, stderr = {}, {}
   local jid = vim.fn.jobstart(full, {
     stdout_buffered = true,
@@ -153,7 +161,8 @@ function M.run_blocking(cmd, opts)
     return { code = -1, signal = 0, stdout = "", stderr = env_err }
   end
   if vim.system then
-    local obj = vim.system(M.argv(cmd), { text = true, env = env }):wait()
+    local obj =
+      vim.system(executable.argv(M.argv(cmd), { env = env }), { text = true, env = env }):wait()
     return {
       code = exit_code(obj.code or 1, obj.signal),
       signal = obj.signal or 0,
@@ -164,7 +173,8 @@ function M.run_blocking(cmd, opts)
   -- Minimal blocking fallback via systemlist(). systemlist() has no env
   -- parameter of its own; a caller relying on `opts.env`/enrichment here
   -- degrades silently to bare process inheritance on this legacy path.
-  local full = sh.prog .. " " .. table.concat(sh.args, " ") .. " " .. cmd
+  local full = sh.is_powershell and executable.argv(M.argv(cmd))
+    or (sh.prog .. " " .. table.concat(sh.args, " ") .. " " .. cmd)
   local ok, out = pcall(vim.fn.systemlist, full)
   local code = vim.v.shell_error or 1
   return {
@@ -229,7 +239,7 @@ function M.run_detached(argv, opts)
   local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
 
   if is_windows or is_wsl then
-    local jid = vim.fn.jobstart(argv, { detach = true })
+    local jid = vim.fn.jobstart(executable.argv(argv), { detach = true })
     if jid <= 0 then
       return false, "jobstart failed"
     end
@@ -238,7 +248,7 @@ function M.run_detached(argv, opts)
   end
 
   if vim.system then
-    local ok, res = pcall(vim.system, argv, { detach = true })
+    local ok, res = pcall(vim.system, executable.argv(argv), { detach = true })
     if not ok then
       return false, tostring(res)
     end
@@ -246,7 +256,7 @@ function M.run_detached(argv, opts)
     return true, nil
   end
 
-  local jid = vim.fn.jobstart(argv, { detach = true })
+  local jid = vim.fn.jobstart(executable.argv(argv), { detach = true })
   if jid <= 0 then
     return false, "jobstart failed"
   end
