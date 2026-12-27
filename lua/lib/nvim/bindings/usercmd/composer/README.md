@@ -279,7 +279,25 @@ already typed is left out too.
 
 Per route, or `spec.strict` for the whole verb (`:strict()` in the fluent form);
 a route's own `strict = false` wins. Default off. Flags and `key=` pairs are not
-surplus, and a `variadic` last argument takes the words, so it never refuses.
+surplus, and a `greedy` or `variadic` last argument takes the words, so it never
+refuses there. A route (or a verb) whose handler reads `ctx.rest` on purpose
+must not be `strict`.
+
+Use `strict` where an argument **before the last one** can have blanks: `greedy`
+would give the last argument the wrong words. The refusal comes before any
+argument is checked and before `run`, and shows the call as it can be written,
+once for each argument that could be the one with blanks:
+
+```
+unexpected argument: 'neu'
+  :File bulk rename {pattern} {replacement}
+  if {pattern} has blanks: :File bulk rename my\ file neu
+  if {replacement} has blanks: :File bulk rename my file\ neu
+```
+
+A `quotes` verb is shown quotes (`"my file" neu`); on every other verb quotes are
+ordinary characters, so `\ ` is the only way there. A form is offered only if it
+reads back as those values and passes the arguments' own checks (at most three).
 
 ### Which routes should have one (`composer.hints()`)
 

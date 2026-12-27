@@ -224,6 +224,118 @@ return function(H)
   local built = composer.verb("LibGreedyBuilt"):strict():route("go", { run = run }):build()
   eq(ex("LibGreedyBuilt go x"), nil, "strict: the fluent form")
 
+  -- ── a leading argument with blanks: refused, with a call that reads back ──
+  local calls = {}
+  local function record(...)
+    local names_ = { ... }
+    return function(c)
+      local parts = {}
+      for _, name in ipairs(names_) do
+        parts[#parts + 1] = c.args[name]
+      end
+      calls[#calls + 1] = table.concat(parts, "|") .. (c.flags.exec and "|exec" or "")
+      got = c
+    end
+  end
+  composer.register_type("LIB_GREEDY_KNOWN", {
+    validate = function(raw)
+      if raw == "my set" or raw == "alpha" then
+        return true, raw, nil
+      end
+      return false, nil, ("no session '%s'"):format(raw)
+    end,
+  })
+  composer.verb("LibGreedyShapes", {
+    bang = true,
+    strict = true,
+    routes = {
+      {
+        path = { "bulk", "rename" },
+        args = { { name = "old" }, { name = "new" } },
+        run = record("old", "new"),
+      },
+      {
+        path = { "rename" },
+        args = { { name = "from", type = "LIB_GREEDY_KNOWN" }, { name = "to" } },
+        run = record("from", "to"),
+      },
+      {
+        path = { "send" },
+        args = { { name = "name" } },
+        flags = { { name = "exec", bool = true } },
+        run = record("name"),
+      },
+    },
+  })
+  composer.verb("LibGreedyCp", {
+    quotes = true,
+    routes = {
+      {
+        path = { "container", "cp" },
+        strict = true,
+        args = { { name = "src" }, { name = "dest" } },
+        run = record("src", "dest"),
+      },
+    },
+  })
+
+  ---The calls a refusal proposes, without the command's prefix.
+  local function proposed(line)
+    calls = {}
+    local _, text = ex(line)
+    eq(#calls, 0, "shapes: run does not run: " .. line)
+    local out = {}
+    for one in text:gmatch("has blanks: :([^\n]+)") do
+      out[#out + 1] = one
+    end
+    return out, text
+  end
+
+  ---Every proposed call, run as it is, in order.
+  local function ran(lines)
+    local out = {}
+    for _, one in ipairs(lines) do
+      calls = {}
+      ex(one)
+      out[#out + 1] = table.concat(calls, ";")
+    end
+    return table.concat(out, " / ")
+  end
+
+  local p = proposed("LibGreedyShapes bulk rename my file neu")
+  eq(
+    table.concat(p, " / "),
+    "LibGreedyShapes bulk rename my\\ file neu / LibGreedyShapes bulk rename my file\\ neu",
+    "shapes: two arguments"
+  )
+  eq(ran(p), "my file|neu / my|file neu", "shapes: ...both read back")
+
+  local text
+  p, text = proposed("LibGreedyShapes rename my set neu")
+  eq(
+    table.concat(p, " / "),
+    "LibGreedyShapes rename my\\ set neu",
+    "shapes: only what passes the checks"
+  )
+  ok(text:find("unexpected argument: 'neu'", 1, true), "shapes: not \"no session 'my'\": " .. text)
+  eq(ran(p), "my set|neu", "shapes: ...reads back")
+
+  p = proposed("LibGreedyShapes! send my   server --exec")
+  eq(
+    table.concat(p, " / "),
+    "LibGreedyShapes! send my\\ \\ \\ server --exec",
+    "shapes: bang, flag, blanks"
+  )
+  eq(ran(p), "my   server|exec", "shapes: ...reads back")
+
+  p = proposed("LibGreedyCp container cp mein ordner ziel")
+  eq(
+    table.concat(p, " / "),
+    'LibGreedyCp container cp "mein ordner" ziel / LibGreedyCp container cp mein "ordner ziel"',
+    "shapes: a quotes verb is shown quotes"
+  )
+  eq(ran(p), "mein ordner|ziel / mein|ordner ziel", "shapes: ...reads back")
+
   -- ── completion ───────────────────────────────────────────────────────────
   ---The candidates at the end of `line`, and the value each one gives when the line is run with it.
   ---@param line string
@@ -343,6 +455,8 @@ return function(H)
     "LibGreedyBuilt",
     "LibGreedyHint",
     "LibGreedySave",
+    "LibGreedyShapes",
+    "LibGreedyCp",
   }) do
     pcall(vim.api.nvim_del_user_command, name)
   end

@@ -152,6 +152,17 @@
 ---@field path   string[]                            # the literal path that matched
 ---@field raw    Lib.UserCommand.Args                # the untouched nvim callback args
 
+--- What dispatch knows of a call when a `strict` route looks at it (parse.lua).
+---@class Lib.UserCmd.Composer.Call
+---@field cmd_name    string
+---@field spec        Lib.UserCmd.Composer.Spec
+---@field route       Lib.UserCmd.Composer.Route
+---@field opts        Lib.UserCommand.Args
+---@field fargs       string[]                          # the tokens as this verb reads them
+---@field positionals string[]                          # without literals, flags and kv pairs
+---@field at          fun(i: integer): integer          # where positional `i` stands in `fargs`
+---@field join        fun(from: integer, to?: integer): string  # positionals as one text, blanks as typed
+
 --- A registered argument type: a validator and a completer.
 --- What `argtypes.validate`/`argtypes.complete` read off a spec: a type
 --- name, an optional closed set, and completion-only hints. All three spec

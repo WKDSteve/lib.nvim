@@ -105,37 +105,110 @@ local function bind_args(route, rest, join)
 end
 
 ---@internal
---- The error text for words a `strict` route has no argument for; nil when there is nothing to refuse (not
---- strict, no surplus, or the last argument is `variadic` and takes them).
----@param route Lib.UserCmd.Composer.Route
----@param spec Lib.UserCmd.Composer.Spec
----@param leftover string[]
----@return string|nil
-local function surplus_error(route, spec, leftover)
-  local strict = route.strict
-  if strict == nil then
-    strict = spec.strict
+--- One value written as a token of the line, the way this verb reads it back.
+---@param value string
+---@param quotes boolean|nil
+---@return string
+local function written(value, quotes)
+  if not quotes then
+    return greedy.escape(value)
   end
-  local specs = route.args or {}
-  if not strict or #leftover == 0 or (specs[#specs] and specs[#specs].variadic) then
+  if
+    value == ""
+    or value:find("%s")
+    or value:find("^[\"']")
+    or value:find([=[\[\"'%s]]=])
+    or value:find("\\$")
+  then
+    return '"' .. value:gsub('[\\"]', "\\%0") .. '"'
+  end
+  return value
+end
+
+---@internal
+--- The calls a user probably meant when a `strict` route got more words than it has arguments: for each
+--- argument in turn, that one takes all the extra words (with the blanks as typed). Only a call that reads
+--- back as exactly those values and passes the argument checks is offered. Which argument has the blanks
+--- cannot be known, so each is named.
+---@param call Lib.UserCmd.Composer.Call
+---@return string[] lines
+local function suggestions(call)
+  local specs, positionals = call.route.args or {}, call.positionals
+  local extra = #positionals - #specs
+  local quotes = call.spec.quotes == true
+  local out = {}
+  local head = call.opts.bang and (call.cmd_name .. "!") or call.cmd_name
+  if call.opts.range == 2 then
+    head = ("%d,%d%s"):format(call.opts.line1, call.opts.line2, head)
+  elseif call.opts.range == 1 then
+    head = call.opts.line2 .. head
+  end
+
+  for k, arg in ipairs(specs) do
+    -- the positionals k .. k+extra become one, in the place of the first
+    local at, merged = call.at(k), call.join(k, k + extra)
+    local dropped = {}
+    for i = k + 1, k + extra do
+      dropped[call.at(i)] = true
+    end
+    local values = {}
+    for i, value in ipairs(call.fargs) do
+      if not dropped[i] then
+        values[#values + 1] = i == at and merged or value
+      end
+    end
+
+    local words = {}
+    for i, value in ipairs(values) do
+      words[i] = written(value, quotes)
+    end
+    local line = table.concat(words, " ")
+    local read = quotes and (quoted_tokens.split_quoted(line)) or quoted_tokens.split_fargs(line)
+    local back = #read == #values and not line:find("[\r\n]")
+    for i = 1, back and #values or 0 do
+      back = back and read[i].value == values[i]
+    end
+
+    if back then
+      -- every argument of the suggested call has to pass its own check
+      for i, one in ipairs(specs) do
+        local value = i < k and positionals[i] or (i == k and merged or positionals[i + extra])
+        local ran, valid = pcall(argtypes.validate, value, one)
+        back = back and ran and valid
+      end
+    end
+    if back and #out < 3 then
+      out[#out + 1] = ("if {%s} has blanks: :%s %s"):format(arg.name, head, line)
+    end
+  end
+  return out
+end
+
+---@internal
+--- The error text for words a `strict` route has no argument for; nil when there is nothing to refuse (not
+--- strict, no surplus, or the last argument takes them: `greedy`, `variadic`).
+---@param call Lib.UserCmd.Composer.Call
+---@return string|nil
+local function surplus_error(call)
+  local strict = call.route.strict
+  if strict == nil then
+    strict = call.spec.strict
+  end
+  local specs, positionals = call.route.args or {}, call.positionals
+  local last = specs[#specs]
+  if not strict or #positionals <= #specs or (last and (last.variadic or last.greedy)) then
     return nil
   end
   local words = {}
-  for i, word in ipairs(leftover) do
-    words[i] = ("'%s'"):format(word)
+  for i = #specs + 1, #positionals do
+    words[#words + 1] = ("'%s'"):format(positionals[i])
   end
-  local text = ("unexpected argument%s: %s"):format(
-    #words > 1 and "s" or "",
-    table.concat(words, ", ")
-  )
-  if #specs > 0 then
-    text = text
-      .. (
-        spec.quotes == true and " (quote a value that has blanks)"
-        or " (a blank inside a value is typed as '\\ ')"
-      )
-  end
-  return text
+  local lines = {
+    ("unexpected argument%s: %s"):format(#words > 1 and "s" or "", table.concat(words, ", ")),
+    format.invocation(call.cmd_name, call.route),
+  }
+  vim.list_extend(lines, suggestions(call))
+  return table.concat(lines, "\n  ")
 end
 
 --- Report "this level has no handler": the help float when the notifier
@@ -263,19 +336,40 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
     return
   end
 
-  -- A greedy argument is read back with the blanks as typed; flags and key=value pairs are not part of it.
-  local function join(from)
+  -- Where the i-th positional stood among the tokens (flags and key=value pairs are not positionals).
+  local function at(i)
+    local j = kv_index and kv_index[i] or i
+    return consumed + (flag_index and flag_index[j] or j)
+  end
+
+  -- The positionals `from .. to` as one text, with the blanks as typed.
+  local function join(from, to)
     gaps = gaps or greedy.gaps(opts.args, fargs)
     local parts = {}
-    for i = from, #positionals do
-      local at = kv_index and kv_index[i] or i
-      at = consumed + (flag_index and flag_index[at] or at)
+    for i = from, to or #positionals do
       if i > from then
-        parts[#parts + 1] = gaps and gaps[at] or " "
+        parts[#parts + 1] = gaps and gaps[at(i)] or " "
       end
       parts[#parts + 1] = positionals[i]
     end
     return table.concat(parts)
+  end
+
+  -- Before the arguments are checked: with words too many, a check would complain about the first of
+  -- them ("no session 'my'") instead of saying what is wrong with the line.
+  local surplus = surplus_error({
+    cmd_name = cmd_name,
+    spec = spec,
+    route = route,
+    opts = opts,
+    fargs = fargs,
+    positionals = positionals,
+    at = at,
+    join = join,
+  })
+  if surplus then
+    notify.error(surplus)
+    return
   end
 
   local args, pos, leftover, err = bind_args(route, positionals, join)
@@ -289,12 +383,6 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
     else
       notify.error(text)
     end
-    return
-  end
-
-  local surplus = surplus_error(route, spec, leftover)
-  if surplus then
-    notify.error(("%s\n  %s"):format(surplus, format.invocation(cmd_name, route)))
     return
   end
 
