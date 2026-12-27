@@ -46,7 +46,8 @@ function M.to_int(v, min, max)
   if not n then
     return nil
   end
-  n = math.floor(n + 0) -- truncate toward zero
+  -- truncate toward zero; `+ 0` turns the -0 of `ceil(-0.5)` into 0
+  n = (n < 0 and math.ceil(n) or math.floor(n)) + 0
   ---@cast n integer
   if min or max then
     n = norm_utils.clamp(n, min, max)
