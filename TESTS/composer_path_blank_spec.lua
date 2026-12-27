@@ -107,9 +107,130 @@ return function(H)
   end)
   argtypes.register("PATH", real)
 
-  pcall(vim.api.nvim_del_user_command, "LibPathBlank")
+  -- ── `--in <Tab>`, the value as a word of its own ─────────────────────────
+  local ran, value = pcall(function()
+    local first = pick("LibPathBlank flag --in ", root .. "/", "my files/")
+    same(first.flags["in"], sub, "--in <Tab>: a folder with a blank")
+    local _, word = pick("LibPathBlank flag --in ", root .. "/", "my files/")
+    local second = pick("LibPathBlank flag --in ", word, "a b.txt")
+    same(second.flags["in"], sub .. "/a b.txt", "--in <Tab>: the next level")
+  end)
+
   vim.fn.delete(root, "rf")
-  if not passed then
-    error(err, 0)
+
+  -- ── UNC, from a stubbed completer: accept, complete further, run ─────────
+  -- No network: the completer offers what begins with the lead it gets, and remembers that lead.
+  local share = [[\\srv\share\]]
+  local names = {
+    share,
+    share .. [[plain\]],
+    share .. [[plain\x.txt]],
+    share .. [[my dir\]],
+    share .. [[my dir\a b.txt]],
+  }
+  local leads = {}
+  argtypes.register("PATH", {
+    validate = function(raw)
+      return true, raw, nil
+    end,
+    complete = function(lead)
+      leads[#leads + 1] = lead
+      return vim.tbl_filter(function(name)
+        return vim.startswith(name, lead)
+      end, names)
+    end,
+  })
+  composer.verb("LibPathQuoted", {
+    quotes = true,
+    routes = {
+      { path = { "one" }, args = { { name = "p", type = "PATH" } }, run = run },
+      { path = { "all" }, args = { { name = "p", type = "PATH", greedy = true } }, run = run },
+      { path = { "flag" }, flags = { { name = "in", type = "PATH" } }, run = run },
+    },
+  })
+  local unc_ran, unc_err = pcall(function()
+    for _, verb in ipairs({ "LibPathBlank", "LibPathQuoted" }) do
+      for _, form in ipairs({ "one ", "all ", "flag --in=", "flag --in " }) do
+        local assigned = form:sub(-1) == "="
+        local line = verb .. " " .. (assigned and "flag " or form)
+        local lead = assigned and "--in=" or ""
+        local what = verb .. " " .. form
+        ---The candidate of `line .. lead` that stands for `want`, run and compared.
+        local function accept(typed, want)
+          leads = {}
+          local found
+          for _, candidate in ipairs(vim.fn.getcompletion(line .. typed, "cmdline")) do
+            got = nil
+            vim.cmd(line .. candidate)
+            local back = got and (got.args.p or got.flags["in"])
+            if back == want then
+              found = candidate
+            end
+          end
+          ok(found, what .. ": offered and read back: " .. want .. " after " .. typed)
+          return found
+        end
+        -- the share itself, then on from what was inserted
+        local word = accept(lead, share)
+        for _, next_ in ipairs({ { "pl", [[plain\x.txt]] }, { "my", [[my dir\a b.txt]] } }) do
+          local typed = word .. next_[1]
+          local deeper = accept(typed, share .. next_[2])
+          ok(deeper, what .. ": the level below")
+          eq(
+            leads[1],
+            share .. next_[1],
+            what .. ": the completer gets the path, not its escaped form"
+          )
+        end
+      end
+    end
+    -- typed as a UNC path, a greedy argument hands it over as such
+    leads = {}
+    vim.fn.getcompletion("LibPathBlank all " .. share, "cmdline")
+    eq(leads[1], share, "greedy: a typed UNC lead")
+  end)
+  argtypes.register("PATH", real)
+  pcall(vim.api.nvim_del_user_command, "LibPathQuoted")
+
+  -- ── checkhealth does not show the hint ────────────────────────────────────
+  local health_ran, health_err = pcall(function()
+    local lines = {}
+    local saved, check_name = {}, "lib.nvim.bindings.usercmd.composer.check"
+    local loaded = package.loaded[check_name]
+    for _, level in ipairs({ "start", "ok", "warn", "error", "info" }) do
+      saved[level] = vim.health[level]
+      vim.health[level] = function(msg)
+        lines[#lines + 1] = level .. ": " .. msg
+      end
+    end
+    package.loaded[check_name] = nil
+    local good, why = pcall(function()
+      composer.verb("LibPathHint", { routes = { { path = { "delete" }, run = run } } })
+      eq(#composer.hints() > 0, true, "health: there is a hint to leave out")
+      composer.checkhealth("LibPathHint")
+    end)
+    for level, fn in pairs(saved) do
+      vim.health[level] = fn
+    end
+    package.loaded[check_name] = loaded
+    pcall(vim.api.nvim_del_user_command, "LibPathHint")
+    assert(good, why)
+    eq(
+      table.concat(lines, "|"),
+      "start: LibPathHint: routes|ok: :LibPathHint delete",
+      "health: no hint line"
+    )
+  end)
+
+  pcall(vim.api.nvim_del_user_command, "LibPathBlank")
+  for _, result in ipairs({
+    { passed, err },
+    { ran, value },
+    { unc_ran, unc_err },
+    { health_ran, health_err },
+  }) do
+    if not result[1] then
+      error(result[2], 0)
+    end
   end
 end

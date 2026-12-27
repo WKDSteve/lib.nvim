@@ -131,6 +131,25 @@ local function consume_flag(route, spec, label, inline_val, tokens, i, stopped, 
   return i, nil
 end
 
+--- The flag whose value the next token would be (`--name ` / `-x ` at the end of `tail`), if any.
+---@param route Lib.UserCmd.Composer.Route
+---@param tail string[]  # tokens after the matched literals
+---@return Lib.UserCmd.Composer.FlagSpec|nil
+function M.pending_value(route, tail)
+  local last = tail[#tail]
+  if not last or vim.tbl_contains(tail, "--") then
+    return nil
+  end
+  local spec = find_short_spec(route, last)
+  if not spec and is_flag_token(last) then
+    spec = find_spec(route, last:sub(3))
+  end
+  if spec and not spec.bool and not spec.optional_value then
+    return spec
+  end
+  return nil
+end
+
 --- Split `tokens` into (positionals, flags), honoring a literal `--` as "stop
 --- parsing flags — everything after is positional" (mirrors replacer.nvim's
 --- `flags_done` sentinel). An undeclared `--name` is a hard error, same
@@ -244,8 +263,9 @@ end
 --- tokens once their prefix ("-") is typed, alongside the long `--name` forms.
 ---@param route Lib.UserCmd.Composer.Route|nil
 ---@param arg_lead string
+---@param quotes? boolean  # the verb's `spec.quotes`
 ---@return string[]
-function M.candidates(route, arg_lead)
+function M.candidates(route, arg_lead, quotes)
   if not route or not route.flags or #route.flags == 0 then
     return {}
   end
@@ -260,7 +280,7 @@ function M.candidates(route, arg_lead)
         return {}
       end
       local out = {}
-      for _, v in ipairs(argtypes.complete_token(value_lead, spec)) do
+      for _, v in ipairs(argtypes.complete_token(value_lead, spec, nil, quotes)) do
         out[#out + 1] = ("--%s=%s"):format(name, v)
       end
       return out

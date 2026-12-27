@@ -212,8 +212,9 @@ Each type carries both validation and completion:
 
 `<Tab>` offers a `PATH`/`DIR`/`FILE` name that has a blank (or a backslash that
 would be read as an escape) in its escaped form (`My\ Files/`), for a positional
-argument, a `--flag=` value and a `key=` value: the line reads it back as that one
-path. A name without either is offered as before. A custom type's candidates are
+argument, a `--flag=` or `--flag <value>` value and a `key=` value: the line reads
+it back as that one path. The next `<Tab>` reads such an escaped word as the path
+it stands for, also a UNC one (`\\\srv\share\\`). A name without either is offered as before. A custom type's candidates are
 inserted as its completer returns them (except inside a `greedy` argument), so
 escape there what has blanks.
 
@@ -315,8 +316,8 @@ composer.hints()  --> { { verb = "Spot", path = { "clear" }, hint = "…" }, …
 Lists the routes that have `bang = true`, or say `delete`, `remove`, `save` or
 `rename` (in the verb's name, the path or an `enum` value), and are neither
 `strict` nor end in a `greedy` or `variadic` argument. The same text is
-`CheckResult.hint` of `handle:check()` / `check_all()`, and `checkhealth` prints
-it as an info line. It is a hint: `ok` is not touched.
+`CheckResult.hint` of `handle:check()` / `check_all()`. It is a hint for the
+plugin's developer: `ok` is not touched and `checkhealth` does not show it.
 
 ## Flags (`--flag` / `--flag=value`)
 

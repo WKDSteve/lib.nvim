@@ -51,23 +51,6 @@ end
 M.escape = tokens.escape
 
 ---@internal
---- The flag whose value the next token would be (`--name ` / `-x `), if any.
----@param route Lib.UserCmd.Composer.Route
----@param tail string[]
----@return boolean
-local function awaits_value(route, tail)
-  local last = tail[#tail]
-  if not last or vim.tbl_contains(tail, "--") then
-    return false
-  end
-  local spec = flags.find_short_spec(route, last)
-  if not spec and flags.is_flag_token(last) then
-    spec = flags.find_spec(route, last:sub(3))
-  end
-  return spec ~= nil and not spec.bool and not spec.optional_value
-end
-
----@internal
 --- What to put in place of the lead so that the value continues with `rest`; nil when the line cannot
 --- say it (a word there would be read as a flag or as a key=value pair).
 ---@param route Lib.UserCmd.Composer.Route
@@ -125,7 +108,7 @@ function M.complete(root, arg_lead, line, cmd_line, quotes, visible)
   end
 
   local tail = { unpack(words, consumed + 1) }
-  if awaits_value(route, tail) then
+  if flags.pending_value(route, tail) then
     return {}
   end
   local unflagged, flag_index = flags.strip(route, tail)
@@ -151,6 +134,10 @@ function M.complete(root, arg_lead, line, cmd_line, quotes, visible)
 
   local lead_parts = quotes and (tokens.split_quoted(arg_lead)) or tokens.split_fargs(arg_lead)
   local lead = begun .. (lead_parts[1] and lead_parts[1].value or "")
+  -- a UNC path typed as such stays one, as for an argument that is not greedy
+  if begun == "" and argtypes.is_path(spec) and arg_lead:find("^\\\\[^\\]") then
+    lead = argtypes.path_lead(arg_lead, quotes)
+  end
 
   local out, seen = {}, {}
   local function add(candidate)

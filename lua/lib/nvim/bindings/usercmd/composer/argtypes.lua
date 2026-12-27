@@ -87,6 +87,30 @@ end
 --- The types whose candidates are file names, taken as they are on disk.
 local PATH_TYPES = { PATH = true, DIR = true, FILE = true }
 
+---@param spec Lib.UserCmd.Composer.TypedSpec
+---@return boolean  # its candidates are file names
+function M.is_path(spec)
+  return not spec.enum and PATH_TYPES[spec.type] == true
+end
+
+--- The path a lead stands for where an earlier completion escaped it: one with an escaped blank
+--- (`my\ dir/`) or a UNC path with its first backslash doubled (`\\\srv\share\\`). Anything else is as
+--- typed (`\\server\share`).
+---@param lead string
+---@param quotes? boolean  # the verb's `spec.quotes`
+---@return string
+function M.path_lead(lead, quotes)
+  local escaped_unc = lead:find("^\\\\\\") ~= nil
+  if not escaped_unc and not lead:find("\\[ \t]") then
+    return lead
+  end
+  if not escaped_unc and lead:find("^\\\\[^\\]") then
+    return (lead:gsub("\\([ \t])", "%1"))
+  end
+  local parts = quotes and (tokens.split_quoted(lead)) or tokens.split_fargs(lead)
+  return parts[1].value
+end
+
 --- `complete` for a slot of the command line: a file name with a blank (or a backslash that would be read
 --- as an escape) is offered escaped, so that the line reads it back as that one value. Every other type
 --- hands over what its completer says.
@@ -96,18 +120,12 @@ local PATH_TYPES = { PATH = true, DIR = true, FILE = true }
 ---@param quotes? boolean  # the verb's `spec.quotes`
 ---@return string[]
 function M.complete_token(arg_lead, spec, cmd_line, quotes)
-  if spec.enum or not PATH_TYPES[spec.type] then
+  if not M.is_path(spec) then
     return M.complete(arg_lead, spec, cmd_line)
   end
-  -- `my\ dir/` is resolved before the listing, so a folder is read once. A lead without an escaped
-  -- blank stays as it is (`\\server\share`).
-  if arg_lead:find("\\[ \t]") then
-    local unc = arg_lead:match("^\\\\[^\\]")
-    arg_lead = unc and arg_lead:gsub("\\([ \t])", "%1")
-      or (quotes and tokens.split_quoted(arg_lead) or tokens.split_fargs(arg_lead))[1].value
-  end
+  -- resolved before the listing, so a folder is read once
   local out = {}
-  for i, value in ipairs(M.complete(arg_lead, spec, cmd_line)) do
+  for i, value in ipairs(M.complete(M.path_lead(arg_lead, quotes), spec, cmd_line)) do
     out[i] = tokens.as_token(value, quotes)
   end
   return out

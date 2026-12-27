@@ -184,9 +184,6 @@ function M.checkhealth(name_or_handle)
     else
       h_error(label .. " — " .. tostring(r.err))
     end
-    if r.hint then
-      h_info(label .. " — hint: " .. r.hint)
-    end
   end
 end
 

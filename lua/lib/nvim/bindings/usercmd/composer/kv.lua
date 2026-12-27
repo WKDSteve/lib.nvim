@@ -106,8 +106,9 @@ end
 --- alongside whatever else is valid at this slot, not used exclusively).
 ---@param route Lib.UserCmd.Composer.Route|nil
 ---@param arg_lead string
+---@param quotes? boolean  # the verb's `spec.quotes`
 ---@return string[]
-function M.candidates(route, arg_lead)
+function M.candidates(route, arg_lead, quotes)
   if not route or not route.kv or #route.kv == 0 then
     return {}
   end
@@ -119,7 +120,7 @@ function M.candidates(route, arg_lead)
       return {}
     end
     local out = {}
-    for _, v in ipairs(argtypes.complete_token(value_lead, spec)) do
+    for _, v in ipairs(argtypes.complete_token(value_lead, spec, nil, quotes)) do
       out[#out + 1] = ("%s=%s"):format(key, v)
     end
     return out

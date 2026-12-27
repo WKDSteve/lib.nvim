@@ -209,13 +209,20 @@ function M.candidates(root, arg_lead, cmd_line, quotes, cursor_pos)
   -- and answered it with silence -- worst on exactly the flag-rich commands
   -- where discovery matters most.
   if arg_lead:sub(1, 2) == "--" or arg_lead == "-" then
-    return flags.candidates(route, arg_lead)
+    return flags.candidates(route, arg_lead, quotes)
+  end
+
+  -- `--in <Tab>`: the word being typed is the value of that flag. A file name is offered the way it can
+  -- stand there.
+  local pending = route and flags.pending_value(route, { unpack(committed, consumed + 1) })
+  if pending and argtypes.is_path(pending) then
+    return argtypes.complete_token(arg_lead, pending, cmd_line, quotes)
   end
 
   -- Already typing "key=..." for a declared kv key — kv tokens have no
   -- marker prefix, so this is the only unambiguous signal; delegate fully.
   if route and route.kv and kv.parse_kv_token(arg_lead) then
-    local out = kv.candidates(route, arg_lead)
+    local out = kv.candidates(route, arg_lead, quotes)
     if #out > 0 then
       return out
     end
