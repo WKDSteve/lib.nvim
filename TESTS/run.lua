@@ -159,6 +159,7 @@ local specs = {
   "dev_reload_spec.lua",
   "dev_registration_audit_spec.lua",
   "markdown_table_spec.lua",
+  "markdown_table_indent_spec.lua",
   "strings_trim_spec.lua",
   "strings_nul_safe_spec.lua",
   "strings_strip_bom_spec.lua",

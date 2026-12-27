@@ -14,6 +14,7 @@
 ---@field rows string[][]                        # Header first, then the body rows.
 ---@field col_count integer                      # Widest row wins; short rows are padded out.
 ---@field separator_style "spaced"|"compact"     # `| --- |` vs `|---|`, preserved from the source.
+---@field indent? string                          # Blanks in front of every rendered line.
 
 --- A table as `M.parse` found it: content plus its position in the buffer.
 ---@class Lib.Markdown.Table : Lib.Markdown.Table.Content
