@@ -200,7 +200,10 @@ function M.chain(job_specs, on_done)
       stdin = prev_stdout
     end
 
-    vim.system(
+    -- `vim.system` raises when it cannot start the program; in a later step that is inside the exit
+    -- callback of the one before, and `on_done` would never be called
+    local started, err = pcall(
+      vim.system,
       build_cmd(spec),
       { text = true, timeout = spec.timeout_ms, stdin = stdin },
       function(obj)
@@ -212,6 +215,12 @@ function M.chain(job_specs, on_done)
         run_step(i + 1, obj.stdout)
       end
     )
+    if not started then
+      results[i] = { code = -1, signal = 0, stdout = "", stderr = tostring(err) }
+      vim.schedule(function()
+        on_done(false, results)
+      end)
+    end
   end
 
   run_step(1, nil)
