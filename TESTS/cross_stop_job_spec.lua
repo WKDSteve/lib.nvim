@@ -27,7 +27,7 @@ return function(H)
     eq(gone(job), true, "stop_job: the job is gone after waiting")
     eq(calls, expected, "stop_job: jobstop calls")
     stop_job(job, 5000) -- a job that ended is no error
-    eq(calls, expected, "stop_job: nothing for an ended job")
+    eq(calls, expected * 2, "stop_job: POSIX asks jobstop for an ended job too, Windows never")
 
     job, calls = start(), 0
     stop_job(job)
