@@ -71,6 +71,27 @@ local declarations = {}
 ---@type table<string, string|nil>
 local installed = { copy = nil, insert = nil }
 
+--- Per role: our own callback, and the user's global mapping it replaced.
+---@type table<string, { fn: function, previous: table|nil }>
+local bound = {}
+
+---The global normal-mode mapping on `lhs`, as `mapset()` takes it, or nil.
+---@param lhs string
+---@return table|nil
+local function global_map(lhs)
+  local normalize = require("lib.nvim.bindings.keymap.lhs").normalize
+  local leader = vim.g.mapleader or "\\"
+  local wanted = normalize((lhs:gsub("<[Ll]eader>", function()
+    return leader
+  end)))
+  for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
+    if map.abbr ~= 1 and normalize(map.lhs) == wanted then
+      return map
+    end
+  end
+  return nil
+end
+
 ---Key for the declarations table.
 ---@param mode string
 ---@param lhs string
@@ -389,12 +410,20 @@ function M.undeclare(mode, lhs)
   declarations[declkey(mode, lhs)] = nil
 end
 
----Remove whatever modifiers are currently bound.
+---Remove whatever modifiers are currently bound, and give a key back what was mapped on it
+---before. A key that was mapped anew in the meantime is left alone.
 function M.teardown()
   for role, lhs in pairs(installed) do
     if lhs then
-      pcall(vim.keymap.del, "n", lhs)
-      installed[role] = nil
+      local own = bound[role]
+      local current = global_map(lhs)
+      if current and own and current.callback == own.fn then
+        pcall(vim.keymap.del, "n", lhs)
+        if own.previous then
+          pcall(vim.fn.mapset, "n", false, own.previous)
+        end
+      end
+      installed[role], bound[role] = nil, nil
     end
   end
 end
@@ -434,11 +463,14 @@ function M.setup(opts)
     local lhs = wanted[role]
     local desc = role == "copy" and "copy the next mapping's result"
       or "copy and insert the next mapping's result"
-    local ok, err = pcall(keymap.set, "n", lhs, function()
+    local function fn()
       invoke(role)
-    end, { silent = true }, desc)
+    end
+    local previous = global_map(lhs)
+    local ok, err = pcall(keymap.set, "n", lhs, fn, { silent = true }, desc)
     if ok then
       installed[role] = lhs
+      bound[role] = { fn = fn, previous = previous }
     else
       notify.warn(("could not bind %s: %s"):format(lhs, tostring(err)))
     end

@@ -135,6 +135,7 @@ local specs = {
   "binaries_spec.lua",
   "lastcmd_spec.lua",
   "keymap_modifier_spec.lua",
+  "keymap_modifier_restore_spec.lua",
   "autocmd_dispatcher_spec.lua",
   "autocmd_docs_spec.lua",
   "usercmd_registry_spec.lua",
