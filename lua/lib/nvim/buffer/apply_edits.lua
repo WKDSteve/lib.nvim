@@ -29,7 +29,18 @@ local function sort_bottom_up(edits)
     if a.edit.start_row ~= b.edit.start_row then
       return a.edit.start_row > b.edit.start_row
     end
-    return a.edit.start_col > b.edit.start_col
+    if a.edit.start_col ~= b.edit.start_col then
+      return a.edit.start_col > b.edit.start_col
+    end
+    -- The same start: a replacement goes before an insert there (the longer range first), and of several
+    -- inserts the last given one first, so that they read in the order they were given (the LSP rule)
+    if a.edit.end_row ~= b.edit.end_row then
+      return a.edit.end_row > b.edit.end_row
+    end
+    if a.edit.end_col ~= b.edit.end_col then
+      return a.edit.end_col > b.edit.end_col
+    end
+    return a.index > b.index
   end)
   return indexed
 end
