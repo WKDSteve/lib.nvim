@@ -200,13 +200,16 @@ function M.to_html(lines, opts)
   local i, n = 1, #lines
   while i <= n do
     local line = lines[i]:gsub("\r$", "")
-    local fence = line:match("^%s*(```+)") or line:match("^%s*(~~~+)")
+    -- the info string of a backtick fence has no backtick: "```a``` b" is a line of text
+    local fence = line:match("^%s*(```+)[^`]*$") or line:match("^%s*(~~~+)")
     if fence then
       flush_para()
       close_lists()
       local code = {}
       i = i + 1
-      while i <= n and not (lines[i]:match("^%s*" .. fence:sub(1, 3))) do
+      -- closed by the same mark, at least as long, with nothing else on the line
+      local closing = "^%s*(" .. fence:sub(1, 1) .. "+)%s*$"
+      while i <= n and #(lines[i]:match(closing) or "") < #fence do
         code[#code + 1] = esc((lines[i]:gsub("\r$", "")))
         i = i + 1
       end
