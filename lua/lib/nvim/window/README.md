@@ -257,6 +257,11 @@ and `*`, `?`, `[`, `%`, `#` in a name are plain characters, not wildcards.
 A plain name (without `scheme://`) is stored as an absolute path below the
 cwd, like any `nvim_buf_set_name`. An empty name raises.
 
+`lines` never go into a buffer of yours: when an open file (or another
+editable buffer not made here) has that name, the scratch buffer is
+`name [scratch]`, then `name [scratch 2]`, and so on. Without `lines` the
+buffer of that name is shown as it is.
+
 `:bdelete` keeps the buffer but resets its options; the next call makes it a
 scratch buffer again (`nofile`, `bufhidden=hide`, no swapfile, no modeline,
 unlisted). A loaded buffer of that name that this function did not create

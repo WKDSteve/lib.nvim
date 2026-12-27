@@ -78,15 +78,48 @@ local function set_scratch_options(bufnr)
   bo.buflisted = false
 end
 
+-- Is `bufnr` someone else's content, which `lines` must not overwrite? Not one made here and not a
+-- 'nofile' buffer (a scratch of an earlier load of this module). Of the file buffers, the open ones:
+-- loaded or listed.
+---@param bufnr integer
+---@return boolean
+local function is_foreign(bufnr)
+  if created[bufnr] then
+    return false
+  end
+  local buftype = vim.bo[bufnr].buftype
+  if buftype == "" then
+    return api.nvim_buf_is_loaded(bufnr) or vim.bo[bufnr].buflisted
+  end
+  return buftype ~= "nofile"
+end
+
+-- `name`, or the first of `name [scratch]`, `name [scratch 2]`, ... that `lines` may be written to,
+-- with the buffer already holding that name.
+---@param name string
+---@param writes boolean
+---@return string name
+---@return integer? bufnr
+local function free_name(name, writes)
+  local candidate, n = name, 1
+  while true do
+    local bufnr = find_buf(candidate)
+    if not (bufnr and writes and is_foreign(bufnr)) then
+      return candidate, bufnr
+    end
+    candidate = name .. (n == 1 and " [scratch]" or (" [scratch %d]"):format(n))
+    n = n + 1
+  end
+end
+
 -- `:bdelete` keeps the buffer's number and name but resets its options, so the
 -- buffer comes back as an ordinary file buffer: "modified" after the first
 -- content, which blocks `:qa`, and `:w` would write it to disk. An empty
--- 'buftype' is the sign of that. A loaded buffer that was not made here is
--- someone's open file with the same name and keeps its options.
+-- 'buftype' is the sign of that. An open buffer that was not made here is
+-- someone's file with the same name and keeps its options.
 ---@param bufnr integer
 local function restore_scratch(bufnr)
-  local loaded = api.nvim_buf_is_loaded(bufnr)
-  if vim.bo[bufnr].buftype ~= "" or (loaded and not created[bufnr]) then
+  if vim.bo[bufnr].buftype ~= "" or is_foreign(bufnr) then
     return
   end
   -- Before the load, so that a plain name does not read the file of that name.
@@ -105,7 +138,8 @@ return function(name, lines, opts)
   end
   opts = opts or {}
 
-  local bufnr = find_buf(name)
+  local bufnr
+  name, bufnr = free_name(name, lines ~= nil)
   if bufnr then
     restore_scratch(bufnr)
   else
