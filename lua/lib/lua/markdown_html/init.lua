@@ -114,13 +114,38 @@ function M.inline(text, in_link, opts)
   return s
 end
 
+--- The cells of a table row. A pipe behind an odd number of backslashes belongs to the cell (GFM `\|`), and
+--- that one backslash goes; so does it inside a code span.
 ---@param line string
 ---@return string[]
 local function cells(line)
   local out = {}
-  local body = line:gsub("^%s*|", ""):gsub("|%s*$", "")
-  for cell in (body .. "|"):gmatch("(.-)|") do
-    out[#out + 1] = trim(cell)
+  local body = trim((line:gsub("^%s*|", "")))
+  local parts, start, pos = {}, 1, 1
+  while true do
+    local p = body:find("|", pos, true)
+    if not p then
+      break
+    end
+    local bs = 0
+    while p - bs - 1 >= 1 and body:byte(p - bs - 1) == 92 do
+      bs = bs + 1
+    end
+    if bs % 2 == 1 then
+      parts[#parts + 1] = body:sub(start, p - 2)
+      start = p
+    else
+      parts[#parts + 1] = body:sub(start, p - 1)
+      out[#out + 1] = trim(table.concat(parts))
+      parts, start = {}, p + 1
+    end
+    pos = p + 1
+  end
+  -- what follows the last pipe is a cell, nothing there is the closing pipe
+  parts[#parts + 1] = body:sub(start)
+  local rest = table.concat(parts)
+  if rest ~= "" or #out == 0 then
+    out[#out + 1] = trim(rest)
   end
   return out
 end
