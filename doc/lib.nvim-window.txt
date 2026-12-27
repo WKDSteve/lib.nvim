@@ -83,8 +83,11 @@ Options ~
     lines       string[]        initial content (default {})
     width       integer         default sizes to content, clamped to editor
     height      integer         default is line count, clamped to editor
-    relative    string          "editor" | "cursor" | "win" (default "editor")
-    row, col    integer         explicit position; default centers on editor
+    relative    string          "editor" | "cursor" | "mouse" | "win"
+                                (default "editor")
+    win         integer         anchor window, needed for relative = "win"
+    row, col    integer         explicit position; with "editor" the default
+                                centers the float
     border      string|string[] border style (default "rounded")
     title       string          float title (only shown with a border)
     title_pos   string          "left" | "center" | "right"
