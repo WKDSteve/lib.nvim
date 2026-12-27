@@ -1,8 +1,10 @@
 ---@module 'lib.nvim.store.project'
---- Persistent state keyed by project, so reopening the same project (even on
---- a different machine, via synced dotfiles/config) finds the same state
---- again — as opposed to `lib.nvim.cache.disk`, which is keyed by a
---- caller-chosen `namespace` with no notion of "which project is this for".
+--- Persistent state keyed by project, so reopening the same project on the
+--- same machine finds the same state again — as opposed to
+--- `lib.nvim.cache.disk`, which is keyed by a caller-chosen `namespace` with
+--- no notion of "which project is this for". The key is a hash of the root's
+--- absolute path, so it does not carry over to a machine (or checkout) where
+--- that path differs.
 ---
 --- Combines two existing primitives, adding nothing but the root-resolution
 --- step between them:
@@ -21,7 +23,7 @@
 --- local store = require("lib.nvim.store.project")
 ---
 --- store.save("cascade/anchors", { version = 1, files = { ... } })
---- local data = store.load("cascade/anchors")  -- nil if missing/unreadable/expired
+--- local data, err = store.load("cascade/anchors")  -- data nil if missing/unreadable/expired
 --- store.clear("cascade/anchors")
 ---```
 
@@ -84,6 +86,7 @@ end
 ---@param key string
 ---@param opts? Lib.Store.Project.LoadOpts
 ---@return any|nil data
+---@return string|nil err set only when a file exists but could not be read or decoded
 function M.load(key, opts)
   opts = opts or {}
   local dir = resolve(opts)
@@ -99,8 +102,8 @@ function M.clear(key, opts)
   return disk.clear(key, { dir = dir })
 end
 
----Report on-disk state for `key` in the current project, without decoding
----the full payload.
+---Report on-disk state for `key` in the current project. An existing file is
+---read and decoded to get `saved_at`.
 ---@param key string
 ---@param opts? Lib.Store.Project.Opts
 ---@return Lib.Cache.Stats

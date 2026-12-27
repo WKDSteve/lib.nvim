@@ -368,7 +368,7 @@ diff.reset_iterator("Checkpoint")
 while true do
   local output = diff.next(nil, "ms")  -- With a unit
   if not output then break end
-  print(output)  -- "Checkpoint 1: 12.345ms" (the index is currently added even without `show_index`)
+  print(output)  -- "Checkpoint 12.345ms" (no index without `show_index`)
 end
 ```
 
@@ -455,14 +455,7 @@ print(timer2.result())
 
 ## Error handling
 
-If `check()` is called without using `start()` first:
-
-```lua
-local diff = require("lib.lua.time.diff")()
--- start() is called automatically, but on a manual reset:
-diff.start()
-diff.check()  -- OK
-```
+A new instance is already started (the factory calls `start()`), so `check()` needs no prior `start()`.
 
 If an invalid unit is passed:
 
@@ -581,25 +574,26 @@ end
 
 print(diff.pretty("us"))  -- Output in microseconds
 
--- Find the slowest operation
-local longest_idx = 1
-local longest_val = diff.get(1)
-for i = 2, #operations do
-  local val = diff.get(i)
-  if val > longest_val then
-    longest_idx = i
-    longest_val = val
+-- Checkpoints are cumulative: subtract the previous one to get the
+-- duration of a single operation
+local durations, previous, slowest = {}, 0, 1
+for i = 1, #operations do
+  local elapsed = diff.get(i, "ms")
+  durations[i], previous = elapsed - previous, elapsed
+  if durations[i] > durations[slowest] then
+    slowest = i
   end
 end
 
-print("\nSlowest operation:", operations[longest_idx])
-print("Time:", diff.get(longest_idx, "ms"), "ms")
+print("\nSlowest operation:", operations[slowest])
+print("Time:", durations[slowest], "ms")
 
--- Compare with the average
+-- Compare with the average (subtract directly to keep the sign,
+-- `calc_diff()` returns the absolute value)
+local average = diff.average("ms")
 print("\nDeviation from the average:")
 for i, op in ipairs(operations) do
-  local dev = diff.calc_diff(i, "average", "ms")
-  print(string.format("%s: %+.3fms", op, dev))
+  print(string.format("%s: %+.3fms", op, durations[i] - average))
 end
 ```
 

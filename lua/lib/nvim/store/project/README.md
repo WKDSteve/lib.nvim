@@ -1,8 +1,9 @@
 # `lib.nvim.store.project`
 
-Persistent state keyed by **project**, so reopening the same project — even
-on a different machine, via synced dotfiles/config — finds the same state
-again. This is what [`lib.nvim.cache.disk`](../../cache/README.md) does not
+Persistent state keyed by **project**, so reopening the same project on the
+same machine finds the same state again. The key is a hash of the project
+root's absolute path, so it does not carry over to a machine (or checkout)
+where that path differs. This is what [`lib.nvim.cache.disk`](../../cache/README.md) does not
 provide: it persists JSON by a caller-chosen `namespace`, with no notion of
 "which project is this for".
 
@@ -24,8 +25,9 @@ local store = require("lib.nvim.store.project")
 
 store.save("cascade/anchors", { version = 1, files = { ... } })
 
-local data = store.load("cascade/anchors")
--- data is nil if missing, unreadable, or (with ttl_seconds) expired
+local data, err = store.load("cascade/anchors")
+-- data is nil if missing, unreadable, or (with ttl_seconds) expired;
+-- err is set only when a file exists but could not be read or decoded
 
 store.clear("cascade/anchors")
 
@@ -44,7 +46,8 @@ store.stats("cascade/anchors")
 ## Returns
 
 - `save(key, data, opts?)` → `boolean ok, string|nil err`
-- `load(key, opts?)` → `any|nil` (`nil` if missing/unreadable/expired)
+- `load(key, opts?)` → `any|nil data, string|nil err` (`data` is `nil` if missing/unreadable/expired; `err` is set only
+  when a file exists but could not be read or decoded)
 - `clear(key, opts?)` → `boolean ok`
 - `root(opts?)` → `string`
 - `stats(key, opts?)` → `{ exists, saved_at, age_seconds, size_bytes }`
@@ -57,8 +60,9 @@ store.stats("cascade/anchors")
   `stdpath("cache")`.
 - Non-git projects still work: `project_key` falls back to the given/current
   path itself, so storage is stable across restarts as long as you open
-  from the same directory. It's just not portable across machines the way a
-  git-rooted key synced via dotfiles is.
+  from the same directory.
+- Git or not, the key is not portable across machines: it is derived from the
+  absolute path, and the default `dir` lives under `stdpath("cache")`.
 - `key` follows the same convention as `lib.nvim.cache.disk`'s `namespace` —
   a key containing `/` maps to a nested path, whose parent directories `save`
   creates.
