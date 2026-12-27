@@ -900,7 +900,7 @@ local function open_view(report, opts)
     or nil
   if not surf then
     require("lib.nvim.window.open_named_scratch")(
-      "lib.nvim://deps/project",
+      "lib-deps://project",
       lines,
       { filetype = "markdown", modifiable = false }
     )

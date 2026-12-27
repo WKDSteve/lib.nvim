@@ -210,7 +210,7 @@ end
 function M.show_split(plugin_name, result)
   local open_named_scratch = require("lib.nvim.window.open_named_scratch")
   return open_named_scratch(
-    "lib.nvim://deps/" .. plugin_name,
+    "lib-deps://" .. plugin_name,
     M.lines(plugin_name, result),
     { filetype = "markdown", modifiable = false }
   )

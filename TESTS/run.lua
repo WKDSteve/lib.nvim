@@ -94,6 +94,7 @@ local specs = {
   "ui_kit_sidebar_wiped_spec.lua",
   "deps_project_waiters_spec.lua",
   "deps_multiline_why_spec.lua",
+  "deps_buffer_name_spec.lua",
   "composer_docgen_markers_spec.lua",
   "polymorphic_rootresolver_spec.lua",
   "logger_spec.lua",
