@@ -63,7 +63,7 @@ end
 --- Suspend the running coroutine until `starter` settles. `starter(resume)`
 --- must arrange for `resume(...)` to be called — typically by passing it
 --- straight through as a libuv callback. Whatever `resume` receives becomes
---- this call's return values. Only valid inside a coroutine driven by
+--- this call's return values; only its first call counts. Only valid inside a coroutine driven by
 --- `M.run`.
 ---
 --- Where nothing can be suspended this raises, and `starter` is not called: outside a coroutine, and
@@ -126,8 +126,16 @@ function M.run(body, on_done, opts)
       return
     end
     -- results[2] is the starter function `body` handed to `await()`,
-    -- expecting `step` itself as its `resume` callback.
-    results[2](step)
+    -- expecting `step` as its `resume` callback. Good for one call: a second one would answer the
+    -- NEXT `await` with the values of this one.
+    local resumed = false
+    results[2](function(...)
+      if resumed then
+        return
+      end
+      resumed = true
+      step(...)
+    end)
   end
 
   step()
