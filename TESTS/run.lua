@@ -541,6 +541,7 @@ local specs = {
   "normalize_to_int_spec.lua",
   "tables_empty_input_spec.lua",
   "strings_count_lines_spec.lua",
+  "strings_format_bytes_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.

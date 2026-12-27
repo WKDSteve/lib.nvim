@@ -16,11 +16,13 @@ function M.format_bytes(n, decimals)
   end
   local value = n
   local unit_i = 1
-  while value >= 1024 and unit_i < #UNITS do
+  local number = "%." .. decimals .. "f"
+  -- judged on the text that will be shown: 1023.999 KB is written "1024.0", so it is 1.0 MB
+  while unit_i < #UNITS and tonumber(number:format(value)) >= 1024 do
     value = value / 1024
     unit_i = unit_i + 1
   end
-  return string.format("%." .. decimals .. "f %s", value, UNITS[unit_i])
+  return number:format(value) .. " " .. UNITS[unit_i]
 end
 
 ---Format an integer or float with thousands separators (e.g. `1234567` ->
