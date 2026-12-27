@@ -73,7 +73,7 @@ return function(H)
     { code = 1, stdout = "", stderr = "FullyQualifiedErrorId : Unauthoriz\r\nedAccess" }
   for os_name, exe in pairs({ windows = "pwsh", wsl = "pwsh.exe" }) do
     local argv, seen = started(os_name, file, { reuse = true }, { code = 0, stderr = "" })
-    eq(argv[1], exe, os_name .. ": the program")
+    eq(H.program_name(argv[1]), H.program_name(exe), os_name .. ": the program")
     eq(
       table.concat(argv, " ", 2, 4),
       "-NoProfile -NonInteractive -File",
@@ -101,9 +101,9 @@ return function(H)
 
   -- the order of cross.fs.lock: pwsh first, Windows PowerShell where there is no pwsh
   local old = started("windows", file, nil, nil, { pwsh = true })
-  eq(old[1], "powershell", "windows without pwsh")
+  eq(H.program_name(old[1]), "powershell", "windows without pwsh")
   old = started("wsl", file, nil, nil, { ["pwsh.exe"] = true })
-  eq(old[1], "powershell.exe", "wsl without pwsh")
+  eq(H.program_name(old[1]), "powershell", "wsl without pwsh")
 
   if vim.fn.has("win32") == 1 and vim.fn.executable("powershell") == 1 then
     local argv = started("windows", 'C:\\no"such', nil, nil, { pwsh = true })

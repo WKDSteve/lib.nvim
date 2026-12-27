@@ -6,6 +6,8 @@
 --- machine whose role (`lib.nvim.cross.machine_role`) is "workstation": there it goes to `explorer.exe`.
 
 local machine_role = require("lib.nvim.cross.machine_role")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local uv = vim.uv or vim.loop
 
@@ -119,7 +121,7 @@ end
 ---@return string|nil err
 function M.start(argv, on_exit)
   local handle, err
-  handle, err = uv.spawn(argv[1], {
+  handle, err = uv.spawn(executable.argv0(argv[1], { uv = true }), {
     args = vim.list_slice(argv, 2),
     verbatim = true,
     detached = true,

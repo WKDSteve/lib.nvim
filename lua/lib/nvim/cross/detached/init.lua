@@ -358,7 +358,9 @@ function M.kill(pid)
     if not uv.fs_stat(exe) then
       exe = "taskkill"
     end
-    local res = vim.system({ exe, "/T", "/F", "/PID", tostring(pid) }, { text = true }):wait(10000)
+    local argv =
+      require("lib.nvim.cross.executable").argv({ exe, "/T", "/F", "/PID", tostring(pid) })
+    local res = vim.system(argv, { text = true }):wait(10000)
     if res.code ~= 0 and M.is_alive(pid) then
       return false, vim.trim(res.stderr or res.stdout or "taskkill failed")
     end

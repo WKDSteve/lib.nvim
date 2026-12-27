@@ -195,7 +195,7 @@ local system_io = {
     -- the program that was looked at, not a second lookup by name (a `.cmd` cannot be started by its path)
     local program = git and git:lower():match("%.exe$") and git or "git"
     local ok, res = pcall(function()
-      return vim.system({ program, "--exec-path" }, { text = true }):wait(5000)
+      return vim.system(executable.argv({ program, "--exec-path" }), { text = true }):wait(5000)
     end)
     if not ok or not res or res.code ~= 0 then
       return nil

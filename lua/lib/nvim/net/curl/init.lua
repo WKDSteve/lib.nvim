@@ -85,6 +85,8 @@ local nvim_json = require("lib.nvim.json")
 local line_stream = require("lib.nvim.system.lines")
 local strings = require("lib.lua.strings.core")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -161,7 +163,7 @@ local function config_line_max()
   end
   -- "-q": without the user's curlrc. In a fast event `wait` may raise; then the smallest limit holds.
   local ran, obj = pcall(function()
-    return vim.system({ "curl", "-q", "--version" }, { text = true }):wait(5000)
+    return vim.system(executable.argv({ "curl", "-q", "--version" }), { text = true }):wait(5000)
   end)
   local major, minor = (ran and obj.stdout or ""):match("^curl (%d+)%.(%d+)")
   if not major then
@@ -538,25 +540,29 @@ function M.fetch_raw(url, opts, cb)
 
   local argv, stdin = build_argv(url, opts, true)
 
-  return vim.system(argv, { text = true, stdin = stdin, timeout = opts.timeout_ms }, function(obj)
-    -- vim.system's completion callback runs in a fast event context; a
-    -- caller's `cb` routinely touches the UI (vim.notify, a popup, ...),
-    -- which Neovim's API rejects from there (E5560). fetch_stream already
-    -- schedules its handlers for the same reason -- this tier just hadn't
-    -- caught up.
-    vim.schedule(function()
-      if failed(obj) then
-        cb(false, failure_message(obj), obj)
-        return
-      end
-      local response, err = parse_raw_response(obj.stdout)
-      if not response then
-        cb(false, err or UNPARSEABLE, obj)
-        return
-      end
-      cb(true, response, obj)
-    end)
-  end)
+  return vim.system(
+    executable.argv(argv),
+    { text = true, stdin = stdin, timeout = opts.timeout_ms },
+    function(obj)
+      -- vim.system's completion callback runs in a fast event context; a
+      -- caller's `cb` routinely touches the UI (vim.notify, a popup, ...),
+      -- which Neovim's API rejects from there (E5560). fetch_stream already
+      -- schedules its handlers for the same reason -- this tier just hadn't
+      -- caught up.
+      vim.schedule(function()
+        if failed(obj) then
+          cb(false, failure_message(obj), obj)
+          return
+        end
+        local response, err = parse_raw_response(obj.stdout)
+        if not response then
+          cb(false, err or UNPARSEABLE, obj)
+          return
+        end
+        cb(true, response, obj)
+      end)
+    end
+  )
 end
 
 ---Fetch `url` and return the response verbatim, blocking the caller. See
@@ -575,7 +581,8 @@ function M.fetch_raw_blocking(url, opts)
 
   local argv, stdin = build_argv(url, opts, true)
 
-  local obj = vim.system(argv, { text = true, stdin = stdin }):wait(opts.timeout_ms)
+  local obj =
+    vim.system(executable.argv(argv), { text = true, stdin = stdin }):wait(opts.timeout_ms)
   if failed(obj) then
     return false, failure_message(obj), obj
   end
@@ -599,14 +606,18 @@ function M.fetch_json(url, opts, cb)
 
   local argv, stdin = build_argv(url, opts)
 
-  return vim.system(argv, { text = true, stdin = stdin, timeout = opts.timeout_ms }, function(obj)
-    -- See fetch_raw's identical comment: this callback runs in a fast
-    -- event context, and a caller's `cb` routinely touches the UI.
-    local ok, data_or_err = decode_result(obj)
-    vim.schedule(function()
-      cb(ok, data_or_err, obj)
-    end)
-  end)
+  return vim.system(
+    executable.argv(argv),
+    { text = true, stdin = stdin, timeout = opts.timeout_ms },
+    function(obj)
+      -- See fetch_raw's identical comment: this callback runs in a fast
+      -- event context, and a caller's `cb` routinely touches the UI.
+      local ok, data_or_err = decode_result(obj)
+      vim.schedule(function()
+        cb(ok, data_or_err, obj)
+      end)
+    end
+  )
 end
 
 ---Fetch `url` and decode the response body as JSON, blocking the caller.
@@ -623,7 +634,8 @@ function M.fetch_json_blocking(url, opts)
 
   local argv, stdin = build_argv(url, opts)
 
-  local obj = vim.system(argv, { text = true, stdin = stdin }):wait(opts.timeout_ms)
+  local obj =
+    vim.system(executable.argv(argv), { text = true, stdin = stdin }):wait(opts.timeout_ms)
   local ok, data_or_err = decode_result(obj)
   return ok, data_or_err, obj
 end
@@ -720,7 +732,7 @@ function M.download(url, dest_path, opts, cb)
 
   local stop_watch, exceeded
   local proc = vim.system(
-    argv,
+    executable.argv(argv),
     { text = true, stdin = stdin, timeout = opts.timeout_ms or nil },
     function(obj)
       stop_watch()
@@ -766,7 +778,9 @@ function M.download_blocking(url, dest_path, opts)
   local argv, stdin = build_argv(url, opts, false, dest_path)
 
   local timeout = opts.timeout_ms or nil
-  local obj = vim.system(argv, { text = true, stdin = stdin, timeout = timeout }):wait(timeout)
+  local obj = vim
+    .system(executable.argv(argv), { text = true, stdin = stdin, timeout = timeout })
+    :wait(timeout)
   -- (no watcher while blocked: the size is checked afterwards, the timeout is what bounds the wait)
   if over_limit(dest_path, opts.max_bytes) then
     remove_partial(dest_path)
@@ -1137,7 +1151,7 @@ function M.fetch_stream(url, opts, handlers)
   end
 
   return vim.system(
-    argv,
+    executable.argv(argv),
     { text = true, stdin = stdin, timeout = opts.timeout_ms, stdout = on_stdout },
     function(obj)
       local line = collector.flush()

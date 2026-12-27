@@ -112,7 +112,7 @@ end
 ---@param windows boolean
 ---@return boolean
 function M.is_runnable(name, windows)
-  if vim.fn.executable(name) == 1 then
+  if require("lib.nvim.cross.executable").installed(name) then
     return true
   end
   if not windows or name:find("[/\\]") then
@@ -208,7 +208,8 @@ function M.open(opts)
       end)
     end
   end
-  local ok, proc = pcall(vim.system, argv, { detach = not direct, stdin = false }, on_exit)
+  local start = require("lib.nvim.cross.executable").argv(argv)
+  local ok, proc = pcall(vim.system, start, { detach = not direct, stdin = false }, on_exit)
   if not ok or type(proc) ~= "table" then
     registry:drop(handle.id)
     return nil, ("failed to start %s: %s"):format(argv[1], tostring(proc))

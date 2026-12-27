@@ -43,6 +43,8 @@ local etag = require("lib.nvim.fs.etag")
 local errors = require("lib.nvim.contract.errors")
 local collapse_dots = require("lib.nvim.cross.fs.separators.collapse_dots")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local uv = vim.uv or vim.loop
 
@@ -311,7 +313,7 @@ function M.new(cfg)
     end
     local wait_ms = git_wait()
     local ok, res = pcall(function()
-      return vim.system(git_argv(), git_opts({})):wait(wait_ms)
+      return vim.system(executable.argv(git_argv()), git_opts({})):wait(wait_ms)
     end)
     return git_settle(ok, res)
   end
@@ -333,7 +335,14 @@ function M.new(cfg)
       git_running = false
       git_settle(true, res)
     end
-    if not pcall(vim.system, git_argv(), git_opts({ timeout = git_wait() }), on_exit) then
+    if
+      not pcall(
+        vim.system,
+        executable.argv(git_argv()),
+        git_opts({ timeout = git_wait() }),
+        on_exit
+      )
+    then
       git_running = false
       git_settle(false) -- an error of the start: one try, asked again on a later look
     end

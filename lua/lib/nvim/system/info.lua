@@ -20,6 +20,8 @@
 require("lib.nvim.system.@types")
 
 local notify = require("lib.nvim.notify").create("[lib.nvim.system.info]")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -85,22 +87,22 @@ function M.build_cmd(opts)
   local prefer_fetch = not opts or opts.prefer_fetch ~= false
 
   if prefer_fetch then
-    if vim.fn.executable("fastfetch") == 1 then
+    if executable.installed("fastfetch") then
       return { "fastfetch", "--logo", "none" }
-    elseif vim.fn.executable("neofetch") == 1 then
+    elseif executable.installed("neofetch") then
       return { "neofetch", "--off" }
     end
   end
 
   if require("lib.nvim.cross.platform.is_windows")() then
-    local ps_exe = vim.fn.executable("pwsh") == 1 and "pwsh" or "powershell"
+    local ps_exe = executable.installed("pwsh") and "pwsh" or "powershell"
     return { ps_exe, "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SCRIPT }
   elseif require("lib.nvim.cross.platform.is_macos")() then
     return { "/bin/bash", "-c", MACOS_SCRIPT }
   else
     -- Linux and WSL share the same probe; WSL reports the distro, which is
     -- the correct answer for the environment Neovim actually runs in.
-    local sh = vim.fn.executable("bash") == 1 and "bash" or "sh"
+    local sh = executable.installed("bash") and "bash" or "sh"
     return { sh, "-c", LINUX_SCRIPT }
   end
 end
@@ -111,7 +113,7 @@ end
 ---@return string[]|nil lines
 ---@return string|nil err
 function M.get(opts)
-  local ok, data = pcall(vim.fn.systemlist, M.build_cmd(opts))
+  local ok, data = pcall(vim.fn.systemlist, executable.argv(M.build_cmd(opts)))
   if not ok then
     return nil, tostring(data)
   end

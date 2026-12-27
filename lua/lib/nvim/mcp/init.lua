@@ -51,6 +51,8 @@
 require("lib.nvim.mcp.@types")
 
 local lines = require("lib.nvim.system.lines")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 local M = {}
 
@@ -435,7 +437,7 @@ local function ensure_started(self)
       end)
     end)
 
-    local ok, proc = pcall(vim.system, self._opts.cmd, {
+    local ok, proc = pcall(vim.system, executable.argv(self._opts.cmd, { env = self._opts.env }), {
       stdin = true,
       stdout = stdout,
       stderr = stderr,

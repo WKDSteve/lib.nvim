@@ -63,9 +63,7 @@ return function(H)
     local real = vim.system
     local result
     H.with_patched(vim, "system", function(argv, ...)
-      -- by its name: on Windows git is started by its full path
-      local name = argv[1]:match("[^/\\]*$"):lower()
-      if name == "git" or name == "git.exe" then
+      if H.program_name(argv[1]) == "git" then
         n = n + 1
       end
       return real(argv, ...)

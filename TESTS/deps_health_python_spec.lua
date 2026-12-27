@@ -23,10 +23,11 @@ return function(H)
     return startable[name] and 1 or 0
   end
   vim.fn.system = function(argv)
-    if not startable[argv[1]] then
+    local name = H.program_name(argv[1])
+    if not startable[name] then
       error("Vim:E475: Invalid value for argument cmd: '" .. argv[1] .. "' is not executable")
     end
-    used[#used + 1] = argv[1]
+    used[#used + 1] = name
     return ""
   end
 

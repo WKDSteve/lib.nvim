@@ -18,6 +18,8 @@
 --- (`powershell ... Set-Clipboard`) alone froze the editor 150-800 ms per copy.
 
 local core = require("lib.nvim.core")
+-- a bare program name is never started from the current folder
+local executable = require("lib.nvim.cross.executable")
 
 ---@internal
 --- Set the `+` register and verify the write actually took, rather than
@@ -132,7 +134,9 @@ local function run_with_stdin(argv, text)
   local ok, obj = pcall(function()
     -- No output pipes: `wl-copy`, `xclip` and `xsel` leave a child behind that keeps the selection and
     -- would hold them open, and `wait()` returns only once they are closed.
-    return vim.system(argv, { stdin = text, stdout = false, stderr = false }):wait()
+    return vim
+      .system(executable.argv(argv), { stdin = text, stdout = false, stderr = false })
+      :wait()
   end)
   return ok and obj ~= nil and obj.code == 0
 end

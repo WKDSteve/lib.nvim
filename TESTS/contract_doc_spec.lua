@@ -260,7 +260,8 @@ return function(H)
     local real_system = vim.system
     local calls, argvs = {}, {}
     vim.system = function(argv)
-      argvs[#argvs + 1] = argv
+      -- the program by its name: on Windows git is started by its full path
+      argvs[#argvs + 1] = vim.list_extend({ H.program_name(argv[1]) }, argv, 2)
       local step = script[#calls + 1]
       return {
         wait = function(_, ms)
@@ -431,6 +432,7 @@ return function(H)
   local function with_async(sync_script, fn, cfg)
     local async, waits = {}, {}
     H.with_patched(vim, "system", function(argv, opts, cb)
+      argv = vim.list_extend({ H.program_name(argv[1]) }, argv, 2)
       if cb then
         async[#async + 1] = { argv = argv, opts = opts, cb = cb }
         return {}
