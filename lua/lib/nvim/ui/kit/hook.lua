@@ -37,12 +37,22 @@ end
 --- What a hooked call returns in place of a surface: closed, every method a no-op.
 ---@return table
 local function stand_in()
+  local function no_op() end
+  local function no()
+    return false
+  end
   return {
     hooked = true,
-    close = function() end,
-    is_open = function()
-      return false
-    end,
+    close = no_op,
+    is_open = no,
+    is_valid = no,
+    focus = no_op,
+    on_close = no_op,
+    fire_close = no_op,
+    set_lines = no_op,
+    set_last_line = no_op,
+    append_lines = no_op,
+    set_title = no_op,
   }
 end
 

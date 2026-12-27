@@ -347,6 +347,9 @@ function M.open(opts)
     group = group,
     pattern = tostring(winid),
     once = true,
+    -- nested: what a caller does when its float goes (open a file, as an `on_cancel` after `:q` may) runs the
+    -- autocommands of that, `BufNewFile` and `FileType` among them
+    nested = true,
     -- `record = false`: a throwaway hook of one float. Its group is named after
     -- the window id -- new for every popup -- and lib.nvim's autocmd records are
     -- only dropped through `delete(id)` or by asking for the same group again,

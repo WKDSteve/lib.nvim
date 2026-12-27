@@ -49,24 +49,26 @@ function M.busy()
   return #open > 0 or held > 0
 end
 
+--- Whether a run over the subscribers is already on its way.
+local scheduled = false
+
 --- Wake the subscribers when nothing is open. Each is called once, in the order it subscribed, on
 --- the next loop iteration (a close runs inside `WinClosed`, where opening a float is restricted).
---- The check is made again when they run: something may have opened or been held in between, and
---- then they stay subscribed, ahead of anyone who subscribed since.
+--- The check is made again before each of them: the one before may have opened a dialog, and then
+--- the rest stay subscribed, in their order.
 local function wake()
-  if M.busy() or #listeners == 0 then
+  if scheduled or M.busy() or #listeners == 0 then
     return
   end
-  local due = listeners
-  listeners = {}
+  scheduled = true
   vim.schedule(function()
-    if M.busy() then
-      vim.list_extend(due, listeners)
-      listeners = due
-      return
-    end
-    for _, l in ipairs(due) do
-      if not l.cancelled then
+    scheduled = false
+    for _ = 1, #listeners do
+      if M.busy() then
+        return
+      end
+      local l = table.remove(listeners, 1)
+      if l and not l.cancelled then
         local ok, err = pcall(l.fn)
         if not ok then
           vim.notify(

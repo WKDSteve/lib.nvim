@@ -69,7 +69,9 @@ function M.open(opts)
     return input.read_line(bufnr)
   end
 
+  local pending = false -- a change the debounce has not told yet
   local change = debounce.new(function()
+    pending = false
     if not done then
       on_change(query())
     end
@@ -78,6 +80,7 @@ function M.open(opts)
 
   local function schedule_change()
     input.keep_one_line(bufnr, surf.winid)
+    pending = true
     change.call()
   end
 
@@ -94,6 +97,11 @@ function M.open(opts)
       surf:close()
     end, function()
       if submit then
+        -- what was typed last is told before it is submitted
+        if pending then
+          pending = false
+          on_change(line)
+        end
         if opts.on_submit then
           opts.on_submit(line)
         end

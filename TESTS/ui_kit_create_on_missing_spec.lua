@@ -35,8 +35,13 @@ return function(H)
   --- The questions the hook saw, and the answer it gives next.
   local seen, answer = {}, nil
   kit.set_dialog_hook(function(kind, opts)
-    seen[#seen + 1] =
-      { kind = kind, choices = opts.choices, question = opts.question, title = opts.title }
+    seen[#seen + 1] = {
+      kind = kind,
+      -- a `vim.fn.confirm` string: the labels without their `&`
+      choices = vim.split((opts.choices:gsub("&", "")), "\n"),
+      question = opts.question,
+      title = opts.title,
+    }
     return true, answer
   end)
 

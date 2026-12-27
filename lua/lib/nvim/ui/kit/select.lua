@@ -138,6 +138,21 @@ function M.open(opts)
 
   -- A call that is delegated to another picker above never reaches this kit's own dialog: the dialog hook
   -- (for tests) comes after that decision, so a provider that sits in `vim.ui.select` is answered inside it.
+  --- The place of an item a hook answered with: itself first, then one that equals it. Not `vim.fn.index`,
+  --- which cannot take a function or userdata.
+  local function place_of(value)
+    for i, item in ipairs(items) do
+      if rawequal(item, value) then
+        return i
+      end
+    end
+    for i, item in ipairs(items) do
+      if vim.deep_equal(item, value) then
+        return i
+      end
+    end
+    return 0
+  end
   local hooked = hook.intercept("select", opts, function(value)
     if value == nil then
       cancel()
@@ -145,7 +160,7 @@ function M.open(opts)
       -- a list of indexes or of items
       local picked, at = {}, {}
       for _, v in ipairs(type(value) == "table" and value or { value }) do
-        local idx = type(v) == "number" and v or vim.fn.index(items, v) + 1
+        local idx = type(v) == "number" and v or place_of(v)
         if items[idx] ~= nil then
           picked[#picked + 1], at[#at + 1] = items[idx], idx
         end
@@ -154,7 +169,7 @@ function M.open(opts)
         on_select(picked, at)
       end
     else
-      local idx = type(value) == "number" and value or vim.fn.index(items, value) + 1
+      local idx = type(value) == "number" and value or place_of(value)
       if items[idx] == nil then
         cancel()
       elseif on_select then
