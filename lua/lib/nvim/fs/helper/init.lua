@@ -277,6 +277,29 @@ local function check_async(exe, limit_ms, on_result)
   return ok
 end
 
+---How long leaving Neovim waits for the helper to be gone (ms).
+local EXIT_WAIT_MS = 500
+
+local exit_hooked = false
+
+---@internal
+---Stop the helper before Neovim leaves: it ends every job still open then with `jobstop`'s reach (on Windows also
+---unrelated processes, lib.nvim.cross.stop_job). Open requests are dropped, nobody is served in a leaving editor.
+local function hook_exit()
+  if exit_hooked then
+    return
+  end
+  exit_hooked = true
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = vim.api.nvim_create_augroup("lib.nvim.fs.helper", { clear = true }),
+    desc = "[lib.nvim] stop the file helper",
+    callback = function()
+      state.handlers = {}
+      M.stop(EXIT_WAIT_MS)
+    end,
+  })
+end
+
 ---Start the helper if it is not running. The first call for a program only checks `--version`
 ---(asynchronously, and answers nil: that request goes to the next tier); the helper starts when the
 ---check is good.
@@ -371,6 +394,7 @@ local function start()
   state.chan = chan
   state.stopping = false
   state.pid = pid_ok and pid or nil
+  hook_exit()
   return chan
 end
 
@@ -449,7 +473,8 @@ end
 
 ---Stop the helper (not counted as its end: it is started again on the next request). Every request
 ---still open gets `"lost"`.
-function M.stop()
+---@param wait_ms? integer Block until the process is gone, at most this long.
+function M.stop(wait_ms)
   local chan = state.chan
   if not chan then
     return
@@ -460,7 +485,7 @@ function M.stop()
   for _, handler in pairs(waiting) do
     pcall(handler, "lost", "stopped")
   end
-  require("lib.nvim.cross.stop_job")(chan)
+  require("lib.nvim.cross.stop_job")(chan, wait_ms)
   state.chan, state.pid, state.info = nil, nil, nil
 end
 

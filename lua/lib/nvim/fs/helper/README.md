@@ -26,6 +26,9 @@ there before the EDR check. `version_of()` runs nothing either. A refused path i
 (`vim.notify`), `health()` (in `:checkhealth filetree`) warns about it, `state().refused` is true, and listings go on with `fd`,
 `rg` or Lua. There is no setting that lifts this.
 
+Before Neovim leaves, the running helper is stopped and awaited (`VimLeavePre`): Neovim would otherwise end it itself,
+which on Windows also reaches unrelated processes ([`cross.stop_job`](../../cross/stop_job/README.md)).
+
 ## Usage
 
 ```lua
