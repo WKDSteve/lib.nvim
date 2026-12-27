@@ -418,10 +418,10 @@ Options of `kit.confirm` / `kit.ask`:
      "Nein". The letter a person presses to get away never
      picks anything else: in `{ "Create", "Cancel" }`, `c` is Cancel and `r` is Create. Their own
      `&` letters come first, then the first letter of those without one. No other word and no place
-     in the row makes a button a way out. When a way out has its `&` on another letter, its first
-     letter is given to no other button by step 5.
-  3. The other `&` letters of a `vim.fn.confirm` string, in button order. An `&` letter a way out
-     holds is refused (`"&Create\nCancel"`: `c` is Cancel).
+     in the row makes a button a way out. No other button gets the first letter of a way out, also
+     not when the way out has its `&` elsewhere (`"&Confirm\nC&ancel"`: `c` picks nothing).
+  3. The other `&` letters of a `vim.fn.confirm` string, in button order. One that is the first
+     letter of a way out is not used (`"&Create\nCancel"`: `c` is Cancel).
   4. The button named as `default` takes its first letter if it is still free, so that the letter
      does what `<CR>` does.
   5. Every other button takes the first letter of its label; when that one is taken, the next free

@@ -535,9 +535,11 @@ end
 ---      starts with the word "Yes" / "No" ("Yes, delete") -- as in the `more` prompt.
 ---   2. The ways out (`ABORT_WORDS`), so that the letter a person presses to get away never picks
 ---      anything else: first their own `&` letters, then, for those without one, the first letter of
----      their label. The first letter of a way out with an `&` elsewhere goes to nobody in step 5.
+---      their label. No other button gets the first letter of a way out, by no later step, also not
+---      when the way out has its `&` elsewhere (then that letter picks nothing).
 ---   3. The other `&` letters of a `vim.fn.confirm` string, in button order. One that is reserved
----      (`h`, `l`, `q` move or cancel) or already taken (also by a way out) is refused and reported.
+---      (`h`, `l`, `q` move or cancel) or already taken is refused and reported; one that is the
+---      first letter of a way out is refused without a report.
 ---   4. The button the caller named as `default`, when it has no letter yet: the first letter of its
 ---      label, so that the letter does what <CR> does.
 ---   5. Every button still without a letter: the first letter of its label, else the next letter of
@@ -559,6 +561,14 @@ end
 ---@return boolean answers  # y and n both went to Yes/No buttons in step 1
 local function hotkeys(labels, marks, custom, named)
   local keys, refused, shown = {}, {}, {}
+  local abort, kept = {}, {} -- kept: lower-case first letter of a way out -> its button
+  for i, label in ipairs(labels) do
+    abort[i] = is_abort(label)
+    local ch = abort[i] and initial(label)
+    if ch then
+      kept[vim.fn.tolower(ch)] = kept[vim.fn.tolower(ch)] or i
+    end
+  end
   local function show(i, col, text)
     shown[i] = shown[i] or {}
     shown[i][#shown[i] + 1] = { col = col, text = text }
@@ -567,7 +577,7 @@ local function hotkeys(labels, marks, custom, named)
   ---@return boolean taken
   local function claim(key, i, col, text)
     local k = vim.fn.tolower(key)
-    if RESERVED_KEYS[k] or (keys[k] and keys[k] ~= i) then
+    if RESERVED_KEYS[k] or (keys[k] and keys[k] ~= i) or (kept[k] and not abort[i]) then
       return false
     end
     keys[k] = i
@@ -593,11 +603,6 @@ local function hotkeys(labels, marks, custom, named)
   -- only a y/n pair that answers Yes/No is worth the legend's "y/n answer" (not Yank/Next)
   local answers = keys.y ~= nil and keys.n ~= nil
 
-  local abort, kept = {}, {} -- kept: lower-case letter -> the way out it is kept for
-  for i, label in ipairs(labels) do
-    abort[i] = is_abort(label)
-  end
-
   --- Give button `i` its `&` letter, or note why not.
   local function claim_mark(i)
     local m = marks[i]
@@ -605,10 +610,9 @@ local function hotkeys(labels, marks, custom, named)
     if keys[k] == i then
       -- already this button's (`&Yes`): the `&` says where the letter is
       shown[i] = { { col = m.col, text = m.key } }
-    elseif not claim(m.key, i, m.col, m.key) then
-      local why = RESERVED_KEYS[k] and "moves or cancels"
-        or (abort[keys[k]] and ("kept for %q"):format(tostring(labels[keys[k]])))
-        or "taken"
+    elseif not claim(m.key, i, m.col, m.key) and not (kept[k] and not abort[i]) then
+      -- (a letter kept for a way out is not reported: nothing is wrong that the user could mend)
+      local why = RESERVED_KEYS[k] and "moves or cancels" or "taken"
       refused[#refused + 1] = ("%q of %q (%s)"):format(m.key, tostring(labels[i]), why)
     end
   end
@@ -616,8 +620,7 @@ local function hotkeys(labels, marks, custom, named)
   --- Give button `i` the first letter of its label, when it is free and it has no letter yet.
   local function claim_initial(i)
     local ch, col = initial(labels[i])
-    local holder = ch and kept[vim.fn.tolower(ch)]
-    if ch and not shown[i] and (not holder or holder == i) then
+    if ch and not shown[i] then
       claim(ch, i, col, ch)
     end
   end
@@ -628,16 +631,9 @@ local function hotkeys(labels, marks, custom, named)
       claim_mark(i)
     end
   end
-  for i, label in ipairs(labels) do
-    if abort[i] then
-      if not marks[i] then
-        claim_initial(i)
-      else
-        local ch = initial(label)
-        if ch then
-          kept[vim.fn.tolower(ch)] = i
-        end
-      end
+  for i = 1, #labels do
+    if abort[i] and not marks[i] then
+      claim_initial(i)
     end
   end
 
@@ -659,8 +655,7 @@ local function hotkeys(labels, marks, custom, named)
       local text = nul_safe(tostring(label))
       local col = 0
       for _, ch in ipairs(vim.fn.split(text, "\\zs")) do
-        local holder = kept[vim.fn.tolower(ch)]
-        if is_letter(ch) and (not holder or holder == i) and claim(ch, i, col, ch) then
+        if is_letter(ch) and claim(ch, i, col, ch) then
           break
         end
         col = col + #ch

@@ -119,7 +119,7 @@ return function(H)
     marks("& on the way out", "Create\n&Cancel", { "Create", "Cancel" }, { "r", "C" })
     eq(warnings, {}, "nothing to report")
     marks("& against cancel", "&Create\nCancel", { "Create", "Cancel" }, { "r", "C" })
-    H.ok(warnings[1]:find('kept for "Cancel"', 1, true), "the refused letter is reported")
+    eq(warnings, {}, "nothing the user could mend")
     marks("& of the way out elsewhere", "Create\nCa&ncel", { "Create", "Cancel" }, { "r", "n" })
     check(
       "& of the way out elsewhere, default",
@@ -127,10 +127,19 @@ return function(H)
       { "Create", "Cancel" },
       { "r", "n" }
     )
-    local c = open({ choices = "Create\nCa&ncel" })
-    type_keys("c")
-    eq(c, {}, "c picks nothing: it is not the key of the button that creates")
-    confirm.cancel()
+    for _, choices in ipairs({ "Create\nCa&ncel", "&Create\nCa&ncel" }) do
+      local c = open({ choices = choices })
+      type_keys("c")
+      eq(c, {}, "c picks nothing: it is not the key of the button that creates")
+      confirm.cancel()
+    end
+    -- as filetree marks its buttons: an & on both, the way out's on another letter
+    marks(
+      "marked by a plugin",
+      "D&elete all\n&Confirm each\nC&ancel",
+      { "Delete all", "Confirm each", "Cancel" },
+      { "e", "o", "a" }
+    )
 
     -- the same through kit.ask, after its grace period
     local grace = confirm.ASK_HOTKEY_GRACE_MS
