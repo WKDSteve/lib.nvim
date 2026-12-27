@@ -2,12 +2,14 @@
 
 lib.nvim.treesitter                                    *lib.nvim-treesitter*
 
-Two independent submodules for treesitter-dependent features:
+Three independent submodules for treesitter-dependent features:
 
   - `guard`         filetype allowlist gate (highlighting, foldexpr,
                      indentexpr) — see |lib.nvim-treesitter-guard|
   - `parser_policy` prompt-or-auto-install policy for missing-but-available
                      parsers — see |lib.nvim-treesitter-parser_policy|
+  - `regions`       the ranges of a buffer that carry a query capture — see
+                     |lib.nvim-treesitter-regions|
 
 ==============================================================================
 CONTENTS                                       *lib.nvim-treesitter-contents*
@@ -26,6 +28,9 @@ CONTENTS                                       *lib.nvim-treesitter-contents*
          declined ......................... |lib.nvim-treesitter-parser_policy-declined|
          reset_declined ................... |lib.nvim-treesitter-parser_policy-reset_declined|
          ensure ........................... |lib.nvim-treesitter-parser_policy-ensure|
+         status ........................... |lib.nvim-treesitter-parser_policy-status|
+         install .......................... |lib.nvim-treesitter-parser_policy-install|
+  3. Regions ................................ |lib.nvim-treesitter-regions|
 
 ==============================================================================
 1. GUARD                                          *lib.nvim-treesitter-guard*
@@ -54,7 +59,9 @@ FUNCTIONS                               *lib.nvim-treesitter-guard-functions*
 is_enabled({bufnr}, {whitelist})            *lib.nvim-treesitter-is_enabled*
 
 Whether treesitter should be enabled for `bufnr`. `whitelist` defaults to
-`guard.DEFAULT_WHITELIST` (`table<string, boolean>`, keyed by filetype). >lua
+`guard.DEFAULT_WHITELIST` (`table<string, boolean>`, keyed by filetype).
+`bufnr` must be a real buffer number: `0` (or nil) returns false, it does not
+mean the current buffer. >lua
 
     guard.is_enabled(bufnr)
     guard.is_enabled(bufnr, { lua = true, python = true })
@@ -132,10 +139,56 @@ Clears the declined list, in memory and on disk.
 ------------------------------------------------------------------------------
 ensure({lang}, {opts})              *lib.nvim-treesitter-parser_policy-ensure*
 
-Runs the policy for `lang`. No-op if `lang` is empty, already installed, not
-a known installable parser, mid-install/mid-prompt already, or (in
-`"prompt"` mode) declined. `opts.on_installed(lang)` fires once, only on a
-real successful install.
+Runs the policy for `lang`. No-op if `lang` is empty, already listed by
+`nvim-treesitter` as installed (a parser only found on 'runtimepath' does not
+count here), not a known installable parser, mid-install/mid-prompt already,
+or (in `"prompt"` mode) declined. `opts.on_installed(lang)` fires once, only
+on a real successful install.
+
+------------------------------------------------------------------------------
+status({lang})                    *lib.nvim-treesitter-parser_policy-status*
+
+Read-only: `"installed"` (a `parser/<lang>.*` library is on 'runtimepath', or
+`nvim-treesitter` lists it), `"available"` (installable), `"unavailable"`, or
+`"unknown"` (`nvim-treesitter` not loadable). No prompt, no install.
+
+------------------------------------------------------------------------------
+install({lang}, {on_installed})  *lib.nvim-treesitter-parser_policy-install*
+
+Install `lang` now, whatever the mode (even `"off"`), without asking: the
+caller owns the confirmation. Returns false when nothing was started (already
+installing, or status not `"available"`).
+
+==============================================================================
+3. REGIONS                                     *lib.nvim-treesitter-regions*
+
+`require("lib.nvim.treesitter.regions")` asks the language's query which parts
+of a buffer carry a capture. >lua
+
+    local regions = require("lib.nvim.treesitter.regions")
+
+    local found, why = regions.collect(bufnr, { "spell", "nospell" })
+    if found and found.spell then
+      regions.contains_pos(found.spell, lnum, col)
+    end
+<
+collect({bufnr}, {captures}, {opts}) ~
+Capture names without the `@`. Returns `name -> region[]`, or `nil, reason`
+when the buffer cannot say (`"invalid_buffer"`, `"no_filetype"`,
+`"no_parser"`, `"no_query"`, `"capture_not_defined"`, `"parse_failed"`); the
+caller then treats the whole buffer as in scope. A capture the query defines
+but that matched nothing is an empty list; one it does not define is absent.
+A region is `{ srow, scol, erow, ecol, start_byte, end_byte }` (0-based, end
+exclusive).
+
+Options: `query` (default "highlights"), `lang` (default from the filetype),
+`first_row` / `last_row` (0-based, end exclusive), `hierarchical` (a name also
+takes its dotted children: "string" collects "string.escape").
+
+contains({ranges}, {row}, {col})        0-based position
+contains_pos({ranges}, {lnum}, {col})   1-based line and byte column
+contains_byte({ranges}, {byte})         0-based byte offset
+byte_ranges({ranges})                   `{ start_byte, end_byte }` pairs
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:
