@@ -57,6 +57,8 @@ return function(H)
       } } })]],
       -- fzf is gone when a key runs
       closes = true,
+      -- its keys reach a process: a second one typed right after the first is read after the first has had its effect
+      reads_late = true,
       -- a terminal with a Neovim and an fzf in it: see support/pick_engine_real.lua
       patience = 60000,
       resume = [[require("fzf-lua").resume()]],
@@ -558,6 +560,11 @@ return function(H)
         { "cancel vsplit", "cancel vsplit", "cancel nil", "select 1", "select 1" },
         "twice in one round"
       )
+      -- The second <CR> is read once the first has had its effect, on a busy machine long after. Nothing may go on
+      -- before that: it would choose in the list `back()` brings, or its message would count for that list.
+      if engine.reads_late then
+        wait("twice: the second <CR> is answered", "return #_G.SAID >= 1")
+      end
       pause(300)
       eq(#lua("return _G.LOG"), 5, name .. ": twice in one round is once")
       lua("vim.cmd.cd(...)", work)
