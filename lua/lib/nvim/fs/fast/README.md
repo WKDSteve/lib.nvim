@@ -55,6 +55,9 @@ without following it: on a machine with `rg` and no `fd` links are not found.
 
 ## Notes
 
+- A helper that runs but says nothing about a listing for `HELPER_SILENCE_MS` (60 s; every answer starts it anew)
+  ends it with `ok = false`; it is not handed to the next tier, which would read the same folder. `size` has no
+  such limit: it answers once, at the end.
 - A helper that ends during a listing hands it to the next tier, which leaves out what the helper had
   handed over already; during a watch libuv takes over and the root is reported once, so the caller
   reads everything again.

@@ -502,6 +502,11 @@ local function walk(root, o, on_batch, on_done)
 end
 
 ---List through the helper. Nil when it cannot take the request.
+---How long a helper may say nothing about a walk before the caller is told it failed, in milliseconds. Every
+---answer starts it anew, so only the silence counts, not the length of the walk. A walk answers at the latest
+---with every thousandth file and at its end.
+M.HELPER_SILENCE_MS = 60000
+
 ---@param root string
 ---@param o Lib.Fs.Fast.Resolved
 ---@param on_batch fun(paths: string[])
@@ -514,9 +519,22 @@ local function via_helper(root, o, on_batch, on_done, rest)
   local given = {}
   ---@type (fun())|nil
   local cancel_rest = nil
+  -- a helper that is alive but mute (a folder that never answers) sends neither an end nor "lost"
+  local silence = assert(uv.new_timer())
+  local function stop_silence()
+    if not silence:is_closing() then
+      silence:stop()
+      silence:close()
+    end
+  end
   local gen = helper.request("walk", root, function(kind, payload)
     if cancelled then
       return false
+    end
+    if kind == "files" then
+      silence:again()
+    else
+      stop_silence()
     end
     if kind == "files" then
       for _, path in ipairs(payload) do
@@ -563,13 +581,27 @@ local function via_helper(root, o, on_batch, on_done, rest)
     return false
   end, helper_opts(o))
   if not gen then
+    stop_silence()
     return nil
   end
+  local limit = M.HELPER_SILENCE_MS
+  silence:start(limit, limit, function()
+    stop_silence()
+    vim.schedule(function()
+      if cancelled then
+        return
+      end
+      cancelled = true
+      helper.drop(gen, "cancel")
+      on_done(false)
+    end)
+  end)
   return function()
     if cancelled then
       return
     end
     cancelled = true
+    stop_silence()
     helper.drop(gen, "cancel")
     if cancel_rest then
       cancel_rest()
@@ -668,7 +700,7 @@ end
 ---@param root string
 ---@param opts Lib.Fs.Fast.ListOpts|nil
 ---@param on_batch fun(paths: string[])  Normalized absolute paths, in the order they are found.
----@param on_done fun(ok: boolean)  Called once, after the last batch; false when `root` cannot be read, the tool failed, an option was wrong or the walk hit its limit.
+---@param on_done fun(ok: boolean)  Called once, after the last batch; false when `root` cannot be read, the tool failed, an option was wrong, the walk hit its limit, or the helper said nothing for `HELPER_SILENCE_MS`.
 ---@return fun() cancel  After it nothing more is called.
 function M.list(root, opts, on_batch, on_done)
   local o = resolve_opts(opts)

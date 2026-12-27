@@ -14,6 +14,63 @@ return function(H)
   local helper = require("lib.nvim.fs.helper")
   local fast = require("lib.nvim.fs.fast")
 
+  -- ── a helper that is alive and says nothing ────────────────────────────────
+  do
+    local handler, dropped
+    local limit = fast.HELPER_SILENCE_MS
+    fast.HELPER_SILENCE_MS = 200
+    H.with_patched(helper, "request", function(_, _, on_answer)
+      handler = on_answer
+      return 7
+    end, function()
+      H.with_patched(helper, "drop", function(gen, method)
+        dropped = { gen, method }
+      end, function()
+        local function walk_of()
+          local seen = { files = {}, ends = {} }
+          fast.list(".", { tier = "helper" }, function(paths)
+            vim.list_extend(seen.files, paths)
+          end, function(done_ok)
+            seen.ends[#seen.ends + 1] = done_ok
+          end)
+          return seen
+        end
+        local function wait(seen)
+          vim.wait(2000, function()
+            return #seen.ends > 0
+          end, 10)
+          vim.wait(300)
+        end
+
+        local mute = walk_of()
+        wait(mute)
+        eq(
+          table.concat(vim.tbl_map(tostring, mute.ends), ","),
+          "false",
+          "mute helper: the walk ends with an error, once"
+        )
+        eq(dropped and dropped[1], 7, "mute helper: the request is dropped")
+        eq(dropped and dropped[2], "cancel", "mute helper: and the program is told to stop it")
+
+        local slow = walk_of()
+        for i = 1, 4 do
+          vim.wait(100)
+          handler("files", { "f" .. i })
+        end
+        eq(#slow.ends, 0, "slow helper: every answer starts the silence anew")
+        handler("done", { ok = true })
+        wait(slow)
+        eq(
+          table.concat(vim.tbl_map(tostring, slow.ends), ","),
+          "true",
+          "slow helper: ends once, well"
+        )
+        eq(#slow.files, 4, "slow helper: nothing is lost")
+      end)
+    end)
+    fast.HELPER_SILENCE_MS = limit
+  end
+
   -- ── which program, from which mode ─────────────────────────────────────────
   -- as on any other machine; the workstation rule is set where it is meant (below and in
   -- fs_helper_workstation_spec.lua)
