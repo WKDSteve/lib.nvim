@@ -138,6 +138,8 @@ filtered. `:checkhealth lib` lists the entries.
 lib.lua                                                      *lib.nvim-lib.lua*
 
 Editor-independent Lua helpers. No `vim` API; usable/testable outside Neovim.
+Exceptions: lib.lua.time.diff needs `vim.uv.hrtime`, and the default key of
+lib.lua.memo's `memoize2` uses `vim.inspect` for table arguments.
 
     lib.lua.tables      array / dict / set / functional / safe / unique / with;
                         deep_merge (mutating recursive merge)
@@ -178,6 +180,14 @@ Editor-independent Lua helpers. No `vim` API; usable/testable outside Neovim.
                         built on lib.lua.error.safe_call
     lib.lua.range       parse "1-3,5,7"-style range specs into a sorted,
                         deduplicated integer[] (page/line/commit ranges)
+    lib.lua.patterns    editor-independent design patterns |lib.nvim-patterns|
+    lib.lua.listeners   ordered listener list, safe to change while walked
+    lib.lua.ordered_map  key -> value map that keeps insertion order
+    lib.lua.null        the one "null" sentinel of the format modules
+    lib.lua.xml         minimal XML decode/encode
+    lib.lua.markdown_html  Markdown to the small HTML of a rich-text field
+    lib.lua.scoring     base value plus named bonuses/maluses, with a
+                        breakdown
 
 ------------------------------------------------------------------------------
 lib.nvim                                                    *lib.nvim-lib.nvim*
@@ -333,6 +343,37 @@ Neovim adapters.
                            multi-file operation (create/restore/discard),
                            byte-exact restore via fs_copyfile, built on
                            cross.fs.mutate
+    lib.nvim.binaries      one setting (vim.g.lib_binaries: auto, manual,
+                           never) for plugins that download a binary
+    lib.nvim.clipboard_image  save the clipboard image as a PNG file
+    lib.nvim.config        repo_file: read a repository-local JSON config and
+                           split off the keys it may not set
+    lib.nvim.contract      machine contract of a plugin engine: api, ops, doc,
+                           errors, echo, host
+    lib.nvim.crossfeature  catalogue of the connections between plugins/apps
+    lib.nvim.deps          declare/detect/install external tools
+                           |lib.nvim-deps|
+    lib.nvim.dev           tooling for work across the plugin ecosystem
+    lib.nvim.diff          word_ranges: changed spans between two lines
+    lib.nvim.diffmode      put N buffers side by side in diff mode
+    lib.nvim.echo          transient nvim_echo status lines
+    lib.nvim.explorer      file-explorer adapters (neo-tree, NvimTree, netrw,
+                           oil)
+    lib.nvim.harvest       collect from a scope, then show/export it
+                           |lib.nvim-harvest|
+    lib.nvim.hooks         hook registry for a pipeline with named stages
+    lib.nvim.logview       a log reading copy as a view, on lib.lua.logview
+    lib.nvim.mcp           MCP client over stdio or HTTP
+    lib.nvim.messages      time-stamped message ring buffer (no UI)
+    lib.nvim.output        one notifier over popup/notify/echo
+    lib.nvim.patterns      design patterns that need the editor
+                           |lib.nvim-patterns|
+    lib.nvim.pick          one picker vocabulary, whichever engine answers
+    lib.nvim.progress      style-agnostic progress indicator
+                           |lib.nvim-progress|
+    lib.nvim.registry      generic registry with a stable order
+    lib.nvim.tree          UI-free tree core: nodes, folds, visible rows
+    lib.nvim.view_file     the Markdown-with-frontmatter form of a saved view
 
 ==============================================================================
 5. CONFIGURATION                                              *lib.nvim-config*
@@ -372,8 +413,11 @@ Run a diagnostic with: >
 
     :checkhealth lib
 <
-It reports the Neovim version, the configured aggregator strategy, and
-whether a representative set of modules resolves.
+It reports the Neovim version and libuv, the configured aggregator strategy,
+whether a representative set of modules resolves and `require("lib")` answers,
+the named roots, the active loggers, the dialog backend, the notify minimum
+levels, the optional plugins, an outdated fzf-lua, and deprecated Neovim
+calls in your config.
 
 ==============================================================================
 7. CONVENTIONS                                           *lib.nvim-conventions*
