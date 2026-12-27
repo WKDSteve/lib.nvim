@@ -45,8 +45,9 @@ local function insert_lines(lines, pos)
 
   api.nvim_buf_set_lines(buf, row, row, false, lines)
 
-  -- Place cursor after inserted block
-  api.nvim_win_set_cursor(api.nvim_get_current_win(), { row + #lines + 1, col })
+  -- Place cursor after inserted block; at the end of the buffer there is no line after it
+  local after = math.min(row + #lines + 1, api.nvim_buf_line_count(buf))
+  api.nvim_win_set_cursor(api.nvim_get_current_win(), { after, col })
 end
 
 return insert_lines

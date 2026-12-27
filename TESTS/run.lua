@@ -555,6 +555,7 @@ local specs = {
   "numeral_alpha_infinite_spec.lua",
   "strings_hex_to_string_spec.lua",
   "context_current_handle_spec.lua",
+  "insert_lines_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.
