@@ -75,6 +75,22 @@ end
 ---@field col integer   0-based byte column inside that row
 ---@field kind "title"|"path"
 
+--- The first `[title](path)` of a line. Brackets and parentheses of its own are matched as balanced pairs
+--- (`[note [1]](x)`, `.../Foo_(bar)`); a path with an unbalanced one is read up to the first `)`.
+---@param line string
+---@return integer|nil s 1-based index of the `[`
+---@return string|nil title
+---@return string|nil path
+local function find_link(line)
+  local loose_s, _, loose_title, loose_path = line:find("%[([^%]]*)%]%(([^%)]*)%)")
+  local s, e = line:find("%b[]%b()")
+  if s and (not loose_s or s <= loose_s) then
+    local label = line:match("^%b[]", s)
+    return s, label:sub(2, -2), line:sub(s + #label + 1, e - 1)
+  end
+  return loose_s, loose_title, loose_path
+end
+
 --- Where the cursor belongs inside `text`: the first link's empty title, else
 --- its path. nil when `text` contains no `[..](..)` link.
 ---@param text string|string[]
@@ -86,7 +102,7 @@ function M.locate(text, opts)
     -- A leading `!` (image) needs no handling: the match starts at the `[`.
     -- `s` is the 1-based index of the `[`, which is also the 0-based column of
     -- the first title character (and of the `]` when the title is empty).
-    local s, _, title, path = line:find("%[([^%]]*)%]%(([^%)]*)%)")
+    local s, title, path = find_link(line)
     if s then
       if title == "" then
         return { row = row - 1, col = s, kind = "title" }
