@@ -30,7 +30,7 @@ CONTENTS                                        *lib.nvim-selection-contents*
 ==============================================================================
 1. DESIGN                                         *lib.nvim-selection-design*
 
-Two shapes are supported, matching the two patterns real callers need:
+Three shapes are supported, matching the patterns real callers need:
 
     lines   a linewise (V) row range. For actions that rewrite whole lines
             in place but never add or remove any (bullet/checkbox toggles,
@@ -50,8 +50,12 @@ pure normal-mode motions — never a `:` command: entering Visual mode
 auto-prefixes a typed `:` with `'<,'>`, which would corrupt any `:call ...`
 sequence queued mid-selection.
 
+The reselect keys are fed with |nvim_feedkeys()| mode "ni": not remapped, and
+in front of whatever is already queued. The keys that follow the mapping in a
+macro, |:normal| or a paste therefore act on the reselected range.
+
 ==============================================================================
-2. USAGE                                           *lib.nvim-selection-usage*
+2. USAGE                                          *lib.nvim-selection-usage*
 
 A visual-mode ("x") keymap that toggles something on every selected line and
 should leave the same lines selected afterwards: >lua
@@ -74,7 +78,7 @@ charwise: >lua
         my_swap_right(row, scol, ecol)
       end)
       if not applicable then
-        vim.api.nvim_feedkeys(vim.keycode("gv"), "n", false)
+        vim.api.nvim_feedkeys(vim.keycode("gv"), "ni", false)
       end
     end)
 <
