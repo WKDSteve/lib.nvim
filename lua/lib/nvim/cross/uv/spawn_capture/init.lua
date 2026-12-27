@@ -13,9 +13,14 @@ end
 
 local unpack_fn = require("lib.lua.functions.varargs").unpack
 
---- How long after the exit the output is still read when a pipe has not reported its end: a program
---- the child left running keeps it open, and the answer must not wait for that one.
-local DRAIN_MS = 1000
+--- After the exit the output is still read while a pipe has not reported its end: a program the child
+--- left running keeps it open, and the answer must not wait for that one. The wait is counted in ticks,
+--- not in time: a blocked editor lets a timer come due before the pipe was read at all.
+local TICK_MS = 100
+--- Ticks in a row without output that end the wait.
+local QUIET_TICKS = 10
+--- Ticks that end it even while output still comes in.
+local MAX_TICKS = 50
 
 ---@param argv string[] Command and arguments, e.g. { "curl", "-sS", url }
 ---@param opts? { timeout_ms?: integer, cwd?: string, env?: string[], stdin?: string } `env`,
@@ -40,10 +45,11 @@ return function(argv, opts, on_done)
   local timer
   local done = false
   -- The exit can be reported while the pipes still hold unread output, so the run is over once the
-  -- child exited and both pipes ended (or DRAIN_MS passed).
+  -- child exited and both pipes ended (or the drain ticks ran out).
   local exited, out_eof, err_eof = false, false, false
   local exit_code, exit_signal
   local drain
+  local quiet, ticks = 0, 0
 
   ---@internal
   --- Report a failure that happened before the child was running, in the
@@ -132,8 +138,11 @@ return function(argv, opts, on_done)
     if not done then
       drain = loop.new_timer()
       if drain then
-        drain:start(DRAIN_MS, 0, function()
-          finish(exit_code, exit_signal, false)
+        drain:start(TICK_MS, TICK_MS, function()
+          quiet, ticks = quiet + 1, ticks + 1
+          if quiet >= QUIET_TICKS or ticks >= MAX_TICKS then
+            finish(exit_code, exit_signal, false)
+          end
         end)
       else
         finish(exit_code, exit_signal, false)
@@ -156,6 +165,7 @@ return function(argv, opts, on_done)
 
   stdout_pipe:read_start(function(err, data)
     if not err and data then
+      quiet = 0
       stdout_chunks[#stdout_chunks + 1] = data
     else
       out_eof = true
@@ -164,6 +174,7 @@ return function(argv, opts, on_done)
   end)
   stderr_pipe:read_start(function(err, data)
     if not err and data then
+      quiet = 0
       stderr_chunks[#stderr_chunks + 1] = data
     else
       err_eof = true

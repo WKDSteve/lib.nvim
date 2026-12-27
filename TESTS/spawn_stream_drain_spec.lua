@@ -67,7 +67,9 @@ return function(H)
   delivered()
   eq(a.calls, nil, "waits for the end of the output")
   ok(a.timers[1] ~= nil, "a drain timer runs")
-  a.timers[1].fire()
+  for _ = 1, 10 do
+    a.timers[1].fire()
+  end
   delivered()
   eq(a.calls, 1, "answers without the end of the output")
   eq(a.result.code, 3, "with the exit code of the child")
