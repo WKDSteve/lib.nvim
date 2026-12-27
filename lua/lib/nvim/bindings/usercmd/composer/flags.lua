@@ -142,12 +142,13 @@ end
 ---@return string[]|nil positionals
 ---@return table<string, any>|nil flags
 ---@return string|nil err
+---@return integer[]|nil index  # where in `tokens` each positional stood (nil: `tokens` are the positionals)
 function M.split(route, tokens)
   if not route.flags or #route.flags == 0 then
     return tokens, {}, nil
   end
 
-  local positionals, flags = {}, {}
+  local positionals, flags, index = {}, {}, {}
   local stopped = false
   local i = 1
   while i <= #tokens do
@@ -180,6 +181,7 @@ function M.split(route, tokens)
       i = next_i
     else
       positionals[#positionals + 1] = tok
+      index[#positionals] = i
     end
     i = i + 1
   end
@@ -190,7 +192,7 @@ function M.split(route, tokens)
     end
   end
 
-  return positionals, flags, nil
+  return positionals, flags, nil, index
 end
 
 --- Lenient, non-validating strip of flag-shaped tokens (and the value token a
@@ -200,13 +202,14 @@ end
 --- stripped (best-effort), rather than blowing up completion.
 ---@param route Lib.UserCmd.Composer.Route
 ---@param tokens string[]
----@return string[]
+---@return string[] kept
+---@return integer[]|nil index  # where in `tokens` each kept one stood (nil: nothing was stripped)
 function M.strip(route, tokens)
   if not route.flags or #route.flags == 0 then
     return tokens
   end
 
-  local out = {}
+  local out, index = {}, {}
   local stopped = false
   local i = 1
   while i <= #tokens do
@@ -229,10 +232,11 @@ function M.strip(route, tokens)
       end
     else
       out[#out + 1] = tok
+      index[#out] = i
     end
     i = i + 1
   end
-  return out
+  return out, index
 end
 
 --- Completion candidates for a flag-shaped `arg_lead` (route must declare

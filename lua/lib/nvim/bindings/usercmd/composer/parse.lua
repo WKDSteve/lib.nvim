@@ -9,6 +9,7 @@ local format = require("lib.nvim.bindings.usercmd.composer.format")
 local flags = require("lib.nvim.bindings.usercmd.composer.flags")
 local kv = require("lib.nvim.bindings.usercmd.composer.kv")
 local quoted_tokens = require("lib.nvim.bindings.usercmd.composer.tokens")
+local greedy = require("lib.nvim.bindings.usercmd.composer.greedy")
 
 local M = {}
 
@@ -64,8 +65,9 @@ end
 --- Bind leftover tokens to a route's arg schema, coercing each.
 ---@param route Lib.UserCmd.Composer.Route
 ---@param rest string[]
+---@param join fun(from: integer): string  # `rest[from..]` as one text, for a `greedy` arg
 ---@return table<string, any>|nil args, any[]|nil pos, string[]|nil leftover, string|nil err
-local function bind_args(route, rest)
+local function bind_args(route, rest, join)
   local specs = route.args or {}
   local args, pos = {}, {}
   local ri = 1
@@ -82,13 +84,16 @@ local function bind_args(route, rest)
         return nil, nil, nil, ("missing required argument %s"):format(format.arg_token(spec))
       end
     else
+      if spec.greedy then
+        raw = join(ri)
+      end
       local ok, value, verr = argtypes.validate(raw, spec)
       if not ok then
         return nil, nil, nil, ("argument %s: %s"):format(format.arg_token(spec), verr)
       end
       args[spec.name] = value
       pos[#pos + 1] = value
-      ri = ri + 1
+      ri = spec.greedy and #rest + 1 or ri + 1
     end
   end
   -- leftover tokens beyond the declared schema
@@ -97,6 +102,40 @@ local function bind_args(route, rest)
     leftover[#leftover + 1] = rest[i]
   end
   return args, pos, leftover, nil
+end
+
+---@internal
+--- The error text for words a `strict` route has no argument for; nil when there is nothing to refuse (not
+--- strict, no surplus, or the last argument is `variadic` and takes them).
+---@param route Lib.UserCmd.Composer.Route
+---@param spec Lib.UserCmd.Composer.Spec
+---@param leftover string[]
+---@return string|nil
+local function surplus_error(route, spec, leftover)
+  local strict = route.strict
+  if strict == nil then
+    strict = spec.strict
+  end
+  local specs = route.args or {}
+  if not strict or #leftover == 0 or (specs[#specs] and specs[#specs].variadic) then
+    return nil
+  end
+  local words = {}
+  for i, word in ipairs(leftover) do
+    words[i] = ("'%s'"):format(word)
+  end
+  local text = ("unexpected argument%s: %s"):format(
+    #words > 1 and "s" or "",
+    table.concat(words, ", ")
+  )
+  if #specs > 0 then
+    text = text
+      .. (
+        spec.quotes == true and " (quote a value that has blanks)"
+        or " (a blank inside a value is typed as '\\ ')"
+      )
+  end
+  return text
 end
 
 --- Report "this level has no handler": the help float when the notifier
@@ -127,13 +166,14 @@ end
 ---@param notify { error: fun(msg), info: fun(msg), help?: fun(tokens: string[], reason: string|nil, fallback: fun(), opts: table|nil): boolean }
 function M.dispatch(cmd_name, spec, root, opts, notify)
   local fargs = opts.fargs or {}
+  local gaps ---@type string[]|nil  # the blanks before each token, as typed
   -- A verb that reads its quotes itself (`spec.quotes`) is validated on the
   -- tokens it will see: with Neovim's blank split `"x --dry" y` would bind the
   -- flag `--dry"`, and `"a"b` would count as one argument instead of two.
   if spec.quotes == true and type(opts.args) == "string" then
-    fargs = {}
+    fargs, gaps = {}, {}
     for i, part in ipairs((quoted_tokens.split_quoted(opts.args))) do
-      fargs[i] = part.value
+      fargs[i], gaps[i] = part.value, part.gap
     end
   end
 
@@ -204,7 +244,7 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
 
   -- `err` and the parsed tokens are mutually exclusive, but only the value
   -- can be narrowed -- checking both keeps the tail free of nil handling.
-  local after_flags, flag_values, ferr = flags.split(route, rest)
+  local after_flags, flag_values, ferr, flag_index = flags.split(route, rest)
   if ferr or not after_flags then
     notify.error(
       ("%s\n  %s"):format(ferr or "could not parse flags", format.invocation(cmd_name, route))
@@ -212,7 +252,7 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
     return
   end
 
-  local positionals, kv_values, kverr = kv.split(route, after_flags)
+  local positionals, kv_values, kverr, kv_index = kv.split(route, after_flags)
   if kverr or not positionals then
     notify.error(
       ("%s\n  %s"):format(
@@ -223,7 +263,22 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
     return
   end
 
-  local args, pos, leftover, err = bind_args(route, positionals)
+  -- A greedy argument is read back with the blanks as typed; flags and key=value pairs are not part of it.
+  local function join(from)
+    gaps = gaps or greedy.gaps(opts.args, fargs)
+    local parts = {}
+    for i = from, #positionals do
+      local at = kv_index and kv_index[i] or i
+      at = consumed + (flag_index and flag_index[at] or at)
+      if i > from then
+        parts[#parts + 1] = gaps and gaps[at] or " "
+      end
+      parts[#parts + 1] = positionals[i]
+    end
+    return table.concat(parts)
+  end
+
+  local args, pos, leftover, err = bind_args(route, positionals, join)
   if err then
     local text = ("%s\n  %s"):format(err, format.invocation(cmd_name, route))
     -- A missing argument is "what comes next?": the help float answers that
@@ -234,6 +289,12 @@ function M.dispatch(cmd_name, spec, root, opts, notify)
     else
       notify.error(text)
     end
+    return
+  end
+
+  local surplus = surplus_error(route, spec, leftover)
+  if surplus then
+    notify.error(("%s\n  %s"):format(surplus, format.invocation(cmd_name, route)))
     return
   end
 

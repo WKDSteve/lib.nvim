@@ -29,6 +29,15 @@ function M.build(routes, families)
       route.run ~= nil,
       "composer: route " .. table.concat(route.path, " ") .. " needs a `run` handler"
     )
+    local specs = route.args or {}
+    for i, arg in ipairs(specs) do
+      assert(
+        not arg.greedy or (i == #specs and not arg.variadic),
+        "composer: route "
+          .. table.concat(route.path, " ")
+          .. ": `greedy` is for the last argument only, and not together with `variadic`"
+      )
+    end
     local node = root
     for _, tok in ipairs(route.path) do
       node.children[tok] = node.children[tok] or new_node(tok)

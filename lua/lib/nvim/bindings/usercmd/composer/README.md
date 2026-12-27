@@ -135,7 +135,7 @@ defaults to `0` when called with no argument.
 | `ctx.pos`   | coerced positional args, in order                          |
 | `ctx.flags` | coerced `--flag`/`-x` values, keyed by `FlagSpec.name`      |
 | `ctx.kv`    | coerced bare `key=value` pairs, keyed by `KvSpec.key`       |
-| `ctx.rest`  | leftover tokens beyond the declared schema (raw, not validated) |
+| `ctx.rest`  | leftover tokens beyond the declared schema (raw, not validated); see `greedy` and `strict` |
 | `ctx.path`  | the literal path that matched (e.g. `{ "surround" }`)      |
 | `ctx.bang`  | `true` when invoked as `:Verb!`                            |
 | `ctx.range` | `{ line1, line2, count, range, mode, col1, col2 }` — see below|
@@ -223,6 +223,75 @@ composer.register_type("HIGHLIGHT_GROUP", {
 lazily on first dispatch, so feature modules stay unloaded until their
 subcommand fires. The module must return a callable, or a table with a `run`
 field.
+
+## Free text (`greedy`) and surplus words (`strict`)
+
+Composer binds **one word to one argument**. Words past the last argument land in
+`ctx.rest`, and a handler that does not look there drops them without a word:
+`:Spot sets delete my set` deletes the set `my`. Two opt-ins close that; without
+them a route behaves as it always did.
+
+### `greedy = true` — the last argument takes the rest of the line
+
+```lua
+{ path = { "sets", "delete" },
+  args = { { name = "name", type = "SET_NAME", greedy = true } },
+  flags = { { name = "force", bool = true } },
+  run = function(ctx) delete(ctx.args.name) end },
+-- :Spot sets delete my set           → "my set"
+-- :Spot sets delete --force my set   → "my set", ctx.flags.force
+-- :Spot sets delete -- --force       → "--force"
+```
+
+- The value is the text as typed: runs of blanks stay, `\ ` is a blank and `\\`
+  one backslash (Neovim's own two escapes), every other backslash, quote and `|`
+  is text. Blanks at the start and end are dropped unless escaped.
+- Declared flags and `key=value` pairs are recognised before, between and after
+  the words and are not part of the value; a `--` ends the flags (not the
+  `key=` pairs). So a word that looks like a declared flag needs the `--` before
+  it, and an unknown `--name` is refused as usual. A route without flags keeps
+  `--anything` as text.
+- `ctx.args`, `ctx.pos` hold the whole text, `ctx.rest` is empty. `type` and
+  `enum` validate the whole text. An `optional` one may be left out (its
+  `default` applies).
+- It is for the **last** argument only and excludes `variadic`; anything else is
+  an error when the verb is registered.
+- On a `quotes` verb the quotes are resolved as in every other argument, and the
+  blanks between the tokens stay.
+- A call through `vim.cmd({ cmd = …, args = { … } })` hands over ready-made
+  arguments: they are joined with one space.
+- Usage and docs show it as `{name...}`.
+
+`<Tab>` asks the argument's completer with the whole value typed so far
+(`my s`), and inserts what has to replace the word under the cursor, with blanks
+written as `\ ` so that the line reads back as the candidate. A candidate the
+line cannot say at that place (it would read as a declared flag or `key=` pair
+in the middle of a value) is left out; at the start of the value a `-- ` is put
+before one that looks like a flag. A candidate that does not begin with what is
+already typed is left out too.
+
+### `strict = true` — surplus words are an error
+
+```lua
+{ path = { "clear" }, strict = true, run = clear }
+-- :Spot clear all   → "unexpected argument: 'all'", run is not called
+```
+
+Per route, or `spec.strict` for the whole verb (`:strict()` in the fluent form);
+a route's own `strict = false` wins. Default off. Flags and `key=` pairs are not
+surplus, and a `variadic` last argument takes the words, so it never refuses.
+
+### Which routes should have one (`composer.hints()`)
+
+```lua
+composer.hints()  --> { { verb = "Spot", path = { "clear" }, hint = "…" }, … }
+```
+
+Lists the routes that have `bang = true`, or say `delete`, `remove`, `save` or
+`rename` (in the verb's name, the path or an `enum` value), and are neither
+`strict` nor end in a `greedy` or `variadic` argument. The same text is
+`CheckResult.hint` of `handle:check()` / `check_all()`, and `checkhealth` prints
+it as an info line. It is a hint: `ok` is not touched.
 
 ## Flags (`--flag` / `--flag=value`)
 

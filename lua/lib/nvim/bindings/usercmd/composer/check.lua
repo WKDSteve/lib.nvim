@@ -31,16 +31,71 @@ local h_ok = H.ok or H.report_ok
 local h_error = H.error or H.report_error
 local h_info = H.info or H.report_info
 
+--- The words of a route that lose data when a word of the line is silently dropped.
+local RISK_WORDS = { delete = true, remove = true, save = true, rename = true }
+
+---@internal
+--- The first risk word in `text` (`delete-all`, `set_remove`, `SessionSave`), or nil.
+---@param text string
+---@return string|nil
+local function risk_word(text)
+  local spaced = text:gsub("(%l)(%u)", "%1 %2"):lower()
+  for word in spaced:gmatch("%a+") do
+    if RISK_WORDS[word] then
+      return word
+    end
+  end
+  return nil
+end
+
+---@internal
+--- Why a route deserves a look: it has a `bang`, or "delete"/"remove"/"save"/"rename" in the verb, the
+--- path or an `enum` value, and surplus words reach it silently (`ctx.rest`) -- its last argument is
+--- neither `greedy` nor `variadic` and it is not `strict`.
+---@param verb string
+---@param route Lib.UserCmd.Composer.Route
+---@param spec_strict boolean|nil  # the verb's `spec.strict`
+---@return string|nil hint
+local function data_hint(verb, route, spec_strict)
+  local strict = route.strict
+  if strict == nil then
+    strict = spec_strict
+  end
+  local specs = route.args or {}
+  local last = specs[#specs]
+  if strict or (last and (last.greedy or last.variadic)) then
+    return nil
+  end
+
+  local why = route.bang and "takes !" or nil
+  local word = risk_word(verb .. " " .. table.concat(route.path, " "))
+  for _, arg in ipairs(specs) do
+    word = word or risk_word(table.concat(arg.enum or {}, " "))
+  end
+  if word then
+    why = (why and why .. ", " or "") .. ("says '%s'"):format(word)
+  end
+  if not why then
+    return nil
+  end
+  return ("%s: surplus words are dropped silently (set `strict`, or `greedy` on the last argument)"):format(
+    why
+  )
+end
+
 --- Check every route of one verb.
 ---@param root Lib.UserCmd.Composer.Node
+---@param verb? string  # the verb's name, read for the `hint`
+---@param spec? Lib.UserCmd.Composer.Spec  # for a verb-wide `strict`
 ---@return Lib.UserCmd.Composer.CheckResult[]
-function M.results(root)
+function M.results(root, verb, spec)
   ---@type Lib.UserCmd.Composer.CheckResult[]
   local out = {}
 
   tree.each_route(root, function(route)
     ---@type Lib.UserCmd.Composer.CheckResult
     local entry = { path = route.path, ok = true }
+    entry.hint = data_hint(verb or "", route, spec and spec.strict)
 
     local _, err = parse.resolve_run(route.run)
     if err then
@@ -69,6 +124,24 @@ function M.all()
   local out = {}
   for _, handle in ipairs(registry.all()) do
     out[handle:name()] = handle:check()
+  end
+  return out
+end
+
+--- The routes of every registered verb that carry a `hint` (see `CheckResult.hint`), ordered by verb.
+--- A report, never a failure: `ok` of such a route is untouched.
+---@return { verb: string, path: string[], hint: string }[]
+function M.hints()
+  local out = {}
+  local all = M.all()
+  local names = vim.tbl_keys(all)
+  table.sort(names)
+  for _, name in ipairs(names) do
+    for _, r in ipairs(all[name]) do
+      if r.hint then
+        out[#out + 1] = { verb = name, path = r.path, hint = r.hint }
+      end
+    end
   end
   return out
 end
@@ -110,6 +183,9 @@ function M.checkhealth(name_or_handle)
       h_ok(label)
     else
       h_error(label .. " — " .. tostring(r.err))
+    end
+    if r.hint then
+      h_info(label .. " — hint: " .. r.hint)
     end
   end
 end

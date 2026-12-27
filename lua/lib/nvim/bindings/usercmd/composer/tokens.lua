@@ -26,6 +26,7 @@ local ESCAPABLE = [=[["'\%s]]=]
 ---@class Lib.UserCmd.Composer.Token
 ---@field raw   string  # as typed, quotes and escapes included
 ---@field value string  # what the verb's tokenizer makes of it (`"a b"` -> `a b`)
+---@field gap?  string  # the blanks before it, as typed ("" for the first)
 
 ---@internal
 --- Read one token starting at byte `i` of `text`.
@@ -72,17 +73,57 @@ end
 function M.split_quoted(text)
   local out, i, n = {}, 1, #text
   local open, unclosed = false, false
+  local after = 1 -- first byte after the last token
   while i <= n do
     if text:sub(i, i):match("%s") then
       i = i + 1
     else
       local token, nxt, unterminated = read(text, i)
+      token.gap = #out > 0 and text:sub(after, i - 1) or ""
+      after = nxt
       out[#out + 1] = token
       i = nxt
       open, unclosed = i > n, unterminated
     end
   end
   return out, open, unclosed
+end
+
+--- Split `text` the way Neovim builds `fargs` from it (`<f-args>`): at spaces and tabs, `\\` is one
+--- backslash, a backslash before a blank makes the blank part of the token, any other backslash stays and
+--- quotes are ordinary characters. Unlike `fargs` it keeps the blanks between the tokens (`gap`), which is
+--- what a `greedy` argument is read back with.
+---@param text string
+---@return Lib.UserCmd.Composer.Token[] tokens
+function M.split_fargs(text)
+  local out, i, n = {}, 1, #text
+  local after = 1
+  while i <= n do
+    if text:sub(i, i):match("[ \t]") then
+      i = i + 1
+    else
+      local start, buf = i, {}
+      while i <= n do
+        local ch, nxt = text:sub(i, i), text:sub(i + 1, i + 1)
+        if ch == "\\" and (nxt == "\\" or nxt:match("[ \t]")) then
+          buf[#buf + 1] = nxt
+          i = i + 2
+        elseif ch:match("[ \t]") then
+          break
+        else
+          buf[#buf + 1] = ch
+          i = i + 1
+        end
+      end
+      out[#out + 1] = {
+        raw = text:sub(start, i - 1),
+        value = table.concat(buf),
+        gap = #out > 0 and text:sub(after, start - 1) or "",
+      }
+      after = i
+    end
+  end
+  return out
 end
 
 return M

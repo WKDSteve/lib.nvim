@@ -10,13 +10,14 @@ local M = {}
 ---@param spec Lib.UserCmd.Composer.ArgSpec
 ---@return string
 function M.arg_token(spec)
+  local rest = spec.greedy and "..." or ""
   local inner
   if spec.enum then
-    inner = "{" .. spec.name .. "}"
+    inner = "{" .. spec.name .. rest .. "}"
   elseif spec.type and spec.type ~= "STRING" then
-    inner = "{" .. spec.name .. ":" .. spec.type .. "}"
+    inner = "{" .. spec.name .. ":" .. spec.type .. rest .. "}"
   else
-    inner = "{" .. spec.name .. "}"
+    inner = "{" .. spec.name .. rest .. "}"
   end
   if spec.variadic then
     inner = inner .. " ..."

@@ -174,7 +174,7 @@ local function make_handle(name, spec, root)
   --- does each declared `route.check` pass?
   ---@return Lib.UserCmd.Composer.CheckResult[]
   function handle:check()
-    return require("lib.nvim.bindings.usercmd.composer.check").results(root)
+    return require("lib.nvim.bindings.usercmd.composer.check").results(root, name, spec)
   end
 
   return handle
@@ -285,6 +285,12 @@ local function make_builder(name)
     return self
   end
 
+  --- Refuse surplus words on every route of the verb (a route's own `strict` wins).
+  function builder:strict(v)
+    spec.strict = (v ~= false)
+    return self
+  end
+
   --- Register buffer-locally: true = current buffer, or an explicit bufnr.
   function builder:buffer(v)
     spec.buffer = (v == nil) and true or v
@@ -383,6 +389,13 @@ end
 ---@return table<string, Lib.UserCmd.Composer.CheckResult[]>
 function M.check_all()
   return require("lib.nvim.bindings.usercmd.composer.check").all()
+end
+
+--- Routes that may lose data by dropping words silently: they take `!` or say delete/remove/save/rename
+--- and are neither `greedy` nor `strict`. A hint, not a failure.
+---@return { verb: string, path: string[], hint: string }[]
+function M.hints()
+  return require("lib.nvim.bindings.usercmd.composer.check").hints()
 end
 
 --- Report one verb's route checks through `vim.health`. Call this from your

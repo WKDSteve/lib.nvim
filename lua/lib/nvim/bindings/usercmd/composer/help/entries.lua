@@ -13,6 +13,7 @@ local kv = require("lib.nvim.bindings.usercmd.composer.kv")
 local format = require("lib.nvim.bindings.usercmd.composer.format")
 local complete = require("lib.nvim.bindings.usercmd.composer.complete")
 local argtypes = require("lib.nvim.bindings.usercmd.composer.argtypes")
+local greedy = require("lib.nvim.bindings.usercmd.composer.greedy")
 
 local M = {}
 
@@ -185,7 +186,7 @@ local function next_arg(route, filled)
   local spec = specs[filled + 1]
   if not spec then
     local last = specs[#specs]
-    if last and last.variadic then
+    if last and (last.variadic or last.greedy) then
       return last
     end
   end
@@ -529,7 +530,18 @@ function M.compute(root, committed, lead)
     if route then
       local spec = next_arg(route, filled)
       if spec then
-        add("Argument", arg_entries(spec))
+        local rows = arg_entries(spec)
+        if spec.greedy then
+          -- A value already begun is not a slot to pick another one for; a picked value with blanks is
+          -- escaped, so that it stays one token on the line.
+          if filled >= #route.args then
+            rows = { { kind = "hint", label = format.arg_token(spec), desc = M.arg_desc(spec) } }
+          end
+          for _, row in ipairs(rows) do
+            row.insert = row.insert and greedy.escape(row.insert)
+          end
+        end
+        add("Argument", rows)
       end
       if not after_dashes then
         add("Flags", flag_entries(route, tail))

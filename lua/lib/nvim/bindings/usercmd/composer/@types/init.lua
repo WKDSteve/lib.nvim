@@ -38,6 +38,8 @@
 ---@field enum_desc? table<string, string>          # value -> one short line, shown next to each `enum`/`values` entry in the help float
 ---@field variadic? boolean                         # on the LAST arg only: more tokens than declared slots keep completing with this spec, and usage/docs show `...`. Parsing is unchanged -- the extra tokens still arrive raw in `ctx.rest`, for the handler to read
 
+---@field greedy?   boolean                         # on the LAST arg only (not with `variadic`): it takes the rest of the line as typed -- runs of blanks stay, `\ ` and `\\` are resolved, flags and kv pairs are not part of it. `ctx.rest` is then empty. Validation and completion see the whole text
+
 --- One `--flag` accepted by a route, parsed out of its token tail before
 --- positional binding. Opt-in per route: a route with no `flags` behaves
 --- exactly as before (a leading "--" is just an ordinary positional token).
@@ -86,6 +88,7 @@
 ---@field kv?    Lib.UserCmd.Composer.KvSpec[]       # bare key=value pairs (no dashes) accepted anywhere in the tail
 ---@field run    (fun(ctx: Lib.UserCmd.Composer.Ctx): any)|string  # handler, or a module path returning a callable / { run = fn }. Whatever it returns is what `dispatch` returns.
 ---@field desc?  string
+---@field strict? boolean                            # refuse words no argument takes: an error names them and `run` does not run (default: the spec's `strict`; off). A `variadic` last arg takes them, so it is never refused there
 ---@field family? string                             # the help float lists the subcommands of a node under one heading per family (in the order of the spec's `families`, then as they first appear), the ones without a family under "Subcommands" as before. Only the help changes: paths, completion and dispatch do not. A group without a route of its own takes the family of its first route; a node whose subcommands all share one family lists them under "Subcommands"
 ---@field bang?  boolean                             # this route takes the `!` of `:Verb!`. Without it the route does not run with a `!`, unless the spec sets `bang`
 ---@field range? boolean|integer
@@ -99,6 +102,7 @@
 ---@field desc?    string                                    # verb description (docs + :command listing)
 ---@field default? fun(ctx: Lib.UserCmd.Composer.Ctx): any   # handler for the bare `:Verb` (no tokens); its return value is `dispatch`'s
 ---@field routes?  Lib.UserCmd.Composer.Route[]
+---@field strict?  boolean                                   # `strict` for every route that does not say otherwise (see `Route.strict`); default off
 ---@field families? string[]                                 # the order the help float lists the routes' `family` headings in; a family not named here follows, in order of first appearance
 ---@field bang?    boolean                                   # true: the command takes `!` and every route runs with it, `ctx.bang` says so; false: never. Default nil: `!` is for the routes with `bang = true`, the others refuse it
 ---@field range?   boolean|integer                           # allow a range at the command level
@@ -133,6 +137,7 @@
 ---@field path string[]   # the route's own `path`, e.g. {"surround","quote"}; {} for the root route
 ---@field ok   boolean
 ---@field err? string     # set iff ok == false: the require error, a shape error, or route.check's own message
+---@field hint? string    # not a failure: the route takes `!` or says delete/remove/save/rename, and drops surplus words silently (no `strict`, no `greedy`)
 
 --- Handler context. Carries coerced args plus the raw command modifiers so
 --- migrated commands keep range/bang/count behavior.
@@ -211,6 +216,7 @@
 ---@field register_type    fun(name: string, def: Lib.UserCmd.Composer.TypeDef)
 ---@field registry         fun(): table<string, Lib.UserCmd.Composer.Handle>
 ---@field check_all        fun(): table<string, Lib.UserCmd.Composer.CheckResult[]>
+---@field hints            fun(): { verb: string, path: string[], hint: string }[]
 ---@field checkhealth      fun(name_or_handle: string|Lib.UserCmd.Composer.Handle)
 ---@field notify_check_all fun(): boolean ok_overall
 ---@field help             Lib.UserCmd.Composer.Help

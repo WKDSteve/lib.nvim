@@ -45,13 +45,14 @@ M.parse_kv_token = parse_kv_token
 ---@return string[]|nil positionals
 ---@return table<string, any>|nil values
 ---@return string|nil err
+---@return integer[]|nil index  # where in `tokens` each positional stood (nil: `tokens` are the positionals)
 function M.split(route, tokens)
   if not route.kv or #route.kv == 0 then
     return tokens, {}, nil
   end
 
-  local positionals, values = {}, {}
-  for _, tok in ipairs(tokens) do
+  local positionals, values, index = {}, {}, {}
+  for i, tok in ipairs(tokens) do
     local key, raw = parse_kv_token(tok)
     local spec = key and find_spec(route, key) or nil
     -- `raw` is tested alongside `spec` only to narrow it: parse_kv_token
@@ -64,6 +65,7 @@ function M.split(route, tokens)
       values[key] = value
     else
       positionals[#positionals + 1] = tok
+      index[#positionals] = i
     end
   end
 
@@ -73,26 +75,28 @@ function M.split(route, tokens)
     end
   end
 
-  return positionals, values, nil
+  return positionals, values, nil, index
 end
 
 --- Lenient, non-validating strip of declared key=value tokens — used by
 --- completion to compute which positional slot is being typed. Never errors.
 ---@param route Lib.UserCmd.Composer.Route
 ---@param tokens string[]
----@return string[]
+---@return string[] kept
+---@return integer[]|nil index  # where in `tokens` each kept one stood (nil: nothing was stripped)
 function M.strip(route, tokens)
   if not route.kv or #route.kv == 0 then
     return tokens
   end
-  local out = {}
-  for _, tok in ipairs(tokens) do
+  local out, index = {}, {}
+  for i, tok in ipairs(tokens) do
     local key = parse_kv_token(tok)
     if not (key and find_spec(route, key)) then
       out[#out + 1] = tok
+      index[#out] = i
     end
   end
-  return out
+  return out, index
 end
 
 --- Completion candidates for kv pairs. Two shapes: `arg_lead` already

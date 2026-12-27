@@ -20,6 +20,7 @@ local tokens = require("lib.nvim.bindings.usercmd.composer.tokens")
 local argtypes = require("lib.nvim.bindings.usercmd.composer.argtypes")
 local flags = require("lib.nvim.bindings.usercmd.composer.flags")
 local kv = require("lib.nvim.bindings.usercmd.composer.kv")
+local greedy = require("lib.nvim.bindings.usercmd.composer.greedy")
 
 local M = {}
 
@@ -177,8 +178,9 @@ end
 ---@param arg_lead string
 ---@param cmd_line string
 ---@param quotes? boolean  # the verb's `spec.quotes`
+---@param cursor_pos? integer  # as Neovim hands it to the completion (default: end of the line)
 ---@return string[]
-function M.candidates(root, arg_lead, cmd_line, quotes)
+function M.candidates(root, arg_lead, cmd_line, quotes, cursor_pos)
   local committed, inside_quote = split_committed(cmd_line, arg_lead, quotes)
   -- Inside an unterminated quote the words are text, not options: a `--flag`
   -- or a literal there would be offered for a slot that is not being typed.
@@ -211,6 +213,16 @@ function M.candidates(root, arg_lead, cmd_line, quotes)
       return out
     end
     -- unrecognized key=... : fall through, it's just a positional value
+  end
+
+  -- A `greedy` argument takes the rest of the line: its candidates are whole values with blanks, and
+  -- are inserted so that dispatch reads them back.
+  local typed = cmd_line:sub(1, cursor_pos or #cmd_line)
+  local rest_of_line = drop_modifiers(typed):gsub("^%s*%S+%s*", "", 1)
+  local greedy_out =
+    greedy.complete(root, arg_lead, rest_of_line, cmd_line, quotes, M.child_visible)
+  if greedy_out then
+    return greedy_out
   end
 
   -- Tokens sitting past the last matched literal are already-filled
@@ -286,13 +298,13 @@ end
 ---@param quotes? boolean|fun(): boolean  # the verb's `spec.quotes`; a function is asked on every call (the spec may change after registration)
 ---@return fun(arg_lead: string, cmd_line: string, cursor_pos: integer): string[]
 function M.make(root_provider, quotes)
-  return function(arg_lead, cmd_line, _)
+  return function(arg_lead, cmd_line, cursor_pos)
     local ok, out = pcall(function()
       local quoted = quotes
       if type(quoted) == "function" then
         quoted = quoted()
       end
-      return M.candidates(root_provider(), arg_lead, cmd_line, quoted == true)
+      return M.candidates(root_provider(), arg_lead, cmd_line, quoted == true, cursor_pos)
     end)
     if not ok then
       return {}
