@@ -46,12 +46,39 @@ function M.path()
   return register_path()
 end
 
+---The decoded register. A file that is there but can not be used is either backed up (`.corrupt`, then it may be
+---replaced) or, when it can not be read or backed up, reported: then nothing may be written over it.
+---@return table|nil data  # nil when there is nothing to use
+---@return string|nil err  # set when the file must stay as it is
+local function read_register()
+  local path = register_path()
+  if not uv.fs_stat(path) then
+    return nil, nil
+  end
+  local content, read_err = require("lib.nvim.fs.read")(path)
+  if not content then
+    return nil, read_err or "read failed"
+  end
+  if content == "" then
+    return nil, nil
+  end
+  local data = require("lib.nvim.json").decode((require("lib.lua.strings.core").strip_bom(content)))
+  if type(data) == "table" and type(data.entries) == "table" then
+    return data, nil
+  end
+  local _, kept, keep_err = require("lib.nvim.fs.quarantine")(path, content)
+  if not kept then
+    return nil, keep_err or "backup failed"
+  end
+  return nil, nil
+end
+
 ---@return Lib.Cross.Detached.Entry[]
+---@return string|nil err  # set when the register must not be written
 local function load()
-  local json = require("lib.nvim.fs.json")
-  local data = json.read(register_path())
-  if type(data) ~= "table" or type(data.entries) ~= "table" then
-    return {}
+  local data, err = read_register()
+  if not data then
+    return {}, err
   end
   ---@type Lib.Cross.Detached.Entry[]
   local out = {}
@@ -254,7 +281,10 @@ function M.track(pid, info)
     return false
   end
   info = info or {}
-  local entries = load()
+  local entries, load_err = load()
+  if load_err then
+    return false
+  end
   for i = #entries, 1, -1 do
     if entries[i].pid == pid then
       table.remove(entries, i)
