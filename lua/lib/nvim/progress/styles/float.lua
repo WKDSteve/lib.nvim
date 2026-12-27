@@ -143,6 +143,7 @@ local function start(spec, _opts, request_cancel)
     focusable = true,
     enter = false,
     modifiable = false,
+    -- the name is an old one that stays: ui.nvim's window picker leaves windows of this filetype out
     filetype = "replacer-progress",
   })
 
