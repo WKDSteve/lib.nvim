@@ -159,4 +159,58 @@ return function(H)
     vim.wait(50)
     eq(timers() <= before, true, "the timer is released after it fired")
   end
+
+  -- debounce.buffer: a run already queued on the main loop is dropped by cancel(), cancel_all() and a newer call.
+  do
+    local debounce_buffer = require("lib.nvim.debounce.buffer")
+    local real_schedule = vim.schedule
+    local queued = {}
+    -- as above: only the runs of the module under test are held back
+    vim.schedule = function(f)
+      local src = ((debug.getinfo(2, "S") or {}).source or ""):gsub("\\", "/")
+      if src:find("debounce/buffer/init.lua", 1, true) then
+        queued[#queued + 1] = f
+      else
+        real_schedule(f)
+      end
+    end
+
+    local got = {}
+    local d = debounce_buffer.new(function(_, v)
+      got[#got + 1] = v
+    end, { ms = 1 })
+    local buf = vim.api.nvim_create_buf(false, true)
+
+    --- Make one call and hand back its run, held after the timer has fired.
+    local function fired(v)
+      queued = {}
+      d.call(buf, v)
+      vim.wait(1000, function()
+        return #queued > 0
+      end, 1)
+      return queued[1]
+    end
+
+    local ran_ok, ran_err = pcall(function()
+      local run = fired("cancelled")
+      d.cancel(buf)
+      run()
+      eq(#got, 0, "cancel() drops a queued run")
+
+      run = fired("cancelled by cancel_all")
+      d.cancel_all()
+      run()
+      eq(#got, 0, "cancel_all() drops a queued run")
+
+      local stale = fired("stale")
+      local latest = fired("latest")
+      stale()
+      latest()
+      eq(table.concat(got, ","), "latest", "only the newest call's run is delivered")
+    end)
+    vim.schedule = real_schedule
+    d.cancel_all()
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert(ran_ok, ran_err)
+  end
 end

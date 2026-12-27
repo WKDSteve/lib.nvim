@@ -46,6 +46,15 @@ local function new(fn, opts)
   local timers = {}
   ---@type table<integer, boolean>
   local watched = {}
+  -- Bumped by every `call` and cancel: a run whose timer has fired but which is still queued on the
+  -- main loop is dropped when either happened since.
+  ---@type table<integer, integer>
+  local gens = {}
+
+  local function bump(bufnr)
+    gens[bufnr] = (gens[bufnr] or 0) + 1
+    return gens[bufnr]
+  end
 
   local function close_timer(bufnr)
     local timer = timers[bufnr]
@@ -57,12 +66,13 @@ local function new(fn, opts)
   end
 
   local function cancel(bufnr)
+    bump(bufnr)
     close_timer(bufnr)
   end
 
   local function cancel_all()
-    for bufnr in pairs(timers) do
-      close_timer(bufnr)
+    for bufnr in pairs(gens) do
+      cancel(bufnr)
     end
   end
 
@@ -100,9 +110,10 @@ local function new(fn, opts)
   ---@param bufnr integer
   ---@param args any[]
   ---@param n integer
-  local function run(bufnr, args, n)
-    -- the buffer can be gone by now: a cleanup event that did not fire, or a timer that had already fired
-    if api.nvim_buf_is_valid(bufnr) then
+  ---@param gen integer
+  local function run(bufnr, args, n, gen)
+    -- the buffer can be gone by now: a cleanup event that did not fire
+    if gens[bufnr] == gen and api.nvim_buf_is_valid(bufnr) then
       fn(bufnr, unpack(args, 1, n))
     end
   end
@@ -114,6 +125,7 @@ local function new(fn, opts)
     local n = select("#", ...)
 
     ensure_cleanup_autocmd(bufnr)
+    local gen = bump(bufnr)
 
     local timer = timers[bufnr]
     if not timer then
@@ -122,7 +134,7 @@ local function new(fn, opts)
       local fresh = uv.new_timer()
       if not fresh then
         vim.schedule(function()
-          run(bufnr, args, n)
+          run(bufnr, args, n, gen)
         end)
         return
       end
@@ -135,7 +147,7 @@ local function new(fn, opts)
     local delay = effective_delay(bufnr)
     timer:start(delay, 0, function()
       vim.schedule(function()
-        run(bufnr, args, n)
+        run(bufnr, args, n, gen)
       end)
     end)
   end
