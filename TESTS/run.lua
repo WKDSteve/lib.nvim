@@ -533,6 +533,7 @@ local specs = {
   "aggregator_header_spec.lua",
   "aggregator_parity_spec.lua",
   "normalize_to_int_spec.lua",
+  "tables_empty_input_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.

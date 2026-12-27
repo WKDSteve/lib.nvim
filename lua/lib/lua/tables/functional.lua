@@ -10,7 +10,7 @@ local F = {}
 ---@param fn fun(item:T, index:integer):U
 ---@return U[]
 function F.map(list, fn)
-  local out = { [#list] = false }
+  local out = #list > 0 and { [#list] = false } or {} -- `{ [0] = false }` would be a stray key
   for i = 1, #list do
     out[i] = fn(list[i], i)
   end

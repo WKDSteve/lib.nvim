@@ -67,7 +67,7 @@ function M.keys(t)
     n = n + 1
   end
   ---@type any[]
-  local out = { [n] = false }
+  local out = n > 0 and { [n] = false } or {} -- `{ [0] = false }` would be a stray key
   local i = 0
   for k in pairs(t) do
     i = i + 1
@@ -85,7 +85,7 @@ function M.values(t)
   for _ in pairs(t) do
     n = n + 1
   end
-  local out = { [n] = false }
+  local out = n > 0 and { [n] = false } or {}
   local i = 0
   for _, v in pairs(t) do
     i = i + 1

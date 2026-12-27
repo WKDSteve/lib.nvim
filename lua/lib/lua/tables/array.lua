@@ -29,7 +29,7 @@ end
 ---@return any
 function M.map(xs, f)
   local n = #xs
-  local out = { [n] = false }
+  local out = n > 0 and { [n] = false } or {} -- `{ [0] = false }` would be a stray key
   for i = 1, n do
     out[i] = f(xs[i], i, xs)
   end
@@ -106,7 +106,7 @@ function M.flatten(xss)
   for i = 1, #xss do
     total = total + #xss[i]
   end
-  local out = { [total] = false }
+  local out = total > 0 and { [total] = false } or {}
   local k = 0
   for i = 1, #xss do
     local xs = xss[i]
@@ -147,7 +147,7 @@ end
 function M.pluck(xs, key)
   local n = #xs
   ---@type any[]
-  local out = { [n] = false }
+  local out = n > 0 and { [n] = false } or {}
   local k = 0
   for i = 1, n do
     local v = xs[i][key]
