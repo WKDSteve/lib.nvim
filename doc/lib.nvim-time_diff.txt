@@ -19,8 +19,9 @@ CONTENTS                                                    *time_diff-contents*
 INTRODUCTION                                            *time_diff-introduction*
 
 The `lib.lua.time.diff` module provides a lightweight, reusable timer for measuring
-elapsed time between code sections. Each call to `require("lib.lua.time.diff")`
-returns a fresh timer instance with independent state.
+elapsed time between code sections. `require("lib.lua.time.diff")` returns a
+factory, not a timer: CALL it (`require("lib.lua.time.diff")()`) to get a
+fresh, already started timer instance with independent state.
 
 Key features:
 - Nanosecond precision via `vim.uv.hrtime()` (default output unit)
@@ -32,14 +33,15 @@ Key features:
 - Iterator support with custom labels and index display
 - Metatable-based callable interface (`print(diff)`, `diff()`)
 
-Default unit: Nanoseconds (ns). All methods accept an optional unit parameter.
+Default unit: Nanoseconds (ns). Methods that return or format a time accept an
+optional unit parameter.
 
 ================================================================================
 USAGE                                                          *time_diff-usage*
 
 Basic workflow:
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
   diff.start()  -- Optional, timer starts automatically
 
   -- Code block 1 (default: nanoseconds)
@@ -86,8 +88,8 @@ diff.check({unit})                                             *diff.check()*
     `number` - Elapsed time in specified unit
 
   Errors: ~
-    Throws error if `start()` was not called first.
-    Throws error if invalid unit is provided.
+    Throws error if invalid unit is provided. (A timer is started when the
+    factory creates it, so `start()` is not required first.)
 
   Example: ~
 >
@@ -96,8 +98,7 @@ diff.check({unit})                                             *diff.check()*
 <
 
 diff.result({unit})                                           *diff.result()*
-  Get total elapsed time since start. Equivalent to the last checkpoint
-  if `check()` was called.
+  Get the elapsed time from start to the last checkpoint (not to now).
 
   Parameters: ~
     {unit} `string|nil` - Output unit: "ns" (default), "us", "ms", "s"
@@ -246,7 +247,7 @@ diff.last                                                         *diff.last*
 
 Example: ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   diff.check()  -- First checkpoint
   diff.check()  -- Second checkpoint
@@ -402,7 +403,13 @@ diff.calc_diff({iv1}, {iv2}, {unit})                       *diff.calc_diff()*
     - Large number: Treated as raw time value in nanoseconds
 
   Returns: ~
-    `number|nil` - Absolute difference, or nil if invalid input
+    `number|nil` - Absolute difference, or nil if a statistic keyword is used
+    while there is no checkpoint yet
+
+  Errors: ~
+    Throws error for an unknown keyword, a checkpoint index (integer 1-10)
+    that does not exist, a negative number, any other type, or an invalid
+    unit.
 
   Examples: ~
 >
@@ -542,7 +549,7 @@ EXAMPLES                                                    *time_diff-examples*
 --------------------------------------------------------------------------------
 Example 1: Basic timing ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   diff.start()
   vim.fn.sleep(100)  -- Sleep 100ms
@@ -557,7 +564,7 @@ Example 1: Basic timing ~
 --------------------------------------------------------------------------------
 Example 2: Calculating deltas ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   diff.start()
 
@@ -582,7 +589,7 @@ Example 2: Calculating deltas ~
 --------------------------------------------------------------------------------
 Example 3: Iterator with labels ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   -- Create 3 checkpoints
   for i = 1, 3 do
@@ -607,8 +614,8 @@ Example 3: Iterator with labels ~
 --------------------------------------------------------------------------------
 Example 4: Multiple independent timers ~
 >
-  local timer1 = require("lib.lua.time.diff")
-  local timer2 = require("lib.lua.time.diff")
+  local timer1 = require("lib.lua.time.diff")()
+  local timer2 = require("lib.lua.time.diff")()
 
   timer1.start()
   -- ... some code ...
@@ -625,7 +632,7 @@ Example 4: Multiple independent timers ~
 --------------------------------------------------------------------------------
 Example 5: Benchmark with unit conversion ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   diff.start()
 
@@ -652,7 +659,7 @@ Example 5: Benchmark with unit conversion ~
 --------------------------------------------------------------------------------
 Example 6: Statistics and analysis ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   -- Simulate variable execution times
   for i = 1, 10 do
@@ -681,7 +688,7 @@ Example 6: Statistics and analysis ~
 --------------------------------------------------------------------------------
 Example 7: Performance comparison ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   -- Benchmark multiple operations
   local ops = {"sqrt", "sin", "cos", "tan"}
@@ -695,31 +702,31 @@ Example 7: Performance comparison ~
 
   print(diff.pretty("us"))
 
-  -- Find slowest operation
-  local longest_idx = 1
-  local longest_val = diff.get(1)
-  for i = 2, #ops do
-    local val = diff.get(i)
-    if val > longest_val then
-      longest_idx = i
-      longest_val = val
+  -- Checkpoints are cumulative: subtract the previous one to get the
+  -- duration of a single operation
+  local durations, previous, slowest = {}, 0, 1
+  for i = 1, #ops do
+    local elapsed = diff.get(i, "ms")
+    durations[i], previous = elapsed - previous, elapsed
+    if durations[i] > durations[slowest] then
+      slowest = i
     end
   end
 
-  print("\nSlowest:", ops[longest_idx])
-  print("Time:", diff.get(longest_idx, "ms"), "ms")
+  print("\nSlowest:", ops[slowest])
+  print("Time:", durations[slowest], "ms")
 
   -- Compare to average
+  local average = diff.average("ms")
   for i, op in ipairs(ops) do
-    local dev = diff.calc_diff(i, "average", "ms")
-    print(string.format("%s: %+.3fms from average", op, dev))
+    print(string.format("%s: %+.3fms from average", op, durations[i] - average))
   end
 <
 
 --------------------------------------------------------------------------------
 Example 8: Iterator with override labels ~
 >
-  local diff = require("lib.lua.time.diff")
+  local diff = require("lib.lua.time.diff")()
 
   -- Create checkpoints
   for i = 1, 5 do
@@ -758,8 +765,9 @@ Precision ~
   - Properties always return nanoseconds
 
 State Isolation ~
-  Each `require("lib.lua.time.diff")` creates a new instance with independent
-  state. No shared global variables.
+  Each call of the factory (`require("lib.lua.time.diff")()`) creates a new
+  instance with independent state. The `require` itself is cached and returns
+  the same factory every time.
 
 Unit Conversion ~
   - 1 second (s)       = 1,000,000,000 ns
@@ -790,14 +798,11 @@ calc_diff() Resolution ~
   - Strings: Resolved to statistical keywords
 
 Error Handling ~
-  - Calling `check()` before `start()` throws an error:
->
-    [lib.lua.time.diff] Timer not started. Call `start()` first.
-<
   - Invalid unit parameter throws an error:
 >
-    [lib.lua.time.diff] Invalid unit: xyz
+    [lib.lua.time.diff] invalid unit: xyz (must be ns, us, ms, or s)
 <
+  - `get()` returns nil (no error) for an index that does not exist
   - Statistical functions return nil if insufficient checkpoints exist
 
 Dynamic Properties ~
@@ -815,13 +820,14 @@ Iterator Behavior ~
 
 Performance ~
   - Overhead per checkpoint: ~100-200ns
-  - Statistical calculations: O(n) where n = checkpoint count
+  - Statistical calculations: O(n log n) where n = checkpoint count (the
+    median sorts), cached until the next checkpoint
   - Suitable for micro-benchmarking and profiling
   - Minimal memory footprint per instance
 
 Limitations ~
   - No support for pausing/resuming timers
-  - Checkpoints cannot be removed once recorded
+  - Single checkpoints cannot be removed (`start()` clears them all)
   - Iterator does not support reverse traversal
   - Maximum 10 named properties (first-tenth)
   - Statistics require at least 1 checkpoint (2 for stddev/CV)
