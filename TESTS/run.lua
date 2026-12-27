@@ -283,6 +283,7 @@ local specs = {
   "copy_html_to_clipboard_spec.lua",
   "markdown_html_spec.lua",
   "git_relative_path_nul_spec.lua",
+  "markdown_link_cursor_brackets_spec.lua",
   "ui_list_spec.lua",
   "statusline_spec.lua",
   "statusline_provider_spec.lua",
