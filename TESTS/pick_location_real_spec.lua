@@ -106,6 +106,11 @@ return function(H)
   ---@param name string
   ---@param engine table
   ---@param dirs string[]
+  -- the last showings and ends of the list, with their times in ms
+  local TRACE =
+    [[return vim.inspect({ said = _G.SAID, trace = { unpack(_G.TRACE, math.max(1, #_G.TRACE - 7)) } })]]
+
+  ---@param name string
   local function run(name, engine, dirs)
     local home = vim.fn.tempname()
     local env = {}
@@ -288,6 +293,7 @@ return function(H)
           end
           return nil
         end
+        _G.TRACE = {}
         function _G.reset()
           _G.LOG, _G.SAID, _G.ASKED, _G.LOOKED, _G.ANSWER = {}, {}, {}, {}, nil
           vim.cmd("silent! tabonly! | silent! only! | enew! | silent! %bwipeout!")
@@ -564,10 +570,14 @@ return function(H)
 
       -- the handle is that of the list on the screen
       back()
-      eq(lua("return _G.H.is_closed()"), false, name .. ": open again")
+      eq(lua("return _G.H.is_closed()"), false, name .. ": open again " .. lua(TRACE))
       lua("_G.H.close()")
       round({ "cancel vsplit", "cancel vsplit", "cancel nil", "select 1", "select 1" }, "close()")
-      eq(lua("return { _G.H.is_closed(), #_G.SAID }"), { true, 0 }, name .. ": closed")
+      eq(
+        lua("return { _G.H.is_closed(), #_G.SAID }"),
+        { true, 0 },
+        name .. ": closed " .. lua(TRACE)
+      )
 
       if engine.dismiss then
         open("{ cursor_key = 1 }")
@@ -585,7 +595,7 @@ return function(H)
         local before = lua("return { #_G.LOG, _G.state().wins }")
         back()
         keys(key)
-        wait("told", "return #_G.SAID >= 1")
+        wait("told: " .. why .. " after " .. key, "return #_G.SAID >= 1")
         ok(lua("return _G.SAID[1]"):find(why, 1, true), name .. ": " .. lua("return _G.SAID[1]"))
         if key ~= "<CR>" and not engine.closes then
           keys("<C-c>") -- a key that opened nothing leaves the list where it is

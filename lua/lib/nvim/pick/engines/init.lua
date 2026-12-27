@@ -404,6 +404,17 @@ function M.own_list(name)
 
     function call.closed()
       local mine = round
+      if _G.TRACE then
+        local from =
+          debug.traceback("", 2):gsub("[^\n]*[/\\]fzf%-lua[/\\]lua[/\\]fzf%-lua[/\\]", "")
+        local at = from:match("\n([^\n]-:%d+): in function 'close'\n[^\n]-:(%d+)")
+          or from:gsub("%s+", " "):sub(1, 300)
+        _G.TRACE[#_G.TRACE + 1] = ("%d closed over=%s: %s"):format(
+          vim.uv.hrtime() / 1e6,
+          tostring(mine.over),
+          at
+        )
+      end
       mine.gone = true
       vim.schedule(function()
         if not mine.over or mine.dismissed then
@@ -416,6 +427,15 @@ function M.own_list(name)
     end
 
     function call.reopened()
+      if _G.TRACE then
+        local line = "%d reopened gone=%s over=%s told=%s"
+        _G.TRACE[#_G.TRACE + 1] = line:format(
+          vim.uv.hrtime() / 1e6,
+          tostring(round.gone),
+          tostring(round.over),
+          tostring(round.told)
+        )
+      end
       if round.gone and not round.over then
         -- closed and brought back in one step: `closed` tells it in the next one
         round.over, round.told, round.dismissed = true, true, true
