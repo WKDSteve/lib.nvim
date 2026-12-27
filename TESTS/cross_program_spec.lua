@@ -54,7 +54,7 @@ return function(H)
 
     ---The same file, however it is spelled.
     local function same(got, want, msg)
-      eq((got or "nil"):gsub("/", "\\"):lower(), want:lower(), msg)
+      eq((got or "nil"):gsub("/", "\\"):lower(), want:gsub("/", "\\"):lower(), msg)
     end
 
     ok(vim.fn.exepath("pwsh") ~= "", "the premise: Neovim finds the pwsh.bat of the folder")

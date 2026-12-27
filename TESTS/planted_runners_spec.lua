@@ -82,7 +82,7 @@ return function(H)
       eq(#seen, 1, label .. ": one start")
       local got = seen[1]:gsub("/", "\\")
       if want then
-        eq(got:lower(), (bin .. "\\" .. want):lower(), label)
+        eq(got:lower(), (bin .. "\\" .. want):gsub("/", "\\"):lower(), label)
       else
         ok(got:find("<not on PATH>", 1, true), label .. ": nothing to be started, got " .. got)
       end

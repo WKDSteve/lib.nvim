@@ -6,7 +6,7 @@ return function(H)
 
   local calls, results = {}, nil
   H.with_patched(vim, "system", function(cmd, _, on_exit)
-    if cmd[1] == "missing" then
+    if ((cmd[1] or ""):match("[^/\\]*$")) == "missing" then
       error("ENOENT: no such file or directory")
     end
     on_exit({ code = 0, signal = 0, stdout = "", stderr = "" })

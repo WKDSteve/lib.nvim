@@ -6,8 +6,9 @@ return function(H)
 
   local started, answer = {}, nil
   H.with_patched(vim, "system", function(cmd, _, on_exit)
-    started[#started + 1] = cmd[1]
-    on_exit({ code = 0, signal = cmd[1] == "killed" and 9 or 0, stdout = "", stderr = "" })
+    local name = ((cmd[1] or ""):match("[^/\\]*$"))
+    started[#started + 1] = name
+    on_exit({ code = 0, signal = name == "killed" and 9 or 0, stdout = "", stderr = "" })
   end, function()
     require("lib.nvim.system.job").chain(
       { { command = "killed" }, { command = "never" } },

@@ -210,7 +210,7 @@ return function(H)
 
     -- no batch file, or no Windows: nothing to say
     passes({ "C:/x/node.exe", "C:/x/a&b.ts" }, "a program that is no batch file")
-    passes({ "prettier", "C:/x/a&b.ts" }, "a bare name that is not found")
+    passes({ "lib-nvim-no-prettier", "C:/x/a&b.ts" }, "a bare name that is not found")
     windows = false
     passes({ SHIM, "/x/a&b.ts" }, "not on Windows")
     passes({ "tool", "/x/a&b.ts" }, "nor for a bare name")
