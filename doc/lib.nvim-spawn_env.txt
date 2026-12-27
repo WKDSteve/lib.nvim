@@ -83,8 +83,8 @@ needed for that path:
   run.run_blocking("echo $PATH", { env = false })        -- opt out entirely
 <
 
-See `:help lib.nvim.cross.run` (`lua/lib/nvim/cross/run/README.md`) for the
-full `opts.env`/`opts.env_opts` contract. Argv-based runners
+See `lua/lib/nvim/cross/run/README.md` for the full `opts.env`/`opts.env_opts`
+contract. Argv-based runners
 (`cross.uv.spawn_capture`/`spawn_stream`, `cross.run_argv`) are not wired to
 this by default — pass `env.build()`/`env.apply()` explicitly there.
 
