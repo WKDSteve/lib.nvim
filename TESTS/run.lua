@@ -539,6 +539,7 @@ local specs = {
   "fs_path_ensure_dir_spec.lua",
   "fs_scan_cached_cwd_spec.lua",
   "normalize_to_int_spec.lua",
+  "tables_empty_input_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.
