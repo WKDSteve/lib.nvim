@@ -20,10 +20,14 @@ CONTENTS                                           *lib.nvim-store-contents*
 1. DESIGN                                            *lib.nvim-store-design*
 
 `project` persists state **keyed by project**, so reopening the same project
-— even on a different machine, via synced dotfiles/config — finds the same
-state again. This is what `lib.nvim.cache.disk` does not provide: it is
-keyed by a caller-chosen namespace with no notion of "which project is
-this".
+finds the same state again. This is what `lib.nvim.cache.disk` does not
+provide: it is keyed by a caller-chosen namespace with no notion of "which
+project is this".
+
+The key is a hash of the normalized ABSOLUTE root path, and the default
+storage directory lies below stdpath("cache"). Another machine finds the
+state only if that directory is carried over and the project lives at the
+same absolute path.
 
 `project` adds nothing but root resolution on top of two existing
 primitives:
@@ -52,7 +56,7 @@ Also reachable via the namespace table: >lua
 ------------------------------------------------------------------------------
 project.root({opts})                             *lib.nvim-store-project.root*
 
-The resolved, normalized project root backing `key`'s storage for the
+The resolved, normalized project root that selects the storage for the
 current (or `opts.path`) project. Exposed for diagnostics/tests. >lua
 
     local root = store.root()
@@ -69,9 +73,11 @@ Persist `data` under `key`, namespaced to the current project. Returns
 project.load({key}, {opts})                      *lib.nvim-store-project.load*
 
 Load the value saved under `key` for the current project, or `nil` if
-missing, unreadable, or expired (per `opts.ttl_seconds`). >lua
+missing, unreadable, or expired (per `opts.ttl_seconds`). A second value
+`err` is set only when a file exists but could not be read or decoded; check
+it before writing a default over data that cannot be rebuilt. >lua
 
-    local data = store.load("settings", { ttl_seconds = 3600 })
+    local data, err = store.load("settings", { ttl_seconds = 3600 })
 <
 ------------------------------------------------------------------------------
 project.clear({key}, {opts})                    *lib.nvim-store-project.clear*
@@ -83,8 +89,9 @@ Remove the stored value for `key` in the current project. Returns `ok`. >lua
 ------------------------------------------------------------------------------
 project.stats({key}, {opts})                    *lib.nvim-store-project.stats*
 
-Report on-disk state for `key` without decoding the full payload — same
-shape as `lib.nvim.cache.disk`'s `stats`. >lua
+Report on-disk state for `key` without returning the payload — same shape
+as `lib.nvim.cache.disk`'s `stats` (the file is still decoded, to read
+`saved_at`). >lua
 
     local st = store.stats("settings")
     -- { exists, saved_at, age_seconds, size_bytes }
