@@ -164,7 +164,7 @@ function M.who(path, cb, opts)
     end)
   )
   if not started then
-    cb(nil, "PowerShell could not be started: " .. tostring(why))
+    cb(nil, "PowerShell could not be started: " .. require("lib.nvim.cross.executable.plain")(why))
   end
 end
 

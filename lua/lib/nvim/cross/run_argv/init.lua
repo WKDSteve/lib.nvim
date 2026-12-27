@@ -86,7 +86,6 @@ local MAX_STDERR = 64 * 1024
 --- reaped before it reports the timeout itself.
 local GRACE_MS = 1500
 
----@type string|nil
 ---@internal
 --- `cross.executable.argv`, and `cmd` as it is where that module is a stand-in without it (a spec of a consumer).
 ---@param cmd string[]
@@ -99,6 +98,7 @@ local function located(cmd, opts)
   return executable.argv(cmd, opts)
 end
 
+---@type string|nil
 local taskkill_path
 
 ---@internal
