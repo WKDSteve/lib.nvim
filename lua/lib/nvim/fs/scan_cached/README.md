@@ -68,6 +68,7 @@ the same from a caller's perspective.
 
 ## Notes
 
+* A relative root is cached per working directory.
 * The cache key is root + `kind` + the `ignore` predicate — scanning the
   same root for `"files"` and `"dirs"`, or with and without a prune
   predicate, caches independently. The predicate is keyed by identity (a
