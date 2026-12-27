@@ -48,6 +48,7 @@ local function line_splitter(emit)
     end
     pending = pending .. chunk
     local search_from = 1
+    local first_err
     while true do
       local nl = pending:find("\n", search_from, true)
       if not nl then
@@ -59,10 +60,17 @@ local function line_splitter(emit)
       if line:sub(-1) == "\r" then
         line = line:sub(1, -2)
       end
-      emit(line)
+      -- a callback that throws costs neither the lines behind it nor brings its own line again
+      local ok, err = xpcall(emit, debug.traceback, line)
+      if not ok and first_err == nil then
+        first_err = err
+      end
       search_from = nl + 1
     end
     pending = pending:sub(search_from)
+    if first_err ~= nil then
+      error(first_err, 0)
+    end
   end
 
   local function flush()

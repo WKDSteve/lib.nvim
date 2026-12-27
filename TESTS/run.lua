@@ -207,6 +207,7 @@ local specs = {
   "async_all_spec.lua",
   "wslpath_spec.lua",
   "system_job_spec.lua",
+  "spawn_stream_throwing_line_spec.lua",
   "spawn_capture_drain_spec.lua",
   "system_job_kill_tree_spec.lua",
   "run_argv_taps_spec.lua",
