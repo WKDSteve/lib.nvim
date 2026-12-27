@@ -43,7 +43,7 @@ ceremony, not reuse.
 A Source carries provenance, not just text: >lua
 
     ---@class Lib.Harvest.Source
-    ---@field file  string|nil   absolute path, when read from disk
+    ---@field file  string|nil   absolute path (file on disk or named buffer)
     ---@field bufnr integer|nil  buffer it came from, when applicable
     ---@field lines string[]
     ---@field first integer      1-based line number of lines[1]
@@ -104,7 +104,9 @@ line.
 
 resolve({kind}, {opts})                     *lib.nvim-harvest-scope-resolve*
 
-    Resolve {kind} into sources. Returns `sources, err`. >lua
+    Resolve {kind} into sources. {kind} defaults to "buffer"; "%" means the
+    same. Returns `sources, err`. For a directory that could not be read in
+    full, `err` is set and `sources` still holds what was reachable. >lua
 
         scope.resolve("buffer")
         scope.resolve("range", { line1 = 10, line2 = 20 })
@@ -113,9 +115,9 @@ resolve({kind}, {opts})                     *lib.nvim-harvest-scope-resolve*
 <
 resolve_token({token}, {opts})        *lib.nvim-harvest-scope-resolve_token*
 
-    Treat a free-form token the way a user command receives it: "" and "%"
-    mean the current buffer, "cwd"/"buffers"/"range" mean themselves, and
-    anything else is taken as a path. Returns `sources, err`.
+    Treat a free-form token the way a user command receives it: nil, "" and
+    "%" mean the current buffer, "buffer"/"buffers"/"cwd"/"range" mean
+    themselves, and anything else is taken as a path. Returns `sources, err`.
 
 ==============================================================================
 4. RENDER                                          *lib.nvim-harvest-render*
@@ -162,7 +164,8 @@ file({text}, {path})                             *lib.nvim-harvest-sink-file*
 scratch({text}, {opts})                       *lib.nvim-harvest-sink-scratch*
 
     Show {text} in a throwaway scratch buffer. {opts}: `title`, `filetype`
-    (default "markdown"), `split` ("split"|"vsplit"|"tab"|"current").
+    (default "markdown"), `split` ("split"|"vsplit"|"tab"|"current", default
+    "split"). `title` is used as the buffer name. Returns the buffer number.
 
     The buffer is `buflisted = false` + `bufhidden = wipe` on purpose: a
     results view is not a document, so it stays out of |:ls|, out of buffer
@@ -171,8 +174,9 @@ scratch({text}, {opts})                       *lib.nvim-harvest-sink-scratch*
 select({items}, {opts}, {on_choose})           *lib.nvim-harvest-sink-select*
 
     Present {items} and call `on_choose(item, idx)` with the pick. {opts}:
-    `prompt`, `format`. Prefers |lib.nvim-kit| `select`, falling back to
-    |vim.ui.select()|.
+    `prompt` (default "Select"), `format` (default |tostring()|). Prefers
+    |lib.nvim-kit| `select`, falling back to |vim.ui.select()|. Does nothing
+    when {items} is empty; `on_choose` is not called on cancel.
 
 ==============================================================================
 6. EMIT                                              *lib.nvim-harvest-emit*
@@ -181,7 +185,9 @@ emit({text}, {out}, {opts})
 
     Send {text} to the sink named by {out}. The one convenience offered,
     because mapping a user-supplied `out=` token to a sink is the part that
-    would otherwise be copy-pasted verbatim. Returns `ok, err`. >lua
+    would otherwise be copy-pasted verbatim. {out} defaults to "buffer";
+    {opts} also carries the `scratch` options. Returns `ok, err`; an empty
+    {text} is refused. >lua
 
         harvest.emit(text, "clipboard")
         harvest.emit(text, "file:/tmp/out.md")
