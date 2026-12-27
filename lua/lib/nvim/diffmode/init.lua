@@ -89,20 +89,32 @@ local function win_valid(win)
   return type(win) == "number" and api.nvim_win_is_valid(win)
 end
 
----Open `buf` in a new split of the current window and answer that window, or nil when it could not be done.
+---Open `buf` in a new split of the current window and answer that window, or nil when it could not be done. Then no
+---window is left behind, and none shows another buffer than before.
 ---@param cmd "split"|"vsplit"
 ---@param buf integer
 ---@return integer|nil
 local function split_into(cmd, buf)
+  -- Two commands: after `silent! split | buffer N` a split that failed (E36, no room) goes unnoticed, and the buffer
+  -- replaces the one in the window at hand, which may be the user's.
+  local before = {}
+  for _, w in ipairs(api.nvim_list_wins()) do
+    before[w] = true
+  end
   -- `rightbelow`: the order of the windows must not depend on the user's 'splitright'/'splitbelow'
-  if not pcall(vim.cmd, ("silent! rightbelow %s | buffer %d"):format(cmd, buf)) then
+  if not pcall(vim.cmd, "silent rightbelow " .. cmd) then
     return nil
   end
   local win = api.nvim_get_current_win()
-  if not win_valid(win) or api.nvim_win_get_buf(win) ~= buf then
+  if before[win] then
     return nil
   end
-  return win
+  pcall(vim.cmd, ("silent! buffer %d"):format(buf))
+  if win_valid(win) and api.nvim_win_get_buf(win) == buf then
+    return win
+  end
+  pcall(api.nvim_win_close, win, true)
+  return nil
 end
 
 ---@param wins integer[]
@@ -146,9 +158,13 @@ function M.open_n_way(bufs, view, opts)
   local cmd = (view == "split") and "split" or "vsplit"
   local windows, opened = {}, {}
   local start_tab
+  local start_win = api.nvim_get_current_win()
 
   local function unwind(message)
     close_all(opened)
+    if win_valid(start_win) then
+      api.nvim_set_current_win(start_win)
+    end
     if start_tab and api.nvim_tabpage_is_valid(start_tab) then
       pcall(api.nvim_set_current_tabpage, start_tab)
     end
