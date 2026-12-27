@@ -26,8 +26,9 @@ CONTENTS                                          *lib.nvim-patterns-contents*
 2. STAGES                                           *lib.nvim-patterns-stages*
 
   reuse   lib.nvim already has the pattern as a feature module (9).
-  impl    small tested reference implementation (26).
-  idea    rarely useful in Lua, kept as a documented reference (8).
+  impl    small tested reference implementation with a consumer (3).
+  idea    rarely useful in Lua or no consumer yet; still implemented
+          minimally and kept as a reference (31).
 
 ==============================================================================
 3. CREATIONAL (GOF)                             *lib.nvim-patterns-creational*
@@ -43,7 +44,7 @@ abstract_factory                          *lib.nvim-patterns-abstract_factory*
   README: lua/lib/lua/patterns/abstract_factory/README.md
 
 builder                                            *lib.nvim-patterns-builder*
-  Stage: impl    Module: lib.lua.patterns.builder
+  Stage: idea    Module: lib.lua.patterns.builder
   See also: lib.nvim.bindings.usercmd.composer (fluent builder)
   Chained setters that collect options and a final `build()` that validates
   once.
@@ -54,7 +55,7 @@ builder                                            *lib.nvim-patterns-builder*
   README: lua/lib/lua/patterns/builder/README.md
 
 factory_method                              *lib.nvim-patterns-factory_method*
-  Stage: impl    Module: lib.lua.patterns.factory_method
+  Stage: idea    Module: lib.lua.patterns.factory_method
   A `new(kind, ...)` that picks the constructor from a table instead of an
   if/elseif chain.
   Usage: >lua
@@ -64,7 +65,7 @@ factory_method                              *lib.nvim-patterns-factory_method*
   README: lua/lib/lua/patterns/factory_method/README.md
 
 prototype                                        *lib.nvim-patterns-prototype*
-  Stage: impl    Module: lib.lua.patterns.prototype
+  Stage: idea    Module: lib.lua.patterns.prototype
   See also: lib.lua.class (extend)
   Create objects by cloning a template (`vim.deepcopy`, `setmetatable({},
   {__index = proto})`).
@@ -75,9 +76,10 @@ prototype                                        *lib.nvim-patterns-prototype*
   README: lua/lib/lua/patterns/prototype/README.md
 
 singleton                                        *lib.nvim-patterns-singleton*
-  Stage: impl    Module: lib.lua.patterns.singleton
+  Stage: idea    Module: lib.lua.patterns.singleton
   In Lua a module table already is the singleton (`local M = {}`); this module
-  only adds a lazy `once()` holder.
+  only adds a lazy holder: `new(factory)` with `get()`, `is_created()` and
+  `reset()`.
   Usage: >lua
 
       local m = require("lib.lua.patterns.singleton")
@@ -88,7 +90,7 @@ singleton                                        *lib.nvim-patterns-singleton*
 4. STRUCTURAL (GOF)                             *lib.nvim-patterns-structural*
 
 adapter                                            *lib.nvim-patterns-adapter*
-  Stage: impl    Module: lib.lua.patterns.adapter
+  Stage: idea    Module: lib.lua.patterns.adapter
   Wrap a foreign API into the interface the caller expects (explorer
   providers, picker backends).
   Usage: >lua
@@ -118,7 +120,7 @@ composite                                        *lib.nvim-patterns-composite*
   README: lua/lib/lua/patterns/composite/README.md
 
 decorator                                        *lib.nvim-patterns-decorator*
-  Stage: impl    Module: lib.lua.patterns.decorator
+  Stage: idea    Module: lib.lua.patterns.decorator
   See also: lib.strategies.telemetry_wrap
   Wrap a function or object to add behaviour (timing, logging, guards) without
   changing its API.
@@ -129,7 +131,7 @@ decorator                                        *lib.nvim-patterns-decorator*
   README: lua/lib/lua/patterns/decorator/README.md
 
 facade                                              *lib.nvim-patterns-facade*
-  Stage: impl    Module: lib.lua.patterns.facade
+  Stage: idea    Module: lib.lua.patterns.facade
   See also: lib.strategies.eager (the lib aggregator)
   One small module API in front of several submodules; the helper re-exports
   lazily.
@@ -158,7 +160,7 @@ proxy                                                *lib.nvim-patterns-proxy*
 5. BEHAVIORAL (GOF)                             *lib.nvim-patterns-behavioral*
 
 chain_of_responsibility            *lib.nvim-patterns-chain_of_responsibility*
-  Stage: impl    Module: lib.lua.patterns.chain_of_responsibility
+  Stage: idea    Module: lib.lua.patterns.chain_of_responsibility
   See also: lib.nvim.bindings.autocmd.dispatcher
   An ordered list of handlers; the first one that claims the request ends the
   chain.
@@ -169,10 +171,10 @@ chain_of_responsibility            *lib.nvim-patterns-chain_of_responsibility*
   README: lua/lib/lua/patterns/chain_of_responsibility/README.md
 
 command                                            *lib.nvim-patterns-command*
-  Stage: impl    Module: lib.lua.patterns.command
+  Stage: idea    Module: lib.lua.patterns.command
   See also: lib.nvim.bindings.usercmd.composer
-  An action as data (`do`/`undo`, name, args) so it can be queued, logged or
-  undone.
+  An action as data (`{ name, run, undo }`) executed through a history with
+  undo and redo.
   Usage: >lua
 
       local m = require("lib.lua.patterns.command")
@@ -191,7 +193,7 @@ interpreter                                    *lib.nvim-patterns-interpreter*
   README: lua/lib/lua/patterns/interpreter/README.md
 
 iterator                                          *lib.nvim-patterns-iterator*
-  Stage: impl    Module: lib.lua.patterns.iterator
+  Stage: idea    Module: lib.lua.patterns.iterator
   Walk a structure without exposing it: stateful `next()` objects and
   stateless `for` iterators.
   Usage: >lua
@@ -201,7 +203,7 @@ iterator                                          *lib.nvim-patterns-iterator*
   README: lua/lib/lua/patterns/iterator/README.md
 
 mediator                                          *lib.nvim-patterns-mediator*
-  Stage: impl    Module: lib.lua.patterns.mediator
+  Stage: idea    Module: lib.lua.patterns.mediator
   See also: lib.nvim.bindings.autocmd.dispatcher
   Components talk to one coordinator instead of to each other.
   Usage: >lua
@@ -220,7 +222,7 @@ observer                                          *lib.nvim-patterns-observer*
   Subscribers are notified on change; `on()` returns the unsubscribe function.
 
 state                                                *lib.nvim-patterns-state*
-  Stage: impl    Module: lib.lua.patterns.state
+  Stage: idea    Module: lib.lua.patterns.state
   Behaviour switches with the current state object (a table of handlers per
   state).
   Usage: >lua
@@ -230,7 +232,7 @@ state                                                *lib.nvim-patterns-state*
   README: lua/lib/lua/patterns/state/README.md
 
 strategy                                          *lib.nvim-patterns-strategy*
-  Stage: impl    Module: lib.lua.patterns.strategy
+  Stage: idea    Module: lib.lua.patterns.strategy
   See also: lib.strategies
   Interchangeable algorithms behind one call; in Lua usually a function table
   with a fallback.
@@ -241,7 +243,7 @@ strategy                                          *lib.nvim-patterns-strategy*
   README: lua/lib/lua/patterns/strategy/README.md
 
 template_method                            *lib.nvim-patterns-template_method*
-  Stage: impl    Module: lib.lua.patterns.template_method
+  Stage: idea    Module: lib.lua.patterns.template_method
   See also: lib.lua.class
   A fixed skeleton whose steps are overridable hooks.
   Usage: >lua
@@ -269,7 +271,7 @@ registry                                          *lib.nvim-patterns-registry*
   order.
 
 dependency_injection                  *lib.nvim-patterns-dependency_injection*
-  Stage: impl    Module: lib.lua.patterns.dependency_injection
+  Stage: idea    Module: lib.lua.patterns.dependency_injection
   Pass collaborators in (constructor/`opts`) instead of requiring them inside;
   makes fakes trivial in tests.
   Usage: >lua
@@ -279,7 +281,7 @@ dependency_injection                  *lib.nvim-patterns-dependency_injection*
   README: lua/lib/lua/patterns/dependency_injection/README.md
 
 event_bus                                        *lib.nvim-patterns-event_bus*
-  Stage: impl    Module: lib.lua.patterns.event_bus
+  Stage: idea    Module: lib.lua.patterns.event_bus
   See also: lib.nvim.hooks
   Pure-Lua publish/subscribe on named topics, without the editor.
   Usage: >lua
@@ -289,7 +291,7 @@ event_bus                                        *lib.nvim-patterns-event_bus*
   README: lua/lib/lua/patterns/event_bus/README.md
 
 middleware                                      *lib.nvim-patterns-middleware*
-  Stage: impl    Module: lib.lua.patterns.middleware
+  Stage: idea    Module: lib.lua.patterns.middleware
   A stage list where each stage gets `(ctx, next)`; request/response
   pipelines.
   Usage: >lua
@@ -301,7 +303,7 @@ middleware                                      *lib.nvim-patterns-middleware*
 repository                                      *lib.nvim-patterns-repository*
   Stage: idea    Module: lib.lua.patterns.repository
   See also: lib.nvim.store
-  Hide storage behind a collection-like API (`get`/`put`/`find`/`delete`).
+  Hide storage behind a collection-like API (`get`/`save`/`find`/`remove`).
   Usage: >lua
 
       local m = require("lib.lua.patterns.repository")
@@ -317,7 +319,7 @@ null_object                                    *lib.nvim-patterns-null_object*
   A do-nothing stand-in instead of `nil` checks.
 
 object_pool                                    *lib.nvim-patterns-object_pool*
-  Stage: impl    Module: lib.lua.patterns.object_pool
+  Stage: idea    Module: lib.lua.patterns.object_pool
   Reuse expensive objects (scratch buffers, timers) via acquire/release.
   Usage: >lua
 
@@ -344,7 +346,7 @@ throttle                                          *lib.nvim-patterns-throttle*
   README: lua/lib/nvim/patterns/throttle/README.md
 
 circuit_breaker                            *lib.nvim-patterns-circuit_breaker*
-  Stage: impl    Module: lib.lua.patterns.circuit_breaker
+  Stage: idea    Module: lib.lua.patterns.circuit_breaker
   After N failures stop calling for a while (closed/open/half-open).
   Usage: >lua
 
@@ -367,7 +369,7 @@ cache_aside                                    *lib.nvim-patterns-cache_aside*
   Look in the cache first, compute and store on a miss.
 
 specification                                *lib.nvim-patterns-specification*
-  Stage: impl    Module: lib.lua.patterns.specification
+  Stage: idea    Module: lib.lua.patterns.specification
   Rules as composable predicates (`and_`, `or_`, `not_`).
   Usage: >lua
 
@@ -376,9 +378,10 @@ specification                                *lib.nvim-patterns-specification*
   README: lua/lib/lua/patterns/specification/README.md
 
 result                                              *lib.nvim-patterns-result*
-  Stage: impl    Module: lib.lua.patterns.result
+  Stage: idea    Module: lib.lua.patterns.result
   See also: lib.lua.error
-  Errors as values: `ok, err` pairs with helpers (`map`, `unwrap_or`).
+  Errors as values: result objects (`ok(v)` / `err(e)`) with `map`,
+  `and_then`, `unwrap_or`; `from_pair`/`to_pair` convert `value, err`.
   Usage: >lua
 
       local m = require("lib.lua.patterns.result")
@@ -386,7 +389,7 @@ result                                              *lib.nvim-patterns-result*
   README: lua/lib/lua/patterns/result/README.md
 
 reducer                                            *lib.nvim-patterns-reducer*
-  Stage: impl    Module: lib.lua.patterns.reducer
+  Stage: idea    Module: lib.lua.patterns.reducer
   State = reduce(state, action); the Elm/MVU architecture for UI state.
   Usage: >lua
 
@@ -395,7 +398,7 @@ reducer                                            *lib.nvim-patterns-reducer*
   README: lua/lib/lua/patterns/reducer/README.md
 
 state_machine                                *lib.nvim-patterns-state_machine*
-  Stage: impl    Module: lib.lua.patterns.state_machine
+  Stage: idea    Module: lib.lua.patterns.state_machine
   Declared states and transitions with guards; a table-driven cousin of State.
   Usage: >lua
 
