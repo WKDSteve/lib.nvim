@@ -760,7 +760,7 @@ kit.create_on_missing({
 })
 ```
 
-`c` is Cancel. A share (`\\\\server\\share`) that cannot be reached is not asked about: the result is `error`, and
+`c` is Cancel. A share (`\\server\share`) that cannot be reached is not asked about: the result is `error`, and
 nothing is made on the local drive.
 
 - **filetree.nvim is optional.** The button is offered only when filetree.nvim is loaded *and*
