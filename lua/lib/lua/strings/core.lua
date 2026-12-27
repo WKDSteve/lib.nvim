@@ -291,18 +291,15 @@ function S.is_empty_or_space(s)
   return s:find("%S") == nil
 end
 
----Count lines in a string
+---Count lines in a string, blank ones included. A final newline ends the last line and starts no new one.
 ---@param s string
 ---@return integer
 function S.count_lines(s)
   if s == "" then
     return 0
   end
-  local count = 0
-  for _ in s:gmatch("[^\n]+") do
-    count = count + 1
-  end
-  return count
+  local _, newlines = s:gsub("\n", "")
+  return s:sub(-1) == "\n" and newlines or newlines + 1
 end
 
 ---`s` with every NUL byte replaced by an SOH (`"\1"`), for text that is about to go through a
