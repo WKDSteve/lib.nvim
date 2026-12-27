@@ -163,7 +163,9 @@ local function config_line_max()
   end
   -- "-q": without the user's curlrc. In a fast event `wait` may raise; then the smallest limit holds.
   local ran, obj = pcall(function()
-    return vim.system(executable.argv({ "curl", "-q", "--version" }), { text = true }):wait(5000)
+    return require("lib.nvim.cross.executable.start")
+      .system(executable.argv({ "curl", "-q", "--version" }), { text = true })
+      :wait(5000)
   end)
   local major, minor = (ran and obj.stdout or ""):match("^curl (%d+)%.(%d+)")
   if not major then
@@ -540,7 +542,7 @@ function M.fetch_raw(url, opts, cb)
 
   local argv, stdin = build_argv(url, opts, true)
 
-  return vim.system(
+  return require("lib.nvim.cross.executable.start").system(
     executable.argv(argv),
     { text = true, stdin = stdin, timeout = opts.timeout_ms },
     function(obj)
@@ -581,8 +583,9 @@ function M.fetch_raw_blocking(url, opts)
 
   local argv, stdin = build_argv(url, opts, true)
 
-  local obj =
-    vim.system(executable.argv(argv), { text = true, stdin = stdin }):wait(opts.timeout_ms)
+  local obj = require("lib.nvim.cross.executable.start")
+    .system(executable.argv(argv), { text = true, stdin = stdin })
+    :wait(opts.timeout_ms)
   if failed(obj) then
     return false, failure_message(obj), obj
   end
@@ -606,7 +609,7 @@ function M.fetch_json(url, opts, cb)
 
   local argv, stdin = build_argv(url, opts)
 
-  return vim.system(
+  return require("lib.nvim.cross.executable.start").system(
     executable.argv(argv),
     { text = true, stdin = stdin, timeout = opts.timeout_ms },
     function(obj)
@@ -634,8 +637,9 @@ function M.fetch_json_blocking(url, opts)
 
   local argv, stdin = build_argv(url, opts)
 
-  local obj =
-    vim.system(executable.argv(argv), { text = true, stdin = stdin }):wait(opts.timeout_ms)
+  local obj = require("lib.nvim.cross.executable.start")
+    .system(executable.argv(argv), { text = true, stdin = stdin })
+    :wait(opts.timeout_ms)
   local ok, data_or_err = decode_result(obj)
   return ok, data_or_err, obj
 end
@@ -731,7 +735,7 @@ function M.download(url, dest_path, opts, cb)
   local argv, stdin = build_argv(url, opts, false, dest_path)
 
   local stop_watch, exceeded
-  local proc = vim.system(
+  local proc = require("lib.nvim.cross.executable.start").system(
     executable.argv(argv),
     { text = true, stdin = stdin, timeout = opts.timeout_ms or nil },
     function(obj)
@@ -778,7 +782,7 @@ function M.download_blocking(url, dest_path, opts)
   local argv, stdin = build_argv(url, opts, false, dest_path)
 
   local timeout = opts.timeout_ms or nil
-  local obj = vim
+  local obj = require("lib.nvim.cross.executable.start")
     .system(executable.argv(argv), { text = true, stdin = stdin, timeout = timeout })
     :wait(timeout)
   -- (no watcher while blocked: the size is checked afterwards, the timeout is what bounds the wait)
@@ -1150,7 +1154,7 @@ function M.fetch_stream(url, opts, handlers)
     end
   end
 
-  return vim.system(
+  return require("lib.nvim.cross.executable.start").system(
     executable.argv(argv),
     { text = true, stdin = stdin, timeout = opts.timeout_ms, stdout = on_stdout },
     function(obj)

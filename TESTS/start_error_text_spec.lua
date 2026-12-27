@@ -23,6 +23,14 @@ return function(H)
   )
   assert(not tostring(err):find("not on PATH", 1, true), tostring(err))
 
+  local start = require("lib.nvim.cross.executable.start")
+  for _, name in ipairs({ "system", "jobstart" }) do
+    local started, raised = pcall(start[name], { argv0(missing) })
+    eq(started, false, name .. " raises")
+    assert(tostring(raised):find(missing, 1, true), tostring(raised))
+    assert(not tostring(raised):find("not on PATH", 1, true), tostring(raised))
+  end
+
   local saved = package.loaded["lib.nvim.cross.executable"]
   package.loaded["lib.nvim.cross.executable"] = { path = function() end, exists = function() end }
   package.loaded["lib.nvim.cross.run_argv"] = nil

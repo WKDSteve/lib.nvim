@@ -135,7 +135,9 @@ function M.probe_ok(tool)
   local key = table.concat(argv, "\0")
   if probe_memo[key] == nil then
     local ok, res = pcall(function()
-      return vim.system(executable.argv(argv), { text = true }):wait(5000)
+      return require("lib.nvim.cross.executable.start")
+        .system(executable.argv(argv), { text = true })
+        :wait(5000)
     end)
     probe_memo[key] = ok and res ~= nil and res.code == 0
   end

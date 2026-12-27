@@ -425,41 +425,45 @@ function M.grep(opts)
       items = function(emit)
         local buffered = ""
         local shown = 0
-        proc = vim.system(require("lib.nvim.cross.executable").argv(argv), {
-          text = true,
-          stdout = function(_, data)
-            if not data then
-              return
-            end
-            buffered = buffered .. data
-            local batch = {}
-            -- the rest is cut off once, after the last line: cutting it per line copies a chunk of a
-            -- thousand lines some five hundred times over
-            local from = 1
-            while true do
-              local nl = buffered:find("\n", from, true)
-              if not nl then
-                break
+        proc = require("lib.nvim.cross.executable.start").system(
+          require("lib.nvim.cross.executable").argv(argv),
+          {
+            text = true,
+            stdout = function(_, data)
+              if not data then
+                return
               end
-              local item = parse_vimgrep((buffered:sub(from, nl - 1):gsub("\r$", "")))
-              from = nl + 1
-              if item and shown < 5000 then
-                shown = shown + 1
-                batch[#batch + 1] = item
+              buffered = buffered .. data
+              local batch = {}
+              -- the rest is cut off once, after the last line: cutting it per line copies a chunk of a
+              -- thousand lines some five hundred times over
+              local from = 1
+              while true do
+                local nl = buffered:find("\n", from, true)
+                if not nl then
+                  break
+                end
+                local item = parse_vimgrep((buffered:sub(from, nl - 1):gsub("\r$", "")))
+                from = nl + 1
+                if item and shown < 5000 then
+                  shown = shown + 1
+                  batch[#batch + 1] = item
+                end
               end
-            end
-            buffered = buffered:sub(from)
-            if #batch > 0 then
-              vim.schedule(function()
-                emit(batch)
-              end)
-            end
-          end,
-        }, function()
-          vim.schedule(function()
-            emit({}, true)
-          end)
-        end)
+              buffered = buffered:sub(from)
+              if #batch > 0 then
+                vim.schedule(function()
+                  emit(batch)
+                end)
+              end
+            end,
+          },
+          function()
+            vim.schedule(function()
+              emit({}, true)
+            end)
+          end
+        )
         return function()
           pcall(proc.kill, proc, 15)
         end

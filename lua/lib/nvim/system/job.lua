@@ -157,7 +157,7 @@ function M.start(opts)
   if opts.kill_tree then
     return start_tree(opts)
   end
-  return vim.system(executable.argv(build_cmd(opts)), {
+  return require("lib.nvim.cross.executable.start").system(executable.argv(build_cmd(opts)), {
     stdout = lines.buffered(opts.on_stdout),
     stderr = lines.buffered(opts.on_stderr),
   })
@@ -169,7 +169,7 @@ end
 ---@param opts Lib.System.Job.Opts
 ---@return vim.SystemCompleted
 function M.start_blocking(opts)
-  return vim
+  return require("lib.nvim.cross.executable.start")
     .system(
       executable.argv(build_cmd(opts)),
       { text = true, timeout = opts.timeout_ms, stdin = opts.stdin }

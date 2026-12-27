@@ -178,7 +178,9 @@ function M.save(path, opts)
 
   local run = opts and opts.system
     or function(cmd, o)
-      return vim.system(executable.argv(cmd), o):wait(o.timeout)
+      return require("lib.nvim.cross.executable.start")
+        .system(executable.argv(cmd), o)
+        :wait(o.timeout)
     end
   local ran, res = pcall(run, spec.cmd, system_opts(opts))
   if not ran or type(res) ~= "table" then

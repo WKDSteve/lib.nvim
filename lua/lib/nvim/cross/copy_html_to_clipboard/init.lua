@@ -234,7 +234,13 @@ function M.copy(html, text, on_done)
     end
   )
   if not started then
-    finish(false, ("could not start %s: %s"):format(plan.argv[1], tostring(err)))
+    finish(
+      false,
+      ("could not start %s: %s"):format(
+        plan.argv[1],
+        require("lib.nvim.cross.executable.plain")(err)
+      )
+    )
   end
 end
 

@@ -34,7 +34,7 @@ function M.powershell_profile()
     notify.error("PowershellProfile: powershell not available on this system")
     return
   end
-  local res = vim
+  local res = require("lib.nvim.cross.executable.start")
     .system(
       executable.argv({ "powershell", "-NoProfile", "-Command", "[Console]::Write($PROFILE)" }),
       { text = true }

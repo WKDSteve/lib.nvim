@@ -199,11 +199,14 @@ return function(target, opts)
   end
 
   if opts.on_exit then
-    local jid = vim.fn.jobstart(require("lib.nvim.cross.executable").argv(cmd), {
-      on_exit = function(_, code)
-        opts.on_exit(code)
-      end,
-    })
+    local jid = require("lib.nvim.cross.executable.start").jobstart(
+      require("lib.nvim.cross.executable").argv(cmd),
+      {
+        on_exit = function(_, code)
+          opts.on_exit(code)
+        end,
+      }
+    )
     if jid <= 0 then
       return false, "jobstart failed"
     end

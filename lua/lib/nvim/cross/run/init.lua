@@ -111,7 +111,7 @@ function M.run(cmd, cb, opts)
   end
 
   if vim.system then
-    vim.system(
+    require("lib.nvim.cross.executable.start").system(
       executable.argv(M.argv(cmd), { env = env }),
       { text = true, env = env },
       function(obj)
@@ -161,8 +161,9 @@ function M.run_blocking(cmd, opts)
     return { code = -1, signal = 0, stdout = "", stderr = env_err }
   end
   if vim.system then
-    local obj =
-      vim.system(executable.argv(M.argv(cmd), { env = env }), { text = true, env = env }):wait()
+    local obj = require("lib.nvim.cross.executable.start")
+      .system(executable.argv(M.argv(cmd), { env = env }), { text = true, env = env })
+      :wait()
     return {
       code = exit_code(obj.code or 1, obj.signal),
       signal = obj.signal or 0,
@@ -239,7 +240,8 @@ function M.run_detached(argv, opts)
   local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
 
   if is_windows or is_wsl then
-    local jid = vim.fn.jobstart(executable.argv(argv), { detach = true })
+    local jid =
+      require("lib.nvim.cross.executable.start").jobstart(executable.argv(argv), { detach = true })
     if jid <= 0 then
       return false, "jobstart failed"
     end
@@ -256,7 +258,8 @@ function M.run_detached(argv, opts)
     return true, nil
   end
 
-  local jid = vim.fn.jobstart(executable.argv(argv), { detach = true })
+  local jid =
+    require("lib.nvim.cross.executable.start").jobstart(executable.argv(argv), { detach = true })
   if jid <= 0 then
     return false, "jobstart failed"
   end

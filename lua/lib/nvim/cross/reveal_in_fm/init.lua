@@ -161,7 +161,7 @@ local function spawn_helper(argv, not_run)
   -- Neovim < 0.10. The handlers are load-bearing: they are what makes
   -- jobstart set up the pipes the child needs.
   local stdout, stderr = {}, {}
-  local jid = vim.fn.jobstart(executable.argv(argv), {
+  local jid = require("lib.nvim.cross.executable.start").jobstart(executable.argv(argv), {
     stdout_buffered = true,
     stderr_buffered = true,
     on_stdout = function(_, data)

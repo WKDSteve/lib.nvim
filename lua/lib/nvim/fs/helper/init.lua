@@ -395,7 +395,12 @@ local function start()
     end,
   })
   if not ok or type(result) ~= "number" or result <= 0 then
-    lose(("could not be started (%s): %s"):format(exe, tostring(result)))
+    lose(
+      ("could not be started (%s): %s"):format(
+        exe,
+        require("lib.nvim.cross.executable.plain")(result)
+      )
+    )
     return nil
   end
   chan = result

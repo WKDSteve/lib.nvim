@@ -621,7 +621,11 @@ end
 ---@param on_exit? fun(res: table)
 ---@return table job  The `vim.system` object.
 local function spawn(cmd, sys_opts, on_exit)
-  local job = vim.system(located(cmd, { env = sys_opts.env }), sys_opts, on_exit)
+  local job = require("lib.nvim.cross.executable.start").system(
+    located(cmd, { env = sys_opts.env }),
+    sys_opts,
+    on_exit
+  )
   if sys_opts.detach then
     OWN_GROUP[job] = true
   end
@@ -649,7 +653,9 @@ function M.run_blocking(cmd, input)
     -- it so that case returns (false, err) like every other failure here,
     -- instead of an uncaught error escaping to the caller.
     local ok, res = pcall(function()
-      return vim.system(located(cmd), { text = true, stdin = input }):wait()
+      return require("lib.nvim.cross.executable.start")
+        .system(located(cmd), { text = true, stdin = input })
+        :wait()
     end)
     if not ok then
       return false, require("lib.nvim.cross.executable.plain")(res)

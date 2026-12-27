@@ -313,7 +313,9 @@ function M.new(cfg)
     end
     local wait_ms = git_wait()
     local ok, res = pcall(function()
-      return vim.system(executable.argv(git_argv()), git_opts({})):wait(wait_ms)
+      return require("lib.nvim.cross.executable.start")
+        .system(executable.argv(git_argv()), git_opts({}))
+        :wait(wait_ms)
     end)
     return git_settle(ok, res)
   end

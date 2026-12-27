@@ -134,7 +134,7 @@ local function run_with_stdin(argv, text)
   local ok, obj = pcall(function()
     -- No output pipes: `wl-copy`, `xclip` and `xsel` leave a child behind that keeps the selection and
     -- would hold them open, and `wait()` returns only once they are closed.
-    return vim
+    return require("lib.nvim.cross.executable.start")
       .system(executable.argv(argv), { stdin = text, stdout = false, stderr = false })
       :wait()
   end)
