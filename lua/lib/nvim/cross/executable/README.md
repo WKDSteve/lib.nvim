@@ -17,6 +17,9 @@ executable.mason_bin("stylua")       --> stdpath("data")/mason/bin/stylua[.cmd],
 executable.clear()                   --> drop every memoized lookup (and the $PATH index)
 executable.clear("rg")               --> drop the memoized lookup for "rg" only
 executable.warm()                    --> build the $PATH index in the background now (Windows)
+executable.program("git")            --> what may be started for "git", or nil (see below)
+executable.argv({ "git", "status" }) --> the argv for the call that starts it
+executable.installed("pwsh")         --> vim.fn.executable == 1, a file of the current folder alone not counted
 ```
 
 `mason_bin` appends a `.cmd` suffix on native Windows (matching how Mason
@@ -27,6 +30,35 @@ else `nil`.
 a session isn't noticed until the cache is dropped. Call `clear()` after
 installing something, or `clear(name)` for a single entry; anything checking
 for a tool it just installed itself should clear that name first.
+## Starting a program: never one of the current folder
+
+Windows looks for a bare program name in the current folder before $PATH, and Neovim's own lookup does the same
+(`exepath`, `jobstart`, `vim.system`; with `'shell'` set to cmd.exe, the default there). A cloned project that holds a
+`git.exe` or a `pwsh.bat` has it started in place of the installed one. Every start in lib.nvim therefore goes through
+this module; a plugin that starts a program itself does the same:
+
+```lua
+vim.system(executable.argv({ "git", "status" }), { cwd = dir })
+vim.fn.jobstart(executable.argv(argv), job_opts)
+uv.spawn(executable.argv0("git", { uv = true, env = env }), options, on_exit)
+```
+
+- `program(name, opts?)`: on Windows the full path of the program in an absolute folder of $PATH (a relative entry
+  such as `.` is left out), or nil. A name with a separator, and every name on another system, is returned as it is.
+  The lookup is that of `vim.system` / `jobstart` ($PATHEXT, then what libuv finds, which includes the app execution
+  aliases); `opts.env` adds the $PATH of the child. `opts.uv` is the lookup of `uv.spawn`: `.com` / `.exe` only, on the
+  child's $PATH when `env` names one.
+- `argv0(name, opts?)`: the same, and for a name nothing answers a path that can never exist
+  (`C:\<not on PATH>\name`), so the start fails as that of a missing program does: `vim.system` raises `ENOENT`,
+  `jobstart` raises `E475`, `uv.spawn` returns `ENOENT`.
+- `argv(argv, opts?)`: a copy of `argv` with its program replaced by `argv0`.
+
+A file of the current folder is found only when $PATH names that folder in full. The answer is cached per name and
+$PATH (a hit costs one `fs_lstat`, "not found" is kept for 5 s), `clear(name)` drops it. Safe in a fast event.
+
+What this does not reach: the command line a shell is given (`cmd.exe /c "git status"`), where cmd.exe does the lookup
+itself. Start the program with an argv, or name it in full.
+
 ## The $PATH index (native Windows)
 
 Memoizing does not help the first lookup of each name, and a name that is not
