@@ -91,10 +91,12 @@ function M.ensure_dir(path)
 
   local uv = vim.uv or vim.loop
   -- If dir already exists, done.
-  if uv.fs_stat(dir) then
+  local stat = uv.fs_stat(dir)
+  if stat and stat.type == "directory" then
     return true
   end
 
+  -- (a file where the folder should be: mkdirp names it)
   return require("lib.nvim.fs.mkdirp")(dir)
 end
 
