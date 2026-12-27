@@ -40,10 +40,14 @@ Cross-platform: paths resolve through `stdpath("log")`; writes go through
       capture      = true,        -- flush ring on VimLeavePre
       history      = 200,         -- ring-buffer size
       redact       = { "token" }, -- context keys to scrub
+      src          = false,       -- record "file:line" of the call
+      max_depth    = 8,           -- nesting levels kept in ctx
+      max_items    = 200,         -- entries kept per table in ctx
     })
 <
-Levels accept a number (|vim.log.levels|) or a name: "trace", "debug", "info",
-"warn", "error", "off".
+Defaults: name "lib", level "debug", notify_level "warn", capture true,
+history 200, src false. Levels accept a number (|vim.log.levels|) or a name:
+"trace", "debug", "info", "warn", "error", "off".
 
 ==============================================================================
 3. LOGGING                                                *lib.nvim-logger-log*
@@ -55,16 +59,21 @@ Levels accept a number (|vim.log.levels|) or a name: "trace", "debug", "info",
     log.debug("state", function() return expensive_snapshot() end) -- thunk
     log.info("tagged", { x = 1 }, { tags = { "net" } })            -- call opts
 <
-`log.<level>(msg, ctx?, opts?)` — `ctx` is a table OR a function returning one
+`log.<level>(msg, ctx?, opts?)` (also `log.log(level, msg, ctx?, opts?)`) —
+`ctx` is a table OR a function returning one
 (the thunk is only invoked when the level is active, so expensive context is
 free when the level is off). `opts` is |lib.nvim-logger| CallOpts:
-`tags`, `to` (per-call file override), `notify` (force/suppress).
+`tags`, `to` (per-call file override), `notify` (force/suppress),
+`max_depth`, `max_items` (caps for this call's ctx).
 
 Extras: >lua
     log.once("k", "warn", "shown once")   -- log a key at most once
     local stop = log.timer("index build") -- returns stop() logging elapsed ms
     stop({ files = 42 })
     log.assert(cond, "must hold", ctx)    -- log + raise on falsy
+    log.count("cache_miss")               -- tally, no record; returns total
+    log.counters()                        -- copy of all tallies
+    log.add_sink(function(record) end)    -- extra sink; its errors are caught
 <
 
 ==============================================================================
@@ -80,12 +89,14 @@ path, so a disabled logger costs one comparison): >lua
     L.enable_tag("net")
     L.only_tags({ "cache" })      -- whitelist: keep only these tags; nil clears
     L.tags()                      -- { disabled = {...}, only = {...}|nil }
-    L.setup({ level = "info" })   -- merge into every FUTURE logger's defaults
+    L.setup({ level = "info" })   -- set the defaults of FUTURE loggers
     L.loggers()                   -- every logger created so far (the registry)
 <
 `setup(opts)` also accepts `enabled`/`min_level` shorthand for the global
-switches above; every other key becomes a new default merged into options
-passed to future `new()` calls (does not touch already-created loggers).
+switches above; every other key becomes a default for future `new()` calls
+(already-created loggers are not touched). Each call starts from the built-in
+values: what an earlier call set and this one leaves out is reset, including
+the global switches (`enabled` back on, `min_level` cleared).
 
 Per-logger: >lua
     log.set_enabled(false)
@@ -132,9 +143,11 @@ keys scrubbed).
 ==============================================================================
 7. COMMAND                                             *lib.nvim-logger-command*
 
-`:LibLogger` is installed on the first `logger.new()` call:
+`:LibLogger` is installed shortly after the first `logger.new()` call
+(scheduled); `require("lib.nvim.logger").install_command()` installs it at
+once:
 >
-    :LibLogger show [n]   open the n most recent records in a float
+    :LibLogger show [n]   the n most recent records in a float (default 50)
     :LibLogger on|off     global enable / disable
     :LibLogger level <l>  set the global min level
     :LibLogger dump       bring every logger's file up to its ring
