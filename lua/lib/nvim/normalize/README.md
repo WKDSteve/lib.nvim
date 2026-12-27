@@ -20,7 +20,7 @@ and [`utils.lua`](utils.lua) — `init.lua` just flattens both onto one table.
 
 ```lua
 normalize.to_bool("yes")            --> true    -- true/yes/on/1, false/no/off/0 (case-insensitive); nil for anything else
-normalize.to_int("3.7")             --> 3        -- math.floor, so "-3.7" gives -4
+normalize.to_int("3.7")             --> 3        -- truncates toward zero, so "-3.7" gives -3
 normalize.to_int("3.7", 0, 2)       --> 2         -- clamped into [min, max]
 normalize.to_float("1.005", nil, nil, 2)  --> 1.0   -- rounded to `precision` fractional digits
 normalize.to_string(v, allow_empty, do_trim)  -- nil unless v is a string (and non-empty unless allow_empty)

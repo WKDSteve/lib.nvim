@@ -538,6 +538,7 @@ local specs = {
   "fs_jsonl_read_error_spec.lua",
   "fs_path_ensure_dir_spec.lua",
   "fs_scan_cached_cwd_spec.lua",
+  "normalize_to_int_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.
