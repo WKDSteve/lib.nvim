@@ -119,7 +119,11 @@ local function resolved(given)
   end
   host.edit = host.edit
     or function(path)
-      return pcall(vim.cmd.edit, vim.fn.fnameescape(path))
+      -- Windows does not read a name that begins with ` & ( ) ; ^ behind a backslash separator: `/` there.
+      if require("lib.nvim.cross.platform.is_windows")() then
+        path = path:gsub("\\", "/")
+      end
+      return pcall(require("lib.nvim.buffer.open_literal"), path)
     end
   host.tier_of = host.tier_of or require("lib.lua.logview.tier").of
   host.known = host.known or NO_KNOWN

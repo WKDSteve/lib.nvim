@@ -219,6 +219,63 @@ return function(H)
       assert.equals(13, vim.api.nvim_win_get_cursor(0)[1])
     end)
 
+    it("gO opens a file whose name and folder begin with ` & ( ) ; ^", function()
+      reset()
+      local root = vim.fs.normalize(vim.fn.tempname() .. "-logview-names")
+      vim.fn.mkdir(root, "p")
+      root = vim.fs.normalize(vim.uv.fs_realpath(root), { expand_env = false })
+      local view = logview.create()
+      for i, c in ipairs({ "`", "&", "(", ")", ";", "^" }) do
+        local dir = root .. "/" .. c .. "dir" .. i
+        vim.fn.mkdir(dir, "p")
+        -- a blank, so that an escaped argument differs from the name on every system
+        local path = dir .. "/" .. c .. "name x.log"
+        vim.fn.writefile(vim.fn.readfile(FIXTURE), path)
+        vim.cmd("silent! only | enew!")
+        -- as Windows writes it: the log is known with backslashes there
+        local known = vim.fn.has("win32") == 1 and (path:gsub("/", "\\")) or path
+        local buf = view.open(doc_of.build(read(path), known))
+        vim.api.nvim_win_set_cursor(0, { line_of(buf, "POST /element/42/click"), 0 })
+        -- Windows reads no such name from a command line with a backslash in it: the file has to reach
+        -- the command as its name, not as an escaped argument.
+        local real, edited = vim.api.nvim_cmd, nil
+        H.with_patched(vim.api, "nvim_cmd", function(cmd, opts)
+          if cmd.cmd == "edit" then
+            edited = cmd.args[1]
+          end
+          return real(cmd, opts)
+        end, function()
+          press("gO")
+        end)
+        assert.equals(path, edited)
+        assert.equals(path, (vim.api.nvim_buf_get_name(0):gsub("\\", "/")))
+        assert.equals(10, vim.api.nvim_win_get_cursor(0)[1])
+      end
+      reset()
+      vim.fn.delete(root, "rf")
+    end)
+
+    it("gives :edit forward slashes on Windows", function()
+      reset()
+      local view = logview.create()
+      local real, edited = vim.api.nvim_cmd, nil
+      H.with_patched(package.loaded, "lib.nvim.cross.platform.is_windows", function()
+        return true
+      end, function()
+        H.with_patched(vim.api, "nvim_cmd", function(cmd, opts)
+          if cmd.cmd == "edit" then
+            edited = cmd.args[1] -- nothing is opened: only what the command is given counts
+            return ""
+          end
+          return real(cmd, opts)
+        end, function()
+          view.open_original("C:\\logs\\`dir\\&name.log", 1)
+        end)
+      end)
+      assert.equals("C:/logs/`dir/&name.log", edited)
+      reset()
+    end)
+
     it("shows an unknown file line by line and says so", function()
       reset()
       local view = logview.create()
