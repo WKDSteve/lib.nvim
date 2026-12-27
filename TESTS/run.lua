@@ -470,6 +470,7 @@ local specs = {
   "resolve_lib_nvim_spec.lua",
   "relpath_spec.lua",
   "config_spec.lua",
+  "parser_policy_declined_spec.lua",
   "config_merge_spec.lua",
   "config_schema_spec.lua",
   "config_new_spec.lua",
