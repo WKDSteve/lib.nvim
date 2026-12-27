@@ -877,9 +877,20 @@ end
 ---@return string|nil
 function M.relative_path(path, opts, git_cmd)
   -- the path is a name, not a pathspec: `note[12].md` answered with `note1.md`, too
-  local args =
-    { "--literal-pathspecs", "-c", "core.quotePath=false", "ls-files", "--full-name", "--", path }
-  return git_system(git_argv("read", git_cmd or "git", opts, args), { env = PATHSPEC_ENV })
+  -- `-z`: without it git C-quotes a name with a quote, a backslash or a control character, and the trim of
+  -- `git_system` would cut blanks that belong to the name.
+  local args = { "--literal-pathspecs", "ls-files", "-z", "--full-name", "--", path }
+  local argv = git_argv("read", git_cmd or "git", opts, args)
+  local ok, out = runner.blocking_captured(argv, nil, { env = PATHSPEC_ENV, binary = true })
+  if not ok or type(out) ~= "string" then
+    return nil
+  end
+  -- a folder lists every tracked file below it: one name per line, as before
+  out = out:gsub("%z$", ""):gsub("%z", "\n")
+  if out == "" then
+    return nil
+  end
+  return out
 end
 
 --- The current ref for an explicit directory: the branch name, or (detached
