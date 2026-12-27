@@ -105,6 +105,14 @@ return function(H)
     eq(cf.repo("casedesk").visibility, "private", "builtin: casedesk is marked private")
     eq(cf.repo("images").visibility, nil, "builtin: a public repo has no mark")
     ok(#cf.list({ status = "planned" }) > 0, "builtin: planned connections are there")
+
+    -- pickers asks for text through its own `pickers.ui.input`, which works without ui.nvim
+    local input = cf.get("pickers>ui")
+    eq(
+      { input.kind, input.evidence.file },
+      { "optional", "lua/pickers/ui/input.lua" },
+      "builtin: pickers does not require ui.nvim for its prompts"
+    )
   end
 
   -- ---------- queries ----------
