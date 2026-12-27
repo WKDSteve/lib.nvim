@@ -45,6 +45,8 @@ presets differ mainly in border strength: >
     double    double border
     ascii     ASCII border glyphs (terminals without good Unicode)
     menu      rounded, coloured frame (Function) -- kit.menu's default
+    dock_left rounded with a blank left edge (chip flush left)
+    hacker    ASCII box with a fixed green-on-black palette
 <
 Highlights link to standard groups (NormalFloat / FloatBorder / FloatTitle /
 PmenuSel / …) so the default look is correct in any colorscheme.
@@ -54,9 +56,9 @@ uses the groups KitOk, KitWarn, KitInfo and KitDim rather than groups of its
 own. They link to DiagnosticOk, DiagnosticWarn, DiagnosticInfo and Comment;
 a preset or an override table sets them through the hl keys ok, warn, info
 and dim (a group name or a highlight spec). The global groups follow the
-active default: setup() defines them, a new default recolours them at once,
-and a surface opened with its own theme sets them to that theme until the
-next one.
+active default: setup() defines them and a new default recolours them at
+once. A surface opened with its own theme leaves them alone and remaps them in
+its own window (winhighlight).
 
 KitHotkey (hl key hotkey, default { underline = true }) marks the key that
 picks a kit.confirm button; an override table adds to it.
@@ -87,15 +89,16 @@ A surface is one themed float plus a lifecycle handle. >lua
     s:close()
 <
 `open(opts)` accepts: lines, theme, title, title_pos, width, height, relative,
-row, col, zindex, enter, focusable, nice_quit, filetype, modifiable, wo, bo. It
-returns the handle, or nil on failure.
+row, col, zindex, enter, focusable, nice_quit, filetype, modifiable, wo, bo,
+win, anchor, modal. It returns the handle, or nil on failure. The window is
+'winfixbuf' unless `wo.winfixbuf = false`.
 
 ==============================================================================
 4. COMPONENTS                                        *lib.nvim-kit-components*
 
-`kit.popup(opts)` dispatches on `opts.type`. Implemented: note, viewer, toast,
-input, live_input, form, select, prompt, confirm, menu, picker, compare,
-progress. >lua
+`kit.popup(opts)` dispatches on `opts.type` (default "note"). Implemented:
+note, viewer, message_log, toast, input, live_input, form, sheet, select,
+prompt, picker, confirm, menu, compare, shortlist, progress. >lua
 
     kit.popup({ type = "note",  title = "Saved", message = "Wrote 3 files", timeout = 2000 })
     kit.popup({ type = "viewer", title = "Node Info",
@@ -118,8 +121,9 @@ progress. >lua
     kit.popup({ type = "prompt", question = "Delete?", answer_type = "confirm",
                 on_answer = function(yes) end })
     -- convenience aliases: kit.note / kit.viewer / kit.toast / kit.input /
-    -- kit.live_input / kit.form / kit.select / kit.prompt / kit.confirm /
-    -- kit.menu / kit.picker / kit.compare / kit.progress
+    -- kit.live_input / kit.form / kit.sheet / kit.select / kit.prompt /
+    -- kit.confirm / kit.menu / kit.picker / kit.shortlist / kit.compare /
+    -- kit.message_log / kit.progress
 <
   note    centered title + message float; optional `timeout` (ms) auto-dismiss.
   viewer  read-only info panel; auto-sized to content; q/<Esc> closes, and
@@ -181,12 +185,20 @@ progress. >lua
           images.nvim's terminal-drawn images, …), so nothing here is
           content-specific.
 
-`kit.sync(open_fn, opts, timeout_ms?)` blocks (via `vim.wait`) until an
-on_submit/on_cancel-shaped async component (input/form/live_input) resolves,
-returning its result as a plain value instead of via callback — for call
-chains built around a blocking `vim.fn.input()` that can't easily be recast
-to callback style. Returns `result, cancelled, timed_out`. Only safe to call
-from a normal call stack, never a fast-event context.
+`kit.async` gives linear code over the callback components without blocking:
+inside `kit.async.run(function() ... end)`, `kit.async.confirm` / `ask` /
+`input` / `form` / `select` open the dialog, suspend the coroutine and return
+the answer. They raise outside such a coroutine. >lua
+
+    kit.async.run(function()
+      local name = kit.async.input({ prompt = "Name" })  -- nil when cancelled
+      if name then create(name) end
+    end)
+<
+Further entry points (see the module README,
+lua/lib/nvim/ui/kit/README.md): `sheet`, `message_log`, `shortlist`,
+`kit.ask`, `kit.create_on_missing`, `kit.sidebar`, `kit.history`, `kit.chip`,
+`kit.chooser` and `kit.set_dialog_hook` (answer dialogs in tests).
 
 ==============================================================================
 5. STATUS / ROADMAP                                      *lib.nvim-kit-status*
@@ -206,10 +218,8 @@ container_commands.lua, buffer_ctx.nvim's own process_prompts helper).
 Phase 7: `kit.live_input`, `kit.input` plus a debounced `on_change(query)` —
 replacing the hand-rolled floating prompt-buffer + TextChangedI-debounce
 pattern duplicated in filetree.nvim's live_search and filter features.
-Phase 8: `kit.sync`, a `vim.wait` bridge that blocks on an async
-input/form/live_input and returns its result as a plain value, for call
-chains built around a blocking vim.fn.input() that can't easily be recast to
-callback style.
+Phase 8: a blocking `vim.wait` bridge (`kit.sync`), since removed because no
+typed keys are processed while it waits; `kit.async` replaces it.
 Phase 9: rich `kit.select` items — multi-line entries with per-span custom
 highlights, navigation by logical item instead of raw line.
 Phase 10: `kit.input({ secret = true })` — masked entry, a vim.fn.inputsecret
@@ -223,10 +233,6 @@ completion="file" replacement built on real ins-completion
 Phase 12: `kit.compare` — pick two items out of one picker, view them side
 by side (SEARCH -> MARKED -> COMPARE), motivated by images.nvim's "browse,
 pick two, compare" roadmap item but content-agnostic by construction.
-Phase 13 (this release): `kit.sync`, the `vim.wait` bridge described above
-— for call chains built around a blocking vim.fn.input() that can't easily
-be recast to callback style.
-
 The layout engine turns a declarative region spec into aligned nvim_open_win
 geometry for several coordinated floats: >lua
 
