@@ -50,7 +50,7 @@ local h = pick.list({
   format = function(t) return { { t.status, "Comment" }, { " " .. t.title } } end,
   preview = function(t) return { file = t.path } end,    -- or { lines =, ft = }, or draw into `surface`
   actions = { done = { key = "<M-d>", close = false, fn = function(sel) mark_done(sel.items) h.set_items(load_tasks()) end } },
-  on_select = function(t, sel) vim.cmd.edit(t.path) end,
+  on_select = function(t, sel) require("lib.nvim.buffer.open_literal")(t.path) end,
   on_cancel = function() end,
 })
 -- h.set_items(items, {keep_marks}), h.append(batch), h.done(), h.set_title(t),

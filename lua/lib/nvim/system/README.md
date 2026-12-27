@@ -243,7 +243,7 @@ require("lib.nvim.system.proc_trace").start({ threshold_ms = 200 })
 -- ... reproduce the freeze ...
 
 local result = require("lib.nvim.system.proc_trace").stop()
-vim.cmd("edit " .. result.path)
+require("lib.nvim.buffer.open_literal")(result.path)
 ```
 
 Log format — one line per call, with a traceback appended for slow ones:
