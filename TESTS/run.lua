@@ -558,6 +558,7 @@ local specs = {
   "insert_lines_spec.lua",
   "selection_multibyte_spec.lua",
   "selection_linewise_spec.lua",
+  "safe_adjacent_buffer_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.

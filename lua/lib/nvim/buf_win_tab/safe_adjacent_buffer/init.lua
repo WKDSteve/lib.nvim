@@ -13,6 +13,11 @@ local function is_normal_file_buffer(bufnr)
     return false
   end
 
+  -- A buffer that was never loaded has nothing to save, and writing it raises E749
+  if not vim.api.nvim_buf_is_loaded(bufnr) then
+    return false
+  end
+
   -- Must be listed (skip hidden/internal buffers)
   if not vim.bo[bufnr].buflisted then
     return false
