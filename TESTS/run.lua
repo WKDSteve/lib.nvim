@@ -368,6 +368,7 @@ local specs = {
   "strings_width_spec.lua",
   "time_diff_calc_spec.lua",
   "cache_spec.lua",
+  "cache_disk_unreadable_spec.lua",
   "cache_invocation_spec.lua",
   "frecency_spec.lua",
   "frecency_two_instances_spec.lua",
