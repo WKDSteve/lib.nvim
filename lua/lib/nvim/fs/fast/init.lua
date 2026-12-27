@@ -501,12 +501,12 @@ local function walk(root, o, on_batch, on_done)
   end
 end
 
----List through the helper. Nil when it cannot take the request.
 ---How long a helper may say nothing about a walk before the caller is told it failed, in milliseconds. Every
 ---answer starts it anew, so only the silence counts, not the length of the walk. A walk answers at the latest
 ---with every thousandth file and at its end.
 M.HELPER_SILENCE_MS = 60000
 
+---List through the helper. Nil when it cannot take the request.
 ---@param root string
 ---@param o Lib.Fs.Fast.Resolved
 ---@param on_batch fun(paths: string[])
@@ -521,18 +521,28 @@ local function via_helper(root, o, on_batch, on_done, rest)
   local cancel_rest = nil
   -- a helper that is alive but mute (a folder that never answers) sends neither an end nor "lost"
   local silence = assert(uv.new_timer())
+  local limit = M.HELPER_SILENCE_MS
+  local heard = 0 -- answers so far
   local function stop_silence()
     if not silence:is_closing() then
       silence:stop()
       silence:close()
     end
   end
+  ---@type fun()
+  local expired
+  local function wait_for_more()
+    if not silence:is_closing() then
+      silence:start(limit, 0, expired)
+    end
+  end
   local gen = helper.request("walk", root, function(kind, payload)
     if cancelled then
       return false
     end
+    heard = heard + 1
     if kind == "files" then
-      silence:again()
+      wait_for_more()
     else
       stop_silence()
     end
@@ -584,18 +594,23 @@ local function via_helper(root, o, on_batch, on_done, rest)
     stop_silence()
     return nil
   end
-  local limit = M.HELPER_SILENCE_MS
-  silence:start(limit, limit, function()
-    stop_silence()
+  -- A main loop that was blocked longer than the limit (`:!cmd`) runs out the timer before it has read the
+  -- answers that are already waiting. So the walk only fails when none arrives after the timer either.
+  expired = function()
+    local before = heard
     vim.schedule(function()
-      if cancelled then
-        return
-      end
-      cancelled = true
-      helper.drop(gen, "cancel")
-      on_done(false)
+      vim.defer_fn(function()
+        if cancelled or silence:is_closing() or heard ~= before then
+          return
+        end
+        stop_silence()
+        cancelled = true
+        helper.drop(gen, "cancel")
+        on_done(false)
+      end, 100)
     end)
-  end)
+  end
+  wait_for_more()
   return function()
     if cancelled then
       return
