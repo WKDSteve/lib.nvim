@@ -67,6 +67,7 @@ CONTENTS                                              *lib.nvim-fs-contents*
   11. Working directory ............................... |lib.nvim-fs-cwd|
        chdir ....................................... |lib.nvim-fs-chdir|
        dir_guard ................................ |lib.nvim-fs-dir_guard|
+  12. Further modules ................................. |lib.nvim-fs-further|
 
 ==============================================================================
 1. DESIGN                                               *lib.nvim-fs-design*
@@ -346,6 +347,10 @@ Options ~
                                queried directory (default false)
     capacity       integer    LRU capacity (default 256, or 512 when
                                cache_chain is true)
+    skip_dirs      string[]   directory names that are off limits: the walk
+                               starts above the topmost one in the path
+    max_depth      integer    ascend at most this many levels (0 = only the
+                               directory itself); default unbounded
 
 ------------------------------------------------------------------------------
 find_upward_dir({names}, {from})              *lib.nvim-fs-find_upward_dir*
@@ -356,6 +361,9 @@ holding one of `names` (basenames, or `*`/`?` globs). >lua
     local find_upward_dir = require("lib.nvim.fs.find_upward_dir")
     local root = find_upward_dir({ ".git", "*.rockspec" }, vim.fn.expand("%:p:h"))
 <
+The optional third argument is `{ stop = dir, walk = walk }`: `stop` is an
+ancestor at which to give up (it is not searched itself).
+
 A folder that is slow to list for a glob holds the caller up for 200 ms at
 most, here and in |lib.nvim-fs-find_root|. Until it has answered in the
 background it counts as one without a glob marker, and the result (`nil`, or a
@@ -474,6 +482,16 @@ Options ~
     ignore    fun(abs_path: string, is_dir: boolean): boolean
                                         prune a path (and, for a dir, its
                                         whole subtree) when it returns true
+    follow    boolean                   also walk linked folders (symlinks,
+                                        junctions), each real folder once;
+                                        default: listed, not walked
+
+All three return `paths, errors`: `errors` is nil, or one "<dir>: <reason>"
+per directory that could not be read. `M.skip(opts)` builds an `ignore`
+predicate that skips folders by name (`dirs`, default the basenames of
+|lib.nvim-fs-ignore.list|; `hidden = false` also skips dot entries), and
+`M.files_with_ext(root, { "md" }, skip_opts)` lists the files with those
+extensions.
 
 collect_async({root}, {opts}, {on_done})     *lib.nvim-fs-collect_async*
 
@@ -485,7 +503,9 @@ monorepo). `collect_async` uses the async form of those same libuv calls,
 one directory at a time, driven by a small internal coroutine so the walk
 still reads like a plain recursive function — no callback pyramid — while
 control genuinely returns to the event loop between calls. `files_async`/
-`dirs_async` mirror `files`/`dirs`. >lua
+`dirs_async` mirror `files`/`dirs`; `on_done(paths, errors)`. With
+`gitignore = true` (files only) the listing comes from |lib.nvim-fs-fast|
+and leaves out what `.gitignore` names and `.git`. >lua
 
     local cancel = collect_recursive.collect_async("/repo", { kind = "files" }, function(paths)
       -- called once, vim.schedule-dispatched
@@ -515,8 +535,8 @@ Options ~
     ttl_seconds   integer                 cache freshness window (default 5)
     refresh       boolean                 force a rescan, refreshing the cache
 
-Cache key is `root .. ":" .. kind`; only the walk is cached, not any
-downstream per-path work.
+The cache key is the root, `kind` and the identity of the `ignore` function;
+only the walk is cached, not any downstream per-path work.
 
 `M.scan_async(root, opts, on_done)` is the non-blocking counterpart: a
 cache miss walks via `collect_recursive.collect_async` instead of
@@ -703,7 +723,7 @@ Returns `ok, kind, path_or_err`. >lua
     local ok2, kind2, dir = create_entry("/repo/src", "sub/dir/")
 <
 ------------------------------------------------------------------------------
-create_exclusive({path}, {content})        *lib.nvim-fs-create_exclusive*
+create_exclusive({path}, {content}, {opts}) *lib.nvim-fs-create_exclusive*
 
 Callable table. Create a file with {content}, failing with `"exists"` when
 the name is already taken (by anything: a folder, a symlink, a dangling one
@@ -712,7 +732,8 @@ never both believe they made the file. A missing parent folder is made when
 the open answers `ENOENT`. A path with a NUL byte is refused (libuv would cut
 it there). Bytes are written as given; a failed or short
 write removes the file again. Returns `true, nil` or `false, err`; never
-raises. Compare the error with `is_exists(err)`, not with the word. >lua
+raises. Compare the error with `is_exists(err)`, not with the word. `opts`:
+`mode` (permission bits, default 0644), `sync` (flush to disk). >lua
 
     local create = require("lib.nvim.fs.create_exclusive")
     local ok, err = create(dir .. "/new.md", "text")
@@ -838,6 +859,11 @@ Function. Watch a file or directory for filesystem changes via
 <
 Options ~
     debounce_ms   integer   debounce window in ms (default 200)
+    recursive     boolean   watch subdirectories too (default false; ignored
+                            by Linux inotify)
+    on_error      function  on_error(err, path), scheduled, when a running
+                            watcher fails; `handle.last_error()` returns the
+                            latest error
 
 ==============================================================================
 11. WORKING DIRECTORY                                     *lib.nvim-fs-cwd*
@@ -891,6 +917,30 @@ and `release()`. `opts` also takes an `on_violation(new_cwd, held)` hook
 (return `false` to accept a foreign change and release the guard instead
 of undoing it) and `on_error(err)` for a failed restore, plus every
 |lib.nvim-fs-chdir| scope option (`scope`, `win`, `tab`).
+
+==============================================================================
+12. FURTHER MODULES                                      *lib.nvim-fs-further*
+
+Not described here; each has its own README next to its source in
+`lua/lib/nvim/fs/`.
+
+  fast                 file listings, folder size, recursive watch
+                                                          *lib.nvim-fs-fast*
+  helper               the helper process `fast` uses
+  listing              the order of a directory listing
+  literal              paths that name what is on disk (no `$VAR` expansion)
+  norm                 one spelling of a path, pure string work
+  same_path            whether two path strings name the same location
+  same_file            whether two stat results are one file
+  path_glob            LSP-style path globs, the same on every Neovim
+  portable             host-specific roots as placeholders in text files
+  jsonl                bounded, tolerant reading of JSONL files
+  latest_file          the newest file of some folders
+  root_policy          which directory cwd and tree root should be
+  open.ask_program     ask before the system runs a file as a program
+  open.is_program      whether opening a file would run it
+  open.url.system_opener
+                       open a path or URL with the system's handler
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:
