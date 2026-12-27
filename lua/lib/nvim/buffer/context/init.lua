@@ -89,7 +89,10 @@ end
 ---@param bufnr? integer # Buffer handle; defaults to the current buffer.
 ---@return Lib.Buffer.Context.Ctx
 function M.get(bufnr)
-  bufnr = bufnr or api.nvim_get_current_buf()
+  -- 0 is "the current one", never a cache key of its own
+  if bufnr == nil or bufnr == 0 then
+    bufnr = api.nvim_get_current_buf()
+  end
 
   if not api.nvim_buf_is_valid(bufnr) then
     return invalid_ctx(bufnr)
@@ -168,6 +171,9 @@ end
 --- Drop the cached snapshot for one buffer, forcing a rebuild on next `get`.
 ---@param bufnr integer
 function M.invalidate(bufnr)
+  if bufnr == 0 then
+    bufnr = api.nvim_get_current_buf()
+  end
   if cache[bufnr] then
     M.stats.invalidations = M.stats.invalidations + 1
     cache[bufnr] = nil

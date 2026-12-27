@@ -532,6 +532,7 @@ local specs = {
   "uri_spec.lua",
   "aggregator_header_spec.lua",
   "aggregator_parity_spec.lua",
+  "context_current_handle_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.

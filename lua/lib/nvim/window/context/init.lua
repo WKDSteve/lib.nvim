@@ -50,7 +50,10 @@ end
 ---@param winid? integer # Window handle; defaults to the current window.
 ---@return Lib.Window.Context.Ctx
 function M.get(winid)
-  winid = winid or api.nvim_get_current_win()
+  -- 0 is "the current one", never a cache key of its own
+  if winid == nil or winid == 0 then
+    winid = api.nvim_get_current_win()
+  end
 
   if not api.nvim_win_is_valid(winid) then
     return invalid_ctx(winid)
@@ -108,6 +111,9 @@ end
 --- Drop the cached snapshot for one window.
 ---@param winid integer
 function M.invalidate(winid)
+  if winid == 0 then
+    winid = api.nvim_get_current_win()
+  end
   cache[winid] = nil
 end
 
