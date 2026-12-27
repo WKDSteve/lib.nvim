@@ -345,8 +345,7 @@ A separate module, `require("lib.nvim.window.context")`, not part of
 `is_valid`, `bufnr`, `cursor`, `topline`, `botline`, `width`, `height`,
 `:is_cursor_in_range(a, b)`, `:get_visible_lines()`). The caller decides when
 it is stale: `clear_cache()`, `invalidate(winid)`; `get_stats()` counts hits.
-`topline`/`botline` come from |winsaveview()| and so describe the CURRENT
-window, also when `winid` is another one.
+`topline`/`botline` are those of `winid`, whichever window is the current one.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:

@@ -69,7 +69,8 @@ function M.get(winid)
   local width = api.nvim_win_get_width(winid)
   local height = api.nvim_win_get_height(winid)
 
-  local view = vim.fn.winsaveview()
+  -- `winsaveview()` is about the current window only: ask it in the window that is meant, which runs no autocommand
+  local view = api.nvim_win_call(winid, vim.fn.winsaveview)
   local topline = view.topline or 1
   local botline = topline + height - 1
 

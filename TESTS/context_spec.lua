@@ -118,6 +118,25 @@ return function(H)
     "window.context: get_visible_lines matches topline/botline"
   )
 
+  -- the view is that of the window asked for, whichever window is the current one
+  do
+    vim.cmd("new")
+    local other = vim.api.nvim_get_current_win()
+    local lines = {}
+    for i = 1, 200 do
+      lines[i] = tostring(i)
+    end
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+    vim.fn.winrestview({ lnum = 103, topline = 100 })
+    vim.cmd("wincmd p")
+    window_ctx.clear_cache()
+    local there = window_ctx.get(other)
+    eq(there.topline, 100, "window.context: topline of another window")
+    eq(there.botline, 99 + there.height, "window.context: botline of another window")
+    vim.api.nvim_win_close(other, true)
+    window_ctx.clear_cache()
+  end
+
   local invalid_wsnap = window_ctx.get(999999)
   eq(invalid_wsnap.is_valid, false, "window.context: invalid winid -> is_valid = false")
 
