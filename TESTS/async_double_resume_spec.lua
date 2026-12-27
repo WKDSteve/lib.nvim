@@ -6,18 +6,22 @@ return function(H)
 
   local first, second
   local got, failed = {}, {}
-  async.run(function()
-    got[#got + 1] = async.await(function(resume)
-      first = resume
-    end)
-    got[#got + 1] = async.await(function(resume)
-      second = resume
-    end)
-  end, nil, {
-    on_error = function(err)
-      failed[#failed + 1] = err
+  async.run(
+    function()
+      got[#got + 1] = async.await(function(resume)
+        first = resume
+      end)
+      got[#got + 1] = async.await(function(resume)
+        second = resume
+      end)
     end,
-  })
+    nil,
+    {
+      on_error = function(err)
+        failed[#failed + 1] = err
+      end,
+    }
+  )
 
   first("one")
   first("one again")
