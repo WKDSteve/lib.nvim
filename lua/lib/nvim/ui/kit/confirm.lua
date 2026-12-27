@@ -22,7 +22,9 @@
 ---   - `choices` as a list of labels, or as a `vim.fn.confirm` string ("&Delete\n&Cancel": buttons
 ---     separated by a newline, `&` before the letter that picks the button). Every button has a
 ---     hotkey, marked in its label: `y`/`n` for Yes/No, the `&` letters, else the first free letter
----     of the label, and the digits 1-9 (see `hotkeys`). h, l and q stay navigation.
+---     of the label, and the digits 1-9 (see `hotkeys`). A first letter that a way out (Cancel,
+---     Abbrechen, No, ...) shares with another button belongs to the way out. h, l and q stay
+---     navigation.
 ---   - `<C-c>` cancels like <Esc>; so does focus moving elsewhere, unless `keep_on_focus_lost`.
 ---   - `kind = "danger" | "warn" | "info"`: border and title in the status colour.
 ---   - `legend = true`: a one-line key legend in the window's winbar.
@@ -399,14 +401,11 @@ local function answer_hooked(opts, value)
 end
 
 ---@internal
---- 1-based index of the button `default` names (an index, or a label). When it names none, the
---- safe button: "No" of the Yes/No default, else the first button labelled no/cancel/nein/abbrechen
---- (case-insensitive, hotkey `&` ignored), else the first button (a menu-like list has no safer
---- one). A stray <CR> then never confirms a destructive action where the dialog offers a way out.
+--- 1-based index of the button `default` names (an index, or a label), nil when it names none.
 ---@param default integer|string|nil
 ---@param labels string[]
----@return integer
-local function default_index(default, labels)
+---@return integer|nil
+local function named_index(default, labels)
   if type(default) == "number" and labels[default] then
     return default
   end
@@ -416,6 +415,22 @@ local function default_index(default, labels)
         return i
       end
     end
+  end
+  return nil
+end
+
+---@internal
+--- 1-based index of the button `default` names (an index, or a label). When it names none, the
+--- safe button: "No" of the Yes/No default, else the first button labelled no/cancel/nein/abbrechen
+--- (case-insensitive, hotkey `&` ignored), else the first button (a menu-like list has no safer
+--- one). A stray <CR> then never confirms a destructive action where the dialog offers a way out.
+---@param default integer|string|nil
+---@param labels string[]
+---@return integer
+local function default_index(default, labels)
+  local named = named_index(default, labels)
+  if named then
+    return named
   end
   if #labels == 2 and labels[1] == "Yes" and labels[2] == "No" then
     return 2
@@ -456,6 +471,39 @@ local function answer_word(label)
   return nil
 end
 
+--- First words that make a button the way out: picking it by mistake changes nothing. Nothing else
+--- counts ("Close", "Discard", "Stop" or "Quit" may well lose something), and neither does a place
+--- in the row.
+local ABORT_WORDS = { "cancel", "abort", "abbrechen", "abbruch", "no", "nein", "keep", "behalten" }
+
+--- Whether the label starts with one of `ABORT_WORDS` ("Cancel", "No, keep"; not "Nope").
+---@param label string
+---@return boolean
+local function is_abort(label)
+  local lower = vim.fn.tolower(nul_safe(tostring(label)))
+  for _, word in ipairs(ABORT_WORDS) do
+    if lower:match("^" .. word .. "%f[%A]") then
+      return true
+    end
+  end
+  return false
+end
+
+--- The first letter of a label and its byte column, or nil when it has none.
+---@param label string
+---@return string|nil letter
+---@return integer col
+local function initial(label)
+  local col = 0
+  for _, ch in ipairs(vim.fn.split(nul_safe(tostring(label)), "\\zs")) do
+    if is_letter(ch) then
+      return ch, col
+    end
+    col = col + #ch
+  end
+  return nil, 0
+end
+
 --- Superscript digits, drawn after the label of a button that has no letter key.
 local SUPERSCRIPT = {
   ["0"] = "⁰",
@@ -485,11 +533,16 @@ end
 ---
 ---   1. `y` / `n`: the Yes and No buttons -- the Yes/No default, or the first button whose label
 ---      starts with the word "Yes" / "No" ("Yes, delete") -- as in the `more` prompt.
----   2. The `&` letters of a `vim.fn.confirm` string, in button order. One that is reserved (`h`,
----      `l`, `q` move or cancel) or already taken is refused and reported.
----   3. Every button still without a letter: the first letter of its label, else the next letter of
+---   2. The ways out (`ABORT_WORDS`), so that the letter a person presses to get away never picks
+---      anything else: first their own `&` letters, then, for those without one, the first letter of
+---      their label. The first letter of a way out with an `&` elsewhere goes to nobody in step 5.
+---   3. The other `&` letters of a `vim.fn.confirm` string, in button order. One that is reserved
+---      (`h`, `l`, `q` move or cancel) or already taken (also by a way out) is refused and reported.
+---   4. The button the caller named as `default`, when it has no letter yet: the first letter of its
+---      label, so that the letter does what <CR> does.
+---   5. Every button still without a letter: the first letter of its label, else the next letter of
 ---      the label that is still free, left to right; buttons earlier in the row choose first.
----   4. Digits: a button labelled with a single digit owns that digit (a 0-5 scale), the other
+---   6. Digits: a button labelled with a single digit owns that digit (a 0-5 scale), the other
 ---      digits 1-9 pick the button at that position -- every button, with a letter or without.
 ---      A button still without any key then takes the first free digit (1-9, then 0); one past
 ---      that (more than ten buttons without a free letter) is reached with h/l only.
@@ -498,12 +551,13 @@ end
 ---@param labels string[]
 ---@param marks table<integer, { key: string, col: integer }>  # the `&` letters of `parse_choices`
 ---@param custom boolean
+---@param named integer|nil  # the button the caller's `default` names
 ---@return table<string, integer> keys  # lower-case key -> button index
 ---@return string[] refused  # the `&` letters that could not be used, for a warning
 ---@return table<integer, { col: integer, text: string }[]> shown  # per button: the label letters to mark (byte column, text)
 ---@return table<integer, string> digits  # per button without a letter key: its digit key ("0"-"9"), shown next to its label
 ---@return boolean answers  # y and n both went to Yes/No buttons in step 1
-local function hotkeys(labels, marks, custom)
+local function hotkeys(labels, marks, custom, named)
   local keys, refused, shown = {}, {}, {}
   local function show(i, col, text)
     shown[i] = shown[i] or {}
@@ -539,28 +593,74 @@ local function hotkeys(labels, marks, custom)
   -- only a y/n pair that answers Yes/No is worth the legend's "y/n answer" (not Yank/Next)
   local answers = keys.y ~= nil and keys.n ~= nil
 
-  -- 2. the `&` letters, in button order, so the first button that asks for a key gets it
-  for i = 1, #labels do
+  local abort, kept = {}, {} -- kept: lower-case letter -> the way out it is kept for
+  for i, label in ipairs(labels) do
+    abort[i] = is_abort(label)
+  end
+
+  --- Give button `i` its `&` letter, or note why not.
+  local function claim_mark(i)
     local m = marks[i]
-    if m then
-      local k = vim.fn.tolower(m.key)
-      if keys[k] == i then
-        -- already this button's (`&Yes`): the `&` says where the letter is
-        shown[i] = { { col = m.col, text = m.key } }
-      elseif not claim(m.key, i, m.col, m.key) then
-        local why = RESERVED_KEYS[k] and "moves or cancels" or "taken"
-        refused[#refused + 1] = ("%q of %q (%s)"):format(m.key, tostring(labels[i]), why)
+    local k = vim.fn.tolower(m.key)
+    if keys[k] == i then
+      -- already this button's (`&Yes`): the `&` says where the letter is
+      shown[i] = { { col = m.col, text = m.key } }
+    elseif not claim(m.key, i, m.col, m.key) then
+      local why = RESERVED_KEYS[k] and "moves or cancels"
+        or (abort[keys[k]] and ("kept for %q"):format(tostring(labels[keys[k]])))
+        or "taken"
+      refused[#refused + 1] = ("%q of %q (%s)"):format(m.key, tostring(labels[i]), why)
+    end
+  end
+
+  --- Give button `i` the first letter of its label, when it is free and it has no letter yet.
+  local function claim_initial(i)
+    local ch, col = initial(labels[i])
+    local holder = ch and kept[vim.fn.tolower(ch)]
+    if ch and not shown[i] and (not holder or holder == i) then
+      claim(ch, i, col, ch)
+    end
+  end
+
+  -- 2. the ways out: their `&` letters, then the first letter of the others
+  for i = 1, #labels do
+    if abort[i] and marks[i] then
+      claim_mark(i)
+    end
+  end
+  for i, label in ipairs(labels) do
+    if abort[i] then
+      if not marks[i] then
+        claim_initial(i)
+      else
+        local ch = initial(label)
+        if ch then
+          kept[vim.fn.tolower(ch)] = i
+        end
       end
     end
   end
 
-  -- 3. a letter of the label for every button that has none yet
+  -- 3. the other `&` letters, in button order, so the first button that asks for a key gets it
+  for i = 1, #labels do
+    if not abort[i] and marks[i] then
+      claim_mark(i)
+    end
+  end
+
+  -- 4. the caller's default
+  if named then
+    claim_initial(named)
+  end
+
+  -- 5. a letter of the label for every button that has none yet
   for i, label in ipairs(labels) do
     if not shown[i] then
       local text = nul_safe(tostring(label))
       local col = 0
       for _, ch in ipairs(vim.fn.split(text, "\\zs")) do
-        if is_letter(ch) and claim(ch, i, col, ch) then
+        local holder = kept[vim.fn.tolower(ch)]
+        if is_letter(ch) and (not holder or holder == i) and claim(ch, i, col, ch) then
           break
         end
         col = col + #ch
@@ -568,7 +668,7 @@ local function hotkeys(labels, marks, custom)
     end
   end
 
-  -- 4. digits
+  -- 6. digits
   for i, label in ipairs(labels) do
     if type(label) == "string" and label:match("^[0-9]$") and not keys[label] then
       keys[label] = i
@@ -932,7 +1032,8 @@ local function open_new(opts, settle_old)
     end)
   end)
 
-  local keys, refused, shown, digits, answers = hotkeys(labels, marks, custom)
+  local keys, refused, shown, digits, answers =
+    hotkeys(labels, marks, custom, named_index(opts.default, labels))
 
   -- The decoration (accents, kind colour, legend, focus hook) is cosmetic: whatever raises in it
   -- must not leave a dialog on screen without keys and without a way to answer.

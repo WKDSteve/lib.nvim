@@ -244,6 +244,7 @@ local specs = {
   "ui_kit_confirm_layout_spec.lua",
   "ui_kit_confirm_keys_spec.lua",
   "ui_kit_confirm_hotkeys_spec.lua",
+  "ui_kit_confirm_cancel_key_spec.lua",
   "ui_kit_ask_modal_spec.lua",
   "ui_kit_audit_kit_spec.lua",
   "ui_kit_select_cancel_order_spec.lua",

@@ -414,11 +414,20 @@ Options of `kit.confirm` / `kit.ask`:
   which key is decided in a fixed order, so the same labels always get the same keys:
   1. `y` / `n` go to Yes and No, as in the `more` prompt: the Yes/No default, or the first button
      whose label starts with the word "Yes" / "No" (`"Yes, delete"`, not `"Nope"`).
-  2. The `&` letters of a `vim.fn.confirm` string, in button order.
-  3. Every other button takes the first letter of its label; when that one is taken, the next free
-     letter of the label, left to right. Buttons earlier in the row choose first: `Cancel`, `Close`,
-     `Copy` get `c`, `o`, `p`.
-  4. The digits 1-9 pick the button at that position (every button, with a letter or without); a
+  2. The ways out: a button whose label starts with the word "Cancel", "Abort", "Abbrechen",
+     "Abbruch", "No", "Nein", "Keep" or "Behalten". The letter a person presses to get away never
+     picks anything else: in `{ "Create", "Cancel" }`, `c` is Cancel and `r` is Create. Their own
+     `&` letters come first, then the first letter of those without one. No other word and no place
+     in the row makes a button a way out. When a way out has its `&` on another letter, its first
+     letter is given to no other button by step 5.
+  3. The other `&` letters of a `vim.fn.confirm` string, in button order. An `&` letter a way out
+     holds is refused (`"&Create\nCancel"`: `c` is Cancel).
+  4. The button named as `default` takes its first letter if it is still free, so that the letter
+     does what `<CR>` does.
+  5. Every other button takes the first letter of its label; when that one is taken, the next free
+     letter of the label, left to right. Buttons earlier in the row choose first: `Close`, `Copy`,
+     `Cancel` get `o`, `p`, `c`.
+  6. The digits 1-9 pick the button at that position (every button, with a letter or without); a
      button labelled with a single digit owns that digit (a `0`..`5` scale after `Skip`). A button
      that still has no key takes the first free digit (1-9, then 0); buttons past the tenth without
      a free letter are reached with `h`/`l` only.
@@ -427,7 +436,7 @@ Options of `kit.confirm` / `kit.ask`:
   letter in the accent colour and underlined (`KitHotkey`; the underline stays on the focused
   button), or, for a button without a free letter (`"?!"`), its digit as a small superscript before
   the `]` (`[ ?!³]`), so the box keeps its size. An `&` letter that is reserved or already taken is
-  reported once when the dialog opens, and its button falls back to step 3. Only the button dialog
+  reported once when the dialog opens, and its button falls back to step 5. Only the button dialog
   has letter keys: a text field (`kit.input`, `kit.form`, `kit.sheet`) keeps every letter for
   typing.
 - `<C-c>` cancels like `<Esc>`. So does focus moving elsewhere (a click outside, another plugin
