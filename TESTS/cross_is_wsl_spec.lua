@@ -75,6 +75,23 @@ return function(H)
     io.open = real_open
     -- luacheck: pop
     H.eq(ok_fb and plain, false, "uname answered: the release file is not read")
+
+    -- the first call may come from a libuv callback, where `vim.env` raises E5560
+    detect("6.8.0-generic", false)
+    vim.env.WSL_DISTRO_NAME = "Arch"
+    package.loaded["lib.nvim.cross.platform.is_wsl"] = nil
+    local is_wsl = require("lib.nvim.cross.platform.is_wsl")
+    local answer ---@type { ok: boolean, value: any }?
+    local timer = assert(uv.new_timer())
+    timer:start(0, 0, function()
+      timer:close()
+      local called, value = pcall(is_wsl)
+      answer = { ok = called, value = value }
+    end)
+    vim.wait(2000, function()
+      return answer ~= nil
+    end, 5)
+    H.eq(answer and answer.value, true, "asked in a fast event")
   end)
 
   uv.os_uname, uv.fs_stat = real_uname, real_stat
