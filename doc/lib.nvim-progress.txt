@@ -105,11 +105,14 @@ keeps rendering normally.
 
 Options ~
     title       string      prefix shown in front of every message
+                            (default "")
     style       string|string[]  renderer selection, or a list to run
                             several in parallel (default "auto")
     delay_ms    integer     suppress the indicator until it has run this
                             long (default 150)
     level       integer     vim.log.levels.* used by the "notify" style
+                            while running (default INFO; the final message
+                            is INFO, a cancel WARN)
     kit_theme   string|table  preset name or partial override for the "kit"
                             style (default: the active default preset)
 
@@ -118,7 +121,9 @@ Options ~
 
     h:update({ text, current, total })   merge fields, re-render if visible
     h:finish(text)                       final message, stop the indicator
-    h:cancel(text)                       final "cancelled" message, stop it
+    h:cancel(text)                       stop it; shows {text}, else the last
+                                          text ("float"/"kit"/"fidget" say
+                                          "cancelled" when there is none)
     h:on_cancel(fn)                      register a callback for request_cancel
     h:request_cancel()                   mark cancelled, run callbacks, then
                                           call h:cancel()
