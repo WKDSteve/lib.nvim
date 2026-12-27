@@ -221,6 +221,52 @@ return function(H)
   press("\\[z") -- nothing is mapped there
   eq(clipboard(), "", "an unmapped target copies nothing")
 
+  -- ------------------------------- the chosen buffer closes while asked
+
+  do
+    local real_select, real_input = vim.ui.select, vim.ui.input
+    vim.keymap.set("n", "[r", function()
+      return "LATE-RESULT"
+    end)
+    local scratch = vim.api.nvim_create_buf(false, true)
+    local back = vim.api.nvim_get_current_buf()
+
+    --- Run the insert modifier from a buffer that takes no text, and delete the chosen buffer while
+    --- `asked` ("select" or "input") is open.
+    local function insert_with_closed(asked)
+      local target = vim.api.nvim_create_buf(true, false)
+      vim.api.nvim_set_current_buf(scratch)
+      local seen = {}
+      vim.ui.select = function(_, _, on_choice)
+        if asked == "select" then
+          vim.api.nvim_buf_delete(target, { force = true })
+        end
+        on_choice(target)
+      end
+      vim.ui.input = function(_, on_confirm)
+        seen.input = true
+        if asked == "input" then
+          vim.api.nvim_buf_delete(target, { force = true })
+        end
+        on_confirm("1")
+      end
+      vim.v.errmsg = ""
+      press("\\\\[r")
+      eq(vim.v.errmsg, "", "no error when the buffer closes during the " .. asked)
+      return seen
+    end
+
+    local ran_ok, ran_err = pcall(function()
+      eq(insert_with_closed("select").input, nil, "no line is asked for a closed buffer")
+      eq(insert_with_closed("input").input, true, "the line was asked for")
+    end)
+    vim.ui.select, vim.ui.input = real_select, real_input
+    vim.api.nvim_set_current_buf(back)
+    vim.api.nvim_buf_delete(scratch, { force = true })
+    vim.keymap.del("n", "[r")
+    assert(ran_ok, ran_err)
+  end
+
   -- ------------------------------------------------------------ teardown
 
   modifier.teardown()

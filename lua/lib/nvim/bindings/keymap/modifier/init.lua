@@ -307,6 +307,17 @@ local function prompt_target(result)
     if not choice then
       return
     end
+    -- Both questions can be answered much later: the buffer may be gone by then.
+    local function still_open()
+      if writable(choice) then
+        return true
+      end
+      notify.warn("copied, but the chosen buffer is closed or no longer writable")
+      return false
+    end
+    if not still_open() then
+      return
+    end
     local default = tostring(vim.api.nvim_buf_line_count(choice))
     vim.ui.input({ prompt = "At which line? ", default = default }, function(answer)
       if not answer or answer == "" then
@@ -317,7 +328,9 @@ local function prompt_target(result)
         notify.warn("not a line number: " .. answer)
         return
       end
-      insert_line(choice, math.floor(lnum), result)
+      if still_open() then
+        insert_line(choice, math.floor(lnum), result)
+      end
     end)
   end)
 end
