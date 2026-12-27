@@ -534,6 +534,7 @@ local specs = {
   "aggregator_parity_spec.lua",
   "normalize_to_int_spec.lua",
   "tables_empty_input_spec.lua",
+  "strings_count_lines_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.
