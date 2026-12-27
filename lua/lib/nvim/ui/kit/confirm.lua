@@ -471,10 +471,10 @@ local function answer_word(label)
   return nil
 end
 
---- First words that make a button the way out: picking it by mistake changes nothing. Nothing else
---- counts ("Close", "Discard", "Stop" or "Quit" may well lose something), and neither does a place
---- in the row.
-local ABORT_WORDS = { "cancel", "abort", "abbrechen", "abbruch", "no", "nein", "keep", "behalten" }
+--- First words that make a button the way out: picking it by mistake changes nothing. The same words
+--- `default_index` takes for the safe button. Nothing else counts, and neither does a place in the
+--- row: "Abort" may abort a rebase, "Keep theirs" drops one side, "Close" may lose text.
+local ABORT_WORDS = { "cancel", "abbrechen", "no", "nein" }
 
 --- Whether the label starts with one of `ABORT_WORDS` ("Cancel", "No, keep"; not "Nope").
 ---@param label string

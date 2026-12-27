@@ -414,8 +414,8 @@ Options of `kit.confirm` / `kit.ask`:
   which key is decided in a fixed order, so the same labels always get the same keys:
   1. `y` / `n` go to Yes and No, as in the `more` prompt: the Yes/No default, or the first button
      whose label starts with the word "Yes" / "No" (`"Yes, delete"`, not `"Nope"`).
-  2. The ways out: a button whose label starts with the word "Cancel", "Abort", "Abbrechen",
-     "Abbruch", "No", "Nein", "Keep" or "Behalten". The letter a person presses to get away never
+  2. The ways out: a button whose label starts with the word "Cancel", "Abbrechen", "No" or
+     "Nein". The letter a person presses to get away never
      picks anything else: in `{ "Create", "Cancel" }`, `c` is Cancel and `r` is Create. Their own
      `&` letters come first, then the first letter of those without one. No other word and no place
      in the row makes a button a way out. When a way out has its `&` on another letter, its first

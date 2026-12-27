@@ -157,8 +157,7 @@ prompt, picker, confirm, menu, compare, shortlist, progress. >lua
           One key per button picks it directly (y/n on Yes/No, else the
           first free letter of the label, else its digit), marked in the
           button; the focus still starts on the default. A first letter that
-          a way out (Cancel, Abort, Abbrechen, Abbruch, No, Nein, Keep,
-          Behalten) shares with another button belongs to the way out.
+          a way out (Cancel, Abbrechen, No, Nein) shares with another button belongs to the way out.
           Default Yes/No -> boolean; custom `choices` -> chosen string
           (cancel -> nil).
   menu    cursor-anchored action list: items = { { label, action }, … };
