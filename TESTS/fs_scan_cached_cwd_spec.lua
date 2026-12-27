@@ -10,6 +10,15 @@ return function(H)
     assert(io.open(base .. "/" .. name .. "/in_" .. name, "wb")):close()
   end
 
+  local uv = vim.uv or vim.loop
+  local cwd = uv.cwd
+  uv.cwd = function() -- the working directory was deleted
+    return nil
+  end
+  local answered, why = pcall(scan, "lib-no-such-root")
+  uv.cwd = cwd
+  assert(answered, why)
+
   local before = vim.fn.getcwd()
   local ran, err = pcall(function()
     vim.api.nvim_set_current_dir(base .. "/a")

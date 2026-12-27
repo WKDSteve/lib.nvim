@@ -40,7 +40,8 @@ local DEFAULT_TTL_SECONDS = 5
 local function cache_key(root, kind, ignore)
   -- a relative root names another folder after a `:cd`, and its paths are relative too
   if not (root:find("^[/\\]") or root:find("^%a:[/\\]")) then
-    root = (vim.uv or vim.loop).cwd() .. "\0" .. root
+    -- (nil when the working directory was deleted)
+    root = ((vim.uv or vim.loop).cwd() or "") .. "\0" .. root
   end
   return root .. ":" .. kind .. ":" .. (ignore and tostring(ignore) or "-")
 end
