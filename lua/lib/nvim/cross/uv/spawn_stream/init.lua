@@ -33,6 +33,10 @@ end
 
 local unpack_fn = require("lib.lua.functions.varargs").unpack
 
+--- How long after the exit the output is still read when a pipe has not reported its end: a program
+--- the child left running keeps it open, and `on_exit` must not wait for that one.
+local DRAIN_MS = 1000
+
 ---@internal
 ---Build a chunk consumer that emits complete lines and keeps the trailing
 ---partial line in a closure until more data (or EOF) arrives.
@@ -122,6 +126,7 @@ return function(argv, opts, on_line, on_exit)
   end
   local handle
   local timer
+  local drain
   local done = false
 
   local feed_out, flush_out = line_splitter(on_line)
@@ -159,6 +164,11 @@ return function(argv, opts, on_line, on_exit)
       pcall(timer.close, timer)
       timer = nil
     end
+    if drain then
+      pcall(drain.stop, drain)
+      pcall(drain.close, drain)
+      drain = nil
+    end
     pcall(stdout_pipe.close, stdout_pipe)
     pcall(stderr_pipe.close, stderr_pipe)
     if handle then
@@ -189,6 +199,16 @@ return function(argv, opts, on_line, on_exit)
   handle = loop.spawn(argv[1], spawn_opts, function(code, signal)
     exited, exit_code, exit_signal = true, code, signal
     settle()
+    if not done then
+      drain = loop.new_timer()
+      if drain then
+        drain:start(DRAIN_MS, 0, function()
+          finish(exit_code, exit_signal, false)
+        end)
+      else
+        finish(exit_code, exit_signal, false)
+      end
+    end
   end)
 
   if not handle then
@@ -235,7 +255,10 @@ return function(argv, opts, on_line, on_exit)
     -- outcome of the two.
     if timer then
       timer:start(opts.timeout_ms, 0, function()
-        if not done and handle then
+        if exited then
+          -- it ended in time; only its output was still open
+          finish(exit_code, exit_signal, false)
+        elseif not done and handle then
           pcall(handle.kill, handle, "sigkill")
           finish(-1, 0, true)
         end
