@@ -143,7 +143,9 @@ Yi, fullwidth forms, the common emoji blocks; and for zero width, the
 combining-mark blocks, zero-width spaces/joiners and variation selectors.
 
 A codepoint outside those ranges is measured as single-width rather than
-raising, so an exotic wide character is under-measured.
+raising, so a wide character that is not listed is under-measured. The emoji
+ranges are U+1F300-1F64F and U+1F900-1F9FF only: common emoji elsewhere, such
+as U+1F680 (rocket) or U+2705 (check mark), count as 1.
 
 Not handled: ~
 - 'ambiwidth' -- East Asian Ambiguous characters always count as 1.
