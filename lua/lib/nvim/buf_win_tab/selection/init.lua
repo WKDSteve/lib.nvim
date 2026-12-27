@@ -43,6 +43,11 @@ function M.get_visual_selection()
     start_col, end_col = end_col, start_col
   end
 
+  -- Live linewise Visual: the cursor column says nothing, the lines are whole (the `'<`/`'>` marks say so already)
+  if mode:sub(1, 1) == "V" then
+    start_col, end_col = 1, math.huge
+  end
+
   local lines = vim.api.nvim_buf_get_lines(0, start_row - 1, end_row, false)
   if #lines == 0 then
     return nil
