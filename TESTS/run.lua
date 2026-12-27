@@ -532,6 +532,7 @@ local specs = {
   "uri_spec.lua",
   "aggregator_header_spec.lua",
   "aggregator_parity_spec.lua",
+  "fs_jsonl_read_error_spec.lua",
 }
 
 --- Straight to stdout rather than through `print`.

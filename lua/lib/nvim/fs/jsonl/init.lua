@@ -75,7 +75,15 @@ local function open_lines(path, opts, info)
     if max_bytes then
       want = math.min(want, max_bytes + 1 - info.bytes)
     end
-    local chunk = want > 0 and uv.fs_read(fd, want, info.bytes) or ""
+    local chunk, read_err = "", nil
+    if want > 0 then
+      chunk, read_err = uv.fs_read(fd, want, info.bytes)
+    end
+    if not chunk then
+      -- not the end of the file: what is held of the current line is a part of it, and no record
+      info.err = "read failed: " .. tostring(read_err)
+      info.truncated = true
+    end
     if not chunk or chunk == "" then
       at_eof = true
       return
