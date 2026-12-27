@@ -9,7 +9,9 @@ telling the user what to type. `lib.nvim.deps` replaces both with a declared
 spec the plugin ships, and adds the step nobody had: composing the correct
 install command for the host's package manager.
 
-Nothing here ever executes an install command. See |lib.nvim-deps-safety|.
+No install command runs without an explicit user action and confirmation; the
+only one Neovim runs itself is the popup's `i` key with a manager that needs
+no elevation. See |lib.nvim-deps-safety|.
 
 ==============================================================================
 CONTENTS                                            *lib.nvim-deps-contents*
@@ -49,7 +51,14 @@ Every tool entry needs three things, all enforced by validation:
 `why` being REQUIRED is the point of the whole format, not a nicety: a
 manifest entry that doesn't say why a tool matters produces a nameless "tool
 missing" report, which is what the hand-rolled hint strings already did.
-`required` defaults to false; `see` is optional.
+`required` defaults to false; `see` is optional. Further optional fields:
+
+    bin_alternatives  list of other names the executable goes by
+    paths             fallback locations per platform (`win`, `mac`, `linux`),
+                      tried when no name is on PATH; `$VAR` is expanded
+    files             list of files that must all exist; replaces the PATH
+                      check
+    probe             command (argv list) that must also exit 0
 
 docs/INSTALL.md                                      *lib.nvim-deps-markdown*
 
@@ -96,7 +105,7 @@ top-level command name.
                                                                   *:Lib-deps*
 :Lib deps show {plugin}     Tools, each with its `why`, present/missing on
                             this host, and the command that would install
-                            it. Opens a scratch split. Missing-and-required
+                            it. Opens a popup (see below). Missing-and-required
                             sorts first, then missing, then present.
 
 :Lib deps show              List every plugin that ships a spec at all.
@@ -143,11 +152,13 @@ install finishes successfully.
 3. SAFETY MODEL                                        *lib.nvim-deps-safety*
 
 Requiring any module under `lib.nvim.deps` registers nothing and touches
-nothing. `plan()` only probes. The single function that opens anything is
-`deps.install.run`, and its contract is:
+nothing. `plan()` only probes. There are two ways to an install command: the
+popup's `i` key, which after a confirmation runs it as a job with live output
+when the manager needs no elevation, and `deps.install.run`, which every
+other install path uses. The contract of `run`:
 
-    1. Reachable only from an explicit user action (`:Lib deps install`),
-       never from `require` or a `setup()`.
+    1. Reachable only from an explicit user action (`:Lib deps install`, or
+       `i`/`I` in the popup), never from `require` or a `setup()`.
     2. Asks for confirmation, showing the exact command first.
     3. Opens a terminal running your shell and TYPES the command into it
        WITHOUT a trailing newline. You press Enter.
@@ -184,6 +195,9 @@ and Python modules by shelling out to the first of python3/python/py. >lua
     -- or straight from a parsed spec, reusing each tool's `why` as the hint:
     require("lib.nvim.deps.health").from_tools(result.tools)
 <
+`report_for(name)` looks up the plugin's spec and reports it; `pointer_for(name)`
+prints only the `:Lib deps show` hint, for a health check that already lists
+the tools itself. Both do nothing without a spec.
 deps.spec                                                *lib.nvim-deps-spec*
 >lua
     local spec = require("lib.nvim.deps.spec")
@@ -209,7 +223,10 @@ deps.pm                                                    *lib.nvim-deps-pm*
 <
 Known ids, matching the keys a tool's `pkg` map uses: apt, dnf, pacman,
 zypper, apk, brew, winget, scoop, choco. WSL is treated as plain Linux —
-inside WSL the distro's own manager is the right answer.
+inside WSL the distro's own manager is the right answer. A tool that exists
+only as a Python package may use `pipx` or `pip`; `pm.resolve(tool)` falls
+back to them (pipx first, when on PATH) if the OS manager has no package for
+it.
 
 `commands` returns a LIST of argv lists, not one. `winget` cannot take
 several packages per invocation (extra tokens become query terms), so it
@@ -230,16 +247,22 @@ deps.install                                          *lib.nvim-deps-install*
 whether this host's manager has a declared package name, so a tool with no
 `brew` entry is reported rather than quietly dropped from the command.
 
-`run()` returns false — with a notification, opening nothing — when there is
-no package manager, nothing missing, or nothing installable.
+`run(plan, opts)` asks first and then returns nil; `opts.on_done(started)`
+reports the outcome. With `opts.confirm = false` it skips the question and
+returns the result (the command is still not submitted). It returns false —
+with a notification, opening nothing — when the plan has no command: nothing
+missing, or nothing this host can install.
 
 deps.view                                                *lib.nvim-deps-view*
 >lua
     require("lib.nvim.deps.view").lines("pdfport.nvim", result)  --> string[]
     require("lib.nvim.deps.view").show("pdfport.nvim", result)
 <
-`lines()` is pure and does the whole job; `show()` only puts its output in a
-named scratch split. A `why` under 20 characters gets a visible nudge: the
+`lines()` returns the report without opening anything; `show()` opens it in a
+popup with the `i`, `<CR>` and `I` keys (|lib.nvim-deps-commands|), or in a
+read-only scratch split without them when the kit is not available.
+`show_split()` always uses the split. A `why` under 20 characters gets a
+visible nudge: the
 parser can enforce that `why` exists, but not that it says anything useful,
 so that judgement is surfaced where the plugin author will see it instead of
 pretended to be validation.
