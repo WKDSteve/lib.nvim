@@ -168,7 +168,10 @@ return function(H)
     seen = {}
     fast.list(project, {}, function() end, function() end)
     for _, program in ipairs(seen) do
-      ok(not program:lower():find("fd%.exe$"), "fs.fast does not start the fd.exe: " .. program)
+      -- (an fd an earlier spec resolved from PATH may be taken; the one of the folder never)
+      local path = program:gsub("/", "\\"):lower()
+      ok(path ~= "fd", "fs.fast does not start a bare fd")
+      ok(not path:find(project:lower(), 1, true), "fs.fast does not start the fd.exe: " .. program)
     end
   end)
 
