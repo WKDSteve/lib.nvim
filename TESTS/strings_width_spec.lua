@@ -9,6 +9,11 @@ return function(H)
   eq(width.display_width("\u{1F680}"), 2, "width: the rocket")
   eq(width.display_width("\u{2705}"), 2, "width: the check mark")
 
+  -- The tables are those of Neovim 0.12; an older one counts nearly all of U+1F000-1FAFF two columns.
+  if vim.fn.has("nvim-0.12") ~= 1 then
+    return
+  end
+
   -- a newer Neovim may know newer emoji than the tables: a few are no failure, a whole block that is missing is
   local under, first = 0, nil
   for _, block in ipairs({ { 0x2000, 0x2BFF }, { 0x1F000, 0x1FAFF } }) do
