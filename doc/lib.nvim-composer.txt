@@ -21,6 +21,7 @@ CONTENTS                                       *lib.nvim-composer-contents*
   7. Count prefix ............................... |lib.nvim-composer-count|
   8. Documentation generation .................. |lib.nvim-composer-docgen|
   9. Functions ................................. |lib.nvim-composer-functions|
+ 10. Help float ................................ |lib.nvim-composer-help|
 
 ==============================================================================
 1. USAGE                                          *lib.nvim-composer-usage*
@@ -45,14 +46,6 @@ CONTENTS                                       *lib.nvim-composer-contents*
       },
     })
 <
-CDX: replacer.nvim's real :Replace/:Surround registration (command.lua,
-surround.lua) does use this module, but only single `path = {}` root
-routes that forward ctx.raw into its pre-existing parser -- it never
-declares a `buffer`/`surround` subcommand tree. Judgment call whether the
-USAGE example should instead be trimmed straight from that real
-registration (less illustrative of subcommand routing) or stay a
-`require("myplugin")` stand-in (current fix: no longer implies a
-replacer.nvim API that doesn't exist).
 `:Replace <Tab>` completes `buffer | surround`; `:Replace surround <Tab>`
 completes `quote | paren`; bad input is reported with the route's usage.
 
@@ -77,8 +70,14 @@ Each `run` receives a context table:
     ctx.bang    true when invoked as :Verb! (only a route with `bang = true`
                 runs with it, or every route with an explicit `spec.bang`; the
                 others say "no ! allowed". `spec.default` always runs)
-    ctx.range   { line1, line2, count, range }
+    ctx.range   { line1, line2, count, range, mode, col1, col2 }
     ctx.raw     the untouched nvim callback args
+
+`mode` ("v", "V" or CTRL-V), `col1` and `col2` are filled when a range was
+given. They describe the last Visual selection of the session, so treat them
+as a hint; linewise `col2` is Vim's MAXCOL. A route's `visual` list (or
+`spec.visual` for the verb), such as `{ "charwise", "blockwise" }`, refuses
+other selections, but only when the '< and '> marks span exactly the range.
 
 ==============================================================================
 3. ARGUMENT TYPES                              *lib.nvim-composer-argtypes*
@@ -101,8 +100,8 @@ completion is `lib.nvim.fs.complete_path`. Register a custom type once: >lua
 
 A route may declare `flags`, parsed out of its token tail before positional
 binding — modeled on replacer.nvim's BOOL_FLAGS/VALUE_FLAGS split. Strictly
-opt-in: a route with no `flags` behaves exactly as before a leading "--" in a
-positional value is never special-cased unless the route declares flags. >lua
+opt-in: a route with no `flags` behaves as before, so a leading "--" in a
+positional value is not special-cased unless the route declares flags. >lua
     composer.verb("Replace", {
       routes = {
         -- path = {} is the verb's ROOT route: it matches even with no
@@ -126,6 +125,10 @@ sentinel). A value flag accepts `--name=value` or `--name value`. An
 undeclared `--name` is a hard error, not silently treated as positional.
 `<Tab>` completes flag names and, after `--name=`, the flag's own value
 completer — derived from the same FlagSpec used for dispatch.
+
+With `optional_value = true`, `--name` may stand alone (binds `true`, never
+takes the next token) and `--name=value` binds the value. `bare_value` makes
+the bare form bind that value instead of `true`.
 
 Known limitation: completion is ambiguous for a verb mixing a `path = {}`
 root route with sibling subcommand routes (an unusual combination). Dispatch
@@ -240,7 +243,8 @@ brings both back.
 
 composer.verb({name}, {spec?})                       *lib.nvim-composer-verb*
     Register a verb. With {spec} it registers immediately and returns a
-    handle; without it, returns a fluent builder (call `:build()`).
+    handle; without it, returns a fluent builder (call `:build()`). The
+    handle has `:name()`, `:spec()`, `:document(path?)` and `:check()`.
 
 composer.document({path?})                       *lib.nvim-composer-document*
     Write Markdown docs for every registered verb. Returns `ok, err`.
@@ -258,7 +262,8 @@ composer.registry()                              *lib.nvim-composer-registry*
 
 composer.check_all()                            *lib.nvim-composer-check_all*
     Pre-flight check for every verb registered in this process, keyed by
-    name.
+    name: does each route's `run` resolve, and does its optional
+    `check` function pass?
 
 composer.checkhealth({name_or_handle})       *lib.nvim-composer-checkhealth*
     Report one verb's route checks through `vim.health`. Call this from
@@ -271,5 +276,19 @@ composer.notify_check_all()            *lib.nvim-composer-notify_check_all*
 
 Access: `require("lib.nvim.bindings.usercmd.composer")` (direct),
 `require("lib").composer`, or `require("lib").usercmd.composer`.
+
+==============================================================================
+10. HELP FLOAT                                     *lib.nvim-composer-help*
+
+Opt-in cheatsheet of the options at the current level, one line each; `<CR>`
+puts the pick on the command line. >lua
+    composer.setup({ help = { keymap = "<C-\\>h" } })  -- command-line key
+    composer.verb("Clipboard", { help = true, routes = { ... } })
+    composer.setup({ help = { enable = true } })       -- every verb
+<
+A verb is on when `spec.help == true`, or `help.enable` is set and
+`spec.help ~= false`. For such a verb the float also replaces the usage
+notification (bare verb without `default`, unfinished or unknown subcommand,
+missing required argument).
 
 vim:tw=78:ts=8:sw=8:et:ft=help:norl:
