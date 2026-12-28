@@ -42,13 +42,14 @@ return function(H)
     return dir
   end
 
-  ---The name as it stands in the folder.
+  ---The name as it stands in the folder. A separator at the end stays: the file system gets the form of the path
+  ---that the caller wrote.
   local function on_disk(path)
-    local dir, name = path:match("^(.*)/([^/]+)/*$")
+    local dir, name, trail = path:match("^(.*)/([^/]+)(/*)$")
     if dir and vim.fn.isdirectory(dir) == 1 then
       for entry in vim.fs.dir(dir) do
         if vim.fn.toupper(entry) == vim.fn.toupper(name) then -- as NTFS compares
-          return dir .. "/" .. entry
+          return dir .. "/" .. entry .. trail
         end
       end
     end
@@ -70,7 +71,8 @@ return function(H)
     end
     stubs.fs_rename = function(from, to)
       local old, there = on_disk(from), on_disk(to)
-      return rename(old, there == old and to or there)
+      local one_entry = there:gsub("/+$", "") == old:gsub("/+$", "")
+      return rename(old, one_entry and to or there)
     end
     local function with(name)
       local key, stub = next(stubs, name)
@@ -110,12 +112,22 @@ return function(H)
     local dir = folder()
     vim.fn.mkdir(dir .. "/Sub")
     put(dir .. "/Sub/file", "inside")
-    case_blind(function()
-      eq((mutate.rename_file(dir .. "/Sub", dir .. "/sub", excl)), true, "folder: renamed")
-      eq(names(dir), "sub", "folder: the new name")
-      local done, err = mutate.rename_file(dir .. "/sub/", dir .. "/SUB/", excl)
-      eq(done, true, "folder/: renamed: " .. tostring(err))
+    -- what reaches libuv below the stand-ins: `sub` to `SUB/` is a pair no caller wrote, and Windows has answered
+    -- it with EINVAL on a hosted runner
+    local asked
+    local rename = uv.fs_rename
+    H.with_patched(uv, "fs_rename", function(from, to)
+      asked = from .. " -> " .. to
+      return rename(from, to)
+    end, function()
+      case_blind(function()
+        eq((mutate.rename_file(dir .. "/Sub", dir .. "/sub", excl)), true, "folder: renamed")
+        eq(names(dir), "sub", "folder: the new name")
+        local done, err = mutate.rename_file(dir .. "/sub/", dir .. "/SUB/", excl)
+        eq(done, true, "folder/: renamed: " .. tostring(err))
+      end)
     end)
+    eq(asked, dir .. "/sub/ -> " .. dir .. "/SUB/", "folder/: the paths as the caller wrote them")
     eq(names(dir), "SUB", "folder/: the new name")
     eq(read(dir .. "/SUB/file"), "inside", "folder: what is in it")
   end
