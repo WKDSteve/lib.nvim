@@ -560,6 +560,7 @@ local specs = {
   "data_classes_spec.lua",
   "data_classes_cases_spec.lua",
   "run_select_spec.lua",
+  "run_list_spec.lua",
   "uri_spec.lua",
   "aggregator_header_spec.lua",
   "aggregator_parity_spec.lua",
