@@ -24,7 +24,8 @@
 ---@field key? fun(item: any): any Identity of an item: the cursor and the marks survive `set_items` by it (default: the item itself). Never the text.
 ---@field text? fun(item: any): string What the typed words are matched against.
 ---@field format? fun(item: any): (string|{ [1]: string, [2]?: string }[]) Chunks `{ text, highlight }`.
----@field preview? fun(item: any, surface: table): ({ file?: string, line?: integer, lines?: string[], ft?: string }|nil) Draws into `surface` itself, or returns a description that is drawn for it.
+---@field preview? fun(item: any, surface: table): ({ file?: string, line?: integer, lines?: string[], ft?: string }|nil) Draws into `surface` itself, or returns a description that is drawn for it. `surface.set_lines` is there everywhere; `surface.winid`/`surface.bufnr` only where the list has a preview window (`pick.preview_window()`), not on fzf-lua.
+---@field on_close? fun() The list is gone, however it ended (a choice, a dismissal, an action that closes, `handle.close()`): once, before `on_select`/`on_cancel`. With `location` once per time the list is shown.
 ---@field selectable? fun(item: any): boolean `false` for headings.
 ---@field marks? boolean Multi-select with `<Tab>` (default `true`).
 ---@field title? string

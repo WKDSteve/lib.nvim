@@ -200,6 +200,8 @@ local function provider_list(provider_list_fn, opts)
   local round = {} ---@type { ended?: boolean, told?: boolean }
   local done_with = false -- the caller has closed it, whether it was over or not
   local on_select, on_cancel = opts.on_select, opts.on_cancel
+  ---@diagnostic disable-next-line: missing-fields
+  local handle = {} ---@type Lib.Pick.Handle
   -- a float (a menu that opens the list) is gone by the time the list is there
   local origin = vim.api.nvim_get_current_win() ---@type integer|nil
   if vim.api.nvim_win_get_config(origin).relative ~= "" then
@@ -208,6 +210,19 @@ local function provider_list(provider_list_fn, opts)
   local items = type(opts.items) == "table" and vim.list_slice(opts.items) or {}
   local title = opts.title
   local mode = opts.engine ~= nil and vim.api.nvim_get_mode().mode or nil
+
+  ---`on_close` of the call, once for the round `r`.
+  ---@param r { closed?: boolean }
+  local function tidy(r)
+    if r.closed or not opts.on_close then
+      return
+    end
+    r.closed = true
+    local ok, err = pcall(opts.on_close)
+    if not ok then
+      vim.notify("lib.nvim.pick: on_close failed: " .. tostring(err), vim.log.levels.WARN)
+    end
+  end
 
   ---The callbacks of the list `mine` for the round of now.
   ---@param mine integer
@@ -223,6 +238,7 @@ local function provider_list(provider_list_fn, opts)
           return
         end
         r.ended, r.told = true, true
+        tidy(r)
         if on_select then
           on_select(...)
         end
@@ -232,6 +248,7 @@ local function provider_list(provider_list_fn, opts)
           return
         end
         r.ended, r.told = true, true
+        tidy(r)
         if on_cancel then
           on_cancel(...)
         end
@@ -245,6 +262,27 @@ local function provider_list(provider_list_fn, opts)
     local o = vim.tbl_extend("force", opts, open_opts or {}, callbacks(mine))
     o.items = open_opts and open_opts.items or opts.items
     o.resumed = nil
+    o.on_close = nil -- told here, once: the list of the provider must not tell it again
+    if opts.on_close and opts.actions then
+      o.actions = {}
+      for name, action in pairs(opts.actions) do
+        if type(action) == "table" and action.fn then
+          local act = action
+          o.actions[name] = vim.tbl_extend("force", act, {
+            fn = function(sel, h)
+              if act.close ~= false then
+                tidy(round)
+                return act.fn(sel, h)
+              end
+              -- the handle of this function, so that a `close()` in the action is told, too
+              return act.fn(sel, handle)
+            end,
+          })
+        else
+          o.actions[name] = action
+        end
+      end
+    end
     if opts.location then
       o.resumed = function()
         if done_with or mine ~= generation then
@@ -264,9 +302,6 @@ local function provider_list(provider_list_fn, opts)
   if not inner then
     return nil, why
   end
-
-  ---@diagnostic disable-next-line: missing-fields
-  local handle = {} ---@type Lib.Pick.Handle
   local streaming = type(opts.items) == "function"
   if streaming then
     items = {}
@@ -315,6 +350,7 @@ local function provider_list(provider_list_fn, opts)
     inner = ok and reopened or nil
     if not inner and not round.ended then
       round.ended = true
+      tidy(round)
       local text = "lib.nvim.pick: %s did not open the list again (%s)"
       vim.notify(text:format(opts.engine, tostring(ok and reason or reopened)), vim.log.levels.WARN)
       if on_cancel then
@@ -366,6 +402,7 @@ local function provider_list(provider_list_fn, opts)
     if inner then
       inner.close()
     end
+    tidy(round)
   end
 
   function handle.is_closed()
@@ -469,6 +506,24 @@ end
 --- whether `what` (`select`, `files`, `grep`, `smart`, `list`, `builtin`, `builtin:<name>`, or `location`: that
 --- option of `list`) is served.
 --- Quiet, never an error.
+---Whether a list that is opened now has a window for its preview, so `preview(item, surface)` finds
+---`surface.winid` and `surface.bufnr`. fzf-lua draws its preview outside the editor: there is none. Quiet.
+---@param engine? Lib.Pick.Engine  Ask about this engine; without it the one that answers.
+---@return boolean
+function M.preview_window(engine)
+  if engine then
+    return engine ~= "fzf-lua" and engine ~= "ui_select"
+  end
+  local entry = active()
+  if entry and type(entry.provider.available) == "function" then
+    local ok, there = pcall(entry.provider.available, "preview_window")
+    if ok then
+      return there ~= false
+    end
+  end
+  return true
+end
+
 ---@param what? string
 ---@return string|boolean
 function M.available(what)

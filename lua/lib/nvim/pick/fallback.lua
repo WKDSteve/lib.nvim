@@ -188,6 +188,12 @@ function M.list(opts)
     end,
     on_close = function()
       finish()
+      if opts.on_close then
+        local ok, err = pcall(opts.on_close)
+        if not ok then
+          vim.notify("lib.nvim.pick: on_close failed: " .. tostring(err), vim.log.levels.WARN)
+        end
+      end
       -- a submit closes the prompt before it calls back: a dismissal is told one tick later
       vim.schedule(settle_cancel)
     end,

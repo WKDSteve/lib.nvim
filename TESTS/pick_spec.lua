@@ -601,4 +601,127 @@ return function(H)
   end
 
   close_all()
+  -- ── on_close and preview_window ─────────────────────────────────────────────
+  do
+    -- the kit: once for every way the list goes
+    for _, way in ipairs({ "<CR>", "<Esc>", "close" }) do
+      local log = {}
+      local h = pick.list({
+        items = { "a", "b" },
+        on_close = function()
+          log[#log + 1] = "close"
+        end,
+        on_select = function()
+          log[#log + 1] = "select"
+        end,
+        on_cancel = function()
+          log[#log + 1] = "cancel"
+        end,
+      })
+      wait_rows(2)
+      if way == "close" then
+        h.close()
+      else
+        keys(way)
+      end
+      vim.wait(100)
+      local want = ({ ["<CR>"] = "close select", ["<Esc>"] = "close cancel", close = "close" })[way]
+      eq(table.concat(log, " "), want, "kit, on_close: " .. way)
+    end
+
+    -- a provider: the same, and for its actions
+    local listed
+    pick.register("spec-close", {
+      available = function(what)
+        return what ~= "preview_window"
+      end,
+      list = function(opts)
+        listed = opts
+        return {
+          close = function()
+            vim.schedule(opts.on_cancel)
+          end,
+          is_closed = function()
+            return false
+          end,
+        }
+      end,
+    })
+    eq(pick.preview_window(), false, "a provider says that it has no window")
+    eq(pick.preview_window("fzf-lua"), false, "fzf-lua has none")
+    eq(pick.preview_window("snacks"), true)
+
+    local function open()
+      local log = {}
+      local h = pick.list({
+        items = { "a" },
+        on_close = function()
+          log[#log + 1] = "close"
+        end,
+        on_select = function()
+          log[#log + 1] = "select"
+        end,
+        on_cancel = function()
+          log[#log + 1] = "cancel"
+        end,
+        actions = {
+          go = {
+            key = "<M-g>",
+            fn = function()
+              log[#log + 1] = "go"
+            end,
+          },
+          stay = {
+            key = "<M-s>",
+            close = false,
+            fn = function()
+              log[#log + 1] = "stay"
+            end,
+          },
+          shut = {
+            key = "<M-q>",
+            close = false,
+            fn = function(_, handle)
+              handle.close()
+              log[#log + 1] = "shut"
+            end,
+          },
+        },
+      })
+      return h, log
+    end
+    local function said(log)
+      vim.wait(50)
+      return table.concat(log, " ")
+    end
+
+    local h, log = open()
+    eq(listed.on_close, nil, "the provider is not told to call it as well")
+    listed.on_select("a")
+    listed.on_cancel()
+    eq(said(log), "close select", "a choice")
+    h.close()
+    eq(said(log), "close select", "closing what is over tells nothing")
+
+    log = select(2, open())
+    listed.on_cancel()
+    eq(said(log), "close cancel", "a dismissal")
+
+    h, log = open()
+    h.close()
+    eq(said(log), "close", "close() by the caller")
+
+    h, log = open()
+    listed.actions.go.fn({}, h)
+    eq(said(log), "close go", "an action that closes")
+
+    log = select(2, open())
+    listed.actions.stay.fn({}, {})
+    eq(said(log), "stay", "an action that stays open")
+    listed.actions.shut.fn({}, {})
+    eq(said(log), "stay close shut", "an action that closes through its handle")
+
+    pick.unregister("spec-close")
+    eq(pick.preview_window(), true, "the kit draws into a window")
+  end
 end

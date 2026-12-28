@@ -56,6 +56,12 @@ local h = pick.list({
 -- h.set_items(items, {keep_marks}), h.append(batch), h.done(), h.set_title(t),
 -- h.current(), h.marked(), h.refresh(), h.close(), h.is_closed()
 
+-- A preview that draws itself (an image, say) needs a window: `surface.winid`, `surface.bufnr`.
+-- fzf-lua draws its preview outside the editor, so ask first; `on_close` is where it is taken away again.
+if pick.preview_window() then
+  pick.list({ items = files, preview = draw_in_window, on_close = clear_overlay, on_select = show })
+end
+
 pick.builtin("git_branches", { on_confirm = function(value) end, query = "" })
 pick.available("files")        -- quiet, never an error; pick.available() names the engine ("kit" without one)
 ```
