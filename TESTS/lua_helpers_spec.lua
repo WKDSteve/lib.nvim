@@ -534,6 +534,32 @@ return function(H)
     )
   end
 
+  -- also a blank or a tab: typed, it would be dropped as indentation on the way back
+  for source, written in pairs({
+    ["<a>&#32;<b/></a>"] = "<a>&#32;<b/></a>",
+    ["<a>&#9;<b/></a>"] = "<a>&#9;<b/></a>",
+    ["<a><b/>&#32;&#9;<c/></a>"] = "<a><b/>&#32;&#9;<c/></a>",
+  }) do
+    local tree = xml.decode(source)
+    eq(xml.encode(tree), written, "xml.encode: keeps the reference of " .. source)
+    eq(xml.encode.pretty(tree), written, "xml.encode: no indentation around " .. source)
+    eq(vim.deep_equal(xml.decode(xml.encode(tree)), tree), true, "xml round-trip: " .. source)
+  end
+  eq(
+    xml.encode({
+      tag = "a",
+      attrs = { ["xml:space"] = "preserve" },
+      children = { " ", { tag = "b" } },
+    }),
+    '<a xml:space="preserve"><b/></a>',
+    "xml.encode: where whitespace is kept, a blank beside an element stays as before"
+  )
+  eq(
+    xml.encode.pretty({ tag = "a", children = { "", { tag = "b" } } }),
+    "<a>\n  <b/>\n</a>",
+    "xml.encode: an empty text does not stop the indentation"
+  )
+
   -- attribute values: typed tabs and line breaks are spaces, references stay
   local typed = xml.decode("<a x='1\t2\n3\r\n4\r5' y='1&#9;2&#10;3&#13;&#10;4'/>")
   eq(typed.attrs.x, "1 2 3 4 5", "xml.decode: typed whitespace in an attribute reads as a space")

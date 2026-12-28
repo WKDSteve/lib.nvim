@@ -22,11 +22,12 @@
 ---   * `&`, `<`, `>` (and `"` inside attribute values) are escaped (no CDATA
 ---     emission -- plain escaping covers every text/attribute case this
 ---     encoder produces)
----   * a tab or line break in an attribute value, and a line break in a text
----     that is nothing but whitespace, is written as a character reference:
----     typed, it would read back as a space, or as indentation. An element with
----     such a text beside other children is written without indentation, which
----     would otherwise become part of that text
+---   * a tab or line break in an attribute value, a line break in the only text
+---     of an element when that is nothing but whitespace, and every character
+---     of a whitespace-only text beside other children is written as a character
+---     reference: typed, it would read back as a space, or as indentation. An
+---     element with such a text beside other children is written without
+---     indentation, which would otherwise become part of that text
 ---   * cycles, or a child that is neither a string nor an element table ->
 ---     nil + error message
 ---
@@ -45,6 +46,8 @@ local ATTR_ESCAPES = {
   ["\r"] = "&#13;",
 }
 local BREAK_ESCAPES = { ["\n"] = "&#10;", ["\r"] = "&#13;" }
+-- A text of nothing but whitespace beside other children: typed, any of the four would be dropped as indentation.
+local BLANK_ESCAPES = { [" "] = "&#32;", ["\t"] = "&#9;", ["\n"] = "&#10;", ["\r"] = "&#13;" }
 
 -- Matches `lib.lua.tables.path_flatten`'s own `max_depth` default -- without
 -- this, a pathologically deep (but well-formed) element tree would overflow
@@ -132,8 +135,8 @@ local function emit_element(el, indent, level, seen)
     return open .. ">" .. escape_leaf(children[1], el.attrs) .. "</" .. el.tag .. ">", nil
   end
 
-  -- A whitespace-only text with a line break is content (a decoded tree has no indentation in it),
-  -- except where whitespace is kept anyway: there it stays as it was before.
+  -- A whitespace-only text is content (a decoded tree has no indentation in it), except where
+  -- whitespace is kept anyway: there it stays as it was before.
   local preserve = type(el.attrs) == "table" and el.attrs["xml:space"] == "preserve"
   local parts = {}
   local references = false
@@ -142,8 +145,8 @@ local function emit_element(el, indent, level, seen)
     if type(child) == "string" then
       if child:find("%S") then
         parts[#parts + 1] = escape_text(child)
-      elseif not preserve and child:find("[\n\r]") then
-        parts[#parts + 1] = escape_leaf(child, el.attrs)
+      elseif not preserve and child ~= "" then
+        parts[#parts + 1] = (child:gsub("[ \t\n\r]", BLANK_ESCAPES))
         references = true
       end
     else
