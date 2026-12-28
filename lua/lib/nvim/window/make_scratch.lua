@@ -13,6 +13,7 @@ local api = vim.api
 local notify = require("lib.nvim.notify").create("[lib.nvim.window.make_scratch]")
 local nice_quit = require("lib.nvim.window.nice_quit")
 local max_float_width = require("lib.nvim.window.max_float_width")
+local default_border = require("lib.nvim.window.border")
 local nul_safe = require("lib.lua.strings.core").nul_safe
 local printable_title = require("lib.nvim.window.printable_title")
 
@@ -301,7 +302,7 @@ local function build_win_config(width, height, opts)
     height = height,
     row = row or 1,
     col = col or 0,
-    border = opts.border or "rounded",
+    border = opts.border or default_border("rounded"), -- nil: Neovim draws 'winborder'
     style = "minimal",
     focusable = opts.focusable ~= false,
   }
@@ -321,7 +322,7 @@ local function build_win_config(width, height, opts)
   end
   -- Same treatment as the title: a footer is just as often built from a file
   -- name. Left out rather than passed on when there is no frame to put it in.
-  if opts.footer ~= nil and has_border(cfg.border) then
+  if opts.footer ~= nil and has_border(cfg.border or vim.o.winborder) then
     cfg.footer = printable_title(opts.footer)
     if opts.footer_pos ~= nil then
       cfg.footer_pos = opts.footer_pos

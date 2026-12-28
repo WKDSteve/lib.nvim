@@ -94,7 +94,8 @@ Options ~
     win         integer         anchor window, needed for relative = "win"
     row, col    integer         explicit position; with "editor" the default
                                 centers the float
-    border      string|string[] border style (default "rounded")
+    border      string|string[] border style (default: 'winborder' if
+                                set, else "rounded")
     title       string          float title (only shown with a border)
     title_pos   string          "left" | "center" | "right"
     footer      string          float footer (left out without a border)

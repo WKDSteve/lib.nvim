@@ -34,5 +34,25 @@ return function(H)
   eq(corner("rounded"), "╔", "the option set: that border")
   vim.o.winborder = "none"
   ok(corner("rounded") ~= "╭", "none is an answer, too, also for a window with a title")
+
+  -- A scratch float without a border of its own follows, too; its footer needs a frame to sit in.
+  local function scratch(opts)
+    local win =
+      require("lib.nvim.window.make_scratch")(vim.tbl_extend("force", { lines = { "text" } }, opts))
+    local config = vim.api.nvim_win_get_config(win)
+    vim.api.nvim_win_close(win, true)
+    return type(config.border) == "table" and config.border[1] or config.border, config.footer
+  end
+  vim.o.winborder = "double"
+  local drawn, footer = scratch({ footer = "keys" })
+  eq(drawn, "╔", "make_scratch: the option set")
+  ok(footer ~= nil, "make_scratch: the footer is in the frame of the option")
+  eq((scratch({ border = "single" })), "┌", "make_scratch: a border the caller asked for stays")
+  vim.o.winborder = "none"
+  drawn, footer = scratch({ footer = "keys" })
+  ok(drawn ~= "╭", "make_scratch: none is an answer")
+  eq(footer, nil, "make_scratch: without a frame no footer")
+  vim.o.winborder = ""
+  eq((scratch({})), "╭", "make_scratch: the option not set")
   vim.o.winborder = saved
 end

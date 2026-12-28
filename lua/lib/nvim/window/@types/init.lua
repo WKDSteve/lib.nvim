@@ -33,7 +33,7 @@
 ---@field anchor? "NW"|"NE"|"SW"|"SE" Which corner of the float sits at (row, col). Default `"NW"`, except `relative = "cursor"`/`"mouse"` auto-flips to `"SW"` when `"NW"` would not fit above the bottom of the screen -- pass this to opt out of that and force a corner.
 ---@field row? integer Explicit row; default centers on the editor
 ---@field col? integer Explicit column; default centers on the editor
----@field border? string|string[] Border style passed to `nvim_open_win` (default `"rounded"`)
+---@field border? string|string[] Border style passed to `nvim_open_win` (default: 'winborder' if set, else `"rounded"`)
 ---@field title? string Float title (only shown with a border)
 ---@field title_pos? "left"|"center"|"right" `title_pos` for the float title
 ---@field footer? string Float footer, on the bottom edge of the border; left out without a border (`"none"`, `""`)

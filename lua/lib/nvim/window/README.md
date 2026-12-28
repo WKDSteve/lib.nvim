@@ -104,7 +104,7 @@ local winid, bufnr = window.make_scratch({
 | `height`      | `number`                              | line count   | strictly between 0 and 1 = fraction of `vim.o.lines`, larger = cells (so `1` is one row, what a prompt wants); not given (or a fraction rounding to zero cells) = the line count; clamped to editor |
 | `relative`    | `"editor"\|"cursor"\|"win"`           | `"editor"`   | anchor of the float                                    |
 | `row` / `col` | `integer`                             | centered     | explicit position (otherwise editor-centered)          |
-| `border`      | `string\|string[]`                    | `"rounded"`  | border style                                           |
+| `border`      | `string\|string[]`                    | `"rounded"`  | border style; the default gives way to `'winborder'`    |
 | `title`       | `string`                              | –            | title (only visible with a border); control characters in it are spelled out (`^[`), never drawn raw |
 | `title_pos`   | `"left"\|"center"\|"right"`           | –            | title position                                         |
 | `footer`      | `string`                              | –            | footer on the bottom edge of the border, spelled out like `title`; left out without a border (`"none"`, `""`) |
