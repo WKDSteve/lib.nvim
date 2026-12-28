@@ -26,7 +26,9 @@
 ---@field protocol? integer The protocol the running helper said it speaks.
 
 ---@class Lib.Fs.Helper
----@field PROTOCOL integer
+---@field PROTOCOL integer The protocol this module needs.
+---@field NEWEST_PROTOCOL integer The newest one it still works with.
+---@field speaks fun(protocol: integer|nil): boolean
 ---@field SINK string
 ---@field PING_TIMEOUT_MS integer
 ---@field PING_RETRY_TIMEOUT_MS integer

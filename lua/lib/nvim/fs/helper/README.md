@@ -49,7 +49,8 @@ The helper is started with `FILETREE_HELPER_SINK=lib.nvim.fs.helper` and answers
 Before the program is started it is asked `--version`, asynchronously: the editor loop is never held.
 The request that triggers this check is **not** taken (`request()` returns nil, the caller goes on with
 the next tier); the helper starts as soon as the answer is good, and later requests find it running.
-One that speaks another protocol (an old build below `stdpath("data")/filetree-helper/`) counts as one
+Protocols 3 and 4 are taken (`speaks(protocol)`; 4 is 3 and an index with fuzzy matching, which this module
+does not ask for yet). One that speaks another (an old build below `stdpath("data")/filetree-helper/`) counts as one
 that could not start; `require("filetree.native.fs.helper").build()` puts a matching one there. One that
 does not answer within `PING_TIMEOUT_MS` is ended, and requests in the next `PING_RETRY_PAUSE_MS` go to
 the next tier at once; the first check after that waits `PING_RETRY_TIMEOUT_MS` (a fresh build checked

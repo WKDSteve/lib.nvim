@@ -327,6 +327,7 @@ The client of `filetree-helper` (built and released by filetree.nvim), one proce
 M.request(method: "walk"|"size"|"watch", arg: string, handler: fun(kind, payload): boolean|nil, opts?): integer|nil gen
 M.drop(gen, method?: "cancel"|"unwatch")   M.tell(gen, "follow", dir)
 M.find(): string|nil exe, string|nil why   M.available(): boolean, string|nil
+M.speaks(protocol): boolean   -- protocols 3 and 4 of the program are taken
 M.configure(mode?)   M.set_mode_provider(fn)   M.mode(): "auto"|false|string   -- vim.g.lib_fs_helper too
 M.blocked(): string|nil why   -- the workstation: no program starts, whatever names it
 M.default_path(): string   -- stdpath("data") .. "/filetree-helper/filetree-helper[.exe]"

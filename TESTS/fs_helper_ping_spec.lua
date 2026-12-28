@@ -113,6 +113,22 @@ return function(H)
       "health of a helper not running asks --version: " .. tostring(lines[1])
     )
 
+    -- ── a newer protocol that holds everything of this one ───────────────────
+    ok(
+      taken({ protocol = tostring(helper.NEWEST_PROTOCOL) }) ~= nil,
+      "protocol " .. helper.NEWEST_PROTOCOL .. ": the request is taken"
+    )
+    eq(helper.state().protocol, helper.NEWEST_PROTOCOL, "state: the newer protocol")
+    lines = health_lines()
+    ok(
+      (lines[1] or ""):find("^ok file helper: running") ~= nil,
+      "health takes it too: " .. tostring(lines[1])
+    )
+    eq(#notes, 0, "nothing was told about it")
+    helper.stop()
+    eq(helper.speaks(helper.NEWEST_PROTOCOL + 1), false, "one after that is not taken")
+    eq(helper.speaks(nil), false, "nor no protocol at all")
+
     -- ── the start never holds the editor loop ────────────────────────────────
     -- A program that needs 1500 ms for its answer: the request that triggers the start returns at
     -- once (before the change `request()` waited for the `ping` here).

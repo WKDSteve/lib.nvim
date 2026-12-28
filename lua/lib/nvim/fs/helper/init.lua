@@ -14,7 +14,7 @@
 ---   `tell(gen, method, arg)` says something more about one that is open (`"follow"` for a watch)
 --- - Before a program is started it is asked `--version`, asynchronously (the editor loop is never held):
 ---   the request that triggers the check is not taken (nil, the caller uses the next tier) and the helper
----   starts when the answer is good. A helper of another protocol counts as one that could not start; one
+---   starts when the answer is good. A helper of a protocol `speaks()` does not take counts as one that could not start; one
 ---   that does not answer within `PING_TIMEOUT_MS` is ended, and the next check waits
 ---   `PING_RETRY_TIMEOUT_MS` before a second miss counts as an end
 --- - A helper that ends or cannot start is not started again in this session: every request still
@@ -45,6 +45,17 @@ local M = {}
 
 --- The protocol this module speaks (`filetree-helper --version` names its own); 3 has walk options.
 M.PROTOCOL = 3
+
+--- The newest protocol a program may speak and still be used: 4 is 3 and an index with fuzzy matching
+--- (`index_open`, `match`), everything of 3 is unchanged in it.
+M.NEWEST_PROTOCOL = 4
+
+---Can this module work with a program of that protocol?
+---@param protocol integer|nil
+---@return boolean
+function M.speaks(protocol)
+  return type(protocol) == "number" and protocol >= M.PROTOCOL and protocol <= M.NEWEST_PROTOCOL
+end
 
 --- The module the helper calls back (`FILETREE_HELPER_SINK`).
 M.SINK = "lib.nvim.fs.helper"
@@ -356,7 +367,7 @@ local function start()
           return
         end
         state.slow = false
-        if info.protocol ~= M.PROTOCOL then
+        if not M.speaks(info.protocol) then
           lose(
             ("speaks protocol %s (version %s, %s), this lib.nvim needs %d; "):format(
               tostring(info.protocol),
@@ -584,7 +595,7 @@ function M.health(ok, info, warn, label)
       s.exe,
       what
     )
-    if protocol and protocol ~= M.PROTOCOL then
+    if protocol and not M.speaks(protocol) then
       warn(
         ("%s; this lib.nvim needs protocol %d, it will not be used"):format(line, M.PROTOCOL)
           .. ' (require("filetree.native.fs.helper").build() puts a matching one there)'
