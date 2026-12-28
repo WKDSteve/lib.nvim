@@ -104,6 +104,7 @@ function M.list(opts)
       current = current,
       marked = marked,
       items = #marked > 0 and marked or (current ~= nil and { current } or {}),
+      query = kit and kit.query() or nil,
     }
   end
 
@@ -183,6 +184,7 @@ function M.list(opts)
           current = current,
           marked = marked,
           items = #marked > 0 and marked or { current },
+          query = kit.query(),
         })
       end
     end,

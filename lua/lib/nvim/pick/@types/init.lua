@@ -12,6 +12,7 @@
 ---@field current any|nil The item under the cursor.
 ---@field marked any[] The marked items (may be empty).
 ---@field items any[] What the caller acts on: the marked items, else `{ current }`.
+---@field query? string The words in the prompt at that moment, where the list knows them (the kit and pickers.nvim do; a `location` list of an engine of lib.nvim does not).
 
 ---@class Lib.Pick.Action
 ---@field key string Key in the prompt (insert and normal mode).

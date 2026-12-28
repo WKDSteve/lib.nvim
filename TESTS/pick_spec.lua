@@ -198,6 +198,7 @@ return function(H)
     local got = { cancel = 0, select = 0, act = 0 }
     local h = pick.list({
       items = { "a" },
+      query = "a",
       on_cancel = function()
         got.cancel = got.cancel + 1
       end,
@@ -217,6 +218,7 @@ return function(H)
           key = "<C-q>",
           fn = function(sel)
             got.quit = sel.current
+            got.typed = sel.query
           end,
         },
       },
@@ -228,6 +230,7 @@ return function(H)
     keys("<C-q>")
     vim.wait(100)
     eq(got.quit, "a", "the closing action ran with the item")
+    eq(got.typed, "a", "... and with the words of the prompt")
     eq(h.is_closed(), true)
     eq(got.cancel, 0, "a closing action is no cancel")
     eq(got.select, 0)

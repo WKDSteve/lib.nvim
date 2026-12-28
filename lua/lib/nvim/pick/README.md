@@ -66,8 +66,9 @@ pick.builtin("git_branches", { on_confirm = function(value) end, query = "" })
 pick.available("files")        -- quiet, never an error; pick.available() names the engine ("kit" without one)
 ```
 
-`sel` (in `on_select` and actions) is `{ current, marked, items }`: `items` is
-the marked items, else the current one.
+`sel` (in `on_select` and actions) is `{ current, marked, items, query }`:
+`items` is the marked items, else the current one; `query` is what stands in the
+prompt then, where the list knows it (to open another list with the same words).
 
 ### Places: `location`
 
