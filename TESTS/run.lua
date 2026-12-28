@@ -130,6 +130,7 @@ local specs = {
   "keymap_cheatsheet_spec.lua",
   "registry_spec.lua",
   "debounce_spec.lua",
+  "lib_verb_flags_spec.lua",
   "explorer_spec.lua",
   "explorer_netrw_spec.lua",
   "count_spec.lua",
