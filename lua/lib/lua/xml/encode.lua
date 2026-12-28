@@ -24,7 +24,9 @@
 ---     encoder produces)
 ---   * a tab or line break in an attribute value, and a line break in a text
 ---     that is nothing but whitespace, is written as a character reference:
----     typed, it would read back as a space, or as indentation
+---     typed, it would read back as a space, or as indentation. An element with
+---     such a text beside other children is written without indentation, which
+---     would otherwise become part of that text
 ---   * cycles, or a child that is neither a string nor an element table ->
 ---     nil + error message
 ---
@@ -130,15 +132,19 @@ local function emit_element(el, indent, level, seen)
     return open .. ">" .. escape_leaf(children[1], el.attrs) .. "</" .. el.tag .. ">", nil
   end
 
-  local child_pad = indent and ("\n" .. string.rep(" ", (level + 1) * indent)) or ""
-  local close_pad = indent and ("\n" .. string.rep(" ", level * indent)) or ""
-
+  -- A whitespace-only text with a line break is content (a decoded tree has no indentation in it),
+  -- except where whitespace is kept anyway: there it stays as it was before.
+  local preserve = type(el.attrs) == "table" and el.attrs["xml:space"] == "preserve"
   local parts = {}
+  local references = false
   for i = 1, #children do
     local child = children[i]
     if type(child) == "string" then
       if child:find("%S") then
         parts[#parts + 1] = escape_text(child)
+      elseif not preserve and child:find("[\n\r]") then
+        parts[#parts + 1] = escape_leaf(child, el.attrs)
+        references = true
       end
     else
       local enc, err = emit_element(child, indent, level + 1, seen)
@@ -148,6 +154,11 @@ local function emit_element(el, indent, level, seen)
       parts[#parts + 1] = enc
     end
   end
+
+  -- indentation around a reference would be read back as part of its text
+  local pretty = indent and not references
+  local child_pad = pretty and ("\n" .. string.rep(" ", (level + 1) * indent)) or ""
+  local close_pad = pretty and ("\n" .. string.rep(" ", level * indent)) or ""
 
   seen[el] = nil
   return open

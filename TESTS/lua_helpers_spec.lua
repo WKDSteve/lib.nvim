@@ -519,6 +519,21 @@ return function(H)
     "xml.encode: a line break beside visible text stays typed"
   )
 
+  -- the same beside other children: what a reference put there survives writing
+  for source, written in pairs({
+    ["<a>&#10;<b/></a>"] = "<a>&#10;<b/></a>",
+    ["<a>&#10;<!--c-->&#13;</a>"] = "<a>&#10;&#13;</a>",
+    ["<a><![CDATA[x]]>&#10;</a>"] = "<a>x&#10;</a>",
+  }) do
+    local tree = xml.decode(source)
+    eq(xml.encode(tree), written, "xml.encode: keeps the reference of " .. source)
+    eq(
+      xml.encode.pretty(tree),
+      written,
+      "xml.encode: no indentation around a reference, " .. source
+    )
+  end
+
   -- attribute values: typed tabs and line breaks are spaces, references stay
   local typed = xml.decode("<a x='1\t2\n3\r\n4\r5' y='1&#9;2&#10;3&#13;&#10;4'/>")
   eq(typed.attrs.x, "1 2 3 4 5", "xml.decode: typed whitespace in an attribute reads as a space")
