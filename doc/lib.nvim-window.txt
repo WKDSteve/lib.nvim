@@ -29,6 +29,7 @@ CONTENTS                                          *lib.nvim-window-contents*
        find_by_filetype ........................ |lib.nvim-window-find_by_filetype|
        matches ................................. |lib.nvim-window-matches|
        max_float_width ......................... |lib.nvim-window-max_float_width|
+       border .................................. |lib.nvim-window-border|
        context ................................. |lib.nvim-window-context|
 
 ==============================================================================
@@ -336,6 +337,18 @@ max_float_width()                        *lib.nvim-window-max_float_width*
 
 The width `make_scratch` clamps every float to ('columns' - 4). Clamp to it
 before deriving `col` from a width.
+
+------------------------------------------------------------------------------
+border({default})                                       *lib.nvim-window-border*
+
+The `border` for |nvim_open_win()| of a float whose plugin has a default of its
+own: {default}, or nil once the user has set 'winborder' (Neovim 0.11). Neovim
+uses the option only for a window that names no border. >lua
+    vim.api.nvim_open_win(buf, true, {
+      -- ...
+      border = window.border("rounded"),
+    })
+<
 
 ------------------------------------------------------------------------------
 context                                          *lib.nvim-window-context*

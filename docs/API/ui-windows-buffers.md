@@ -201,6 +201,11 @@ return function(winid: integer, opts?: { events?: string[], force?: boolean }): 
 return function(winid: integer): boolean ok   -- no-op on non-floats/invalid
 ```
 
+### `lib.nvim.window.border` (documented in directory README)
+```
+return function(default: string|string[]): string|string[]|nil   -- nil once 'winborder' is set
+```
+
 ### `lib.nvim.window.matches` (documented in directory README)
 Window-local match ledger over `matchadd`/`matchdelete`, addressed by name.
 ```

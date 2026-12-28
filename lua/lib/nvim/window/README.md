@@ -34,6 +34,7 @@ lib.nvim.window/
 ├── printable_title.lua      -- (internal) a title with control characters spelled out
 ├── close_on_focus_lost.lua  -- auto-close on focus loss
 ├── center.lua               -- re-center a float
+├── border.lua               -- the default border of a float, unless 'winborder' is set
 ├── open_named_scratch.lua   -- named, de-duplicated scratch split
 ├── open_scratch_split.lua   -- fresh (non-de-duplicated) scratch split
 ├── tag.lua                  -- find windows by an arbitrary string tag

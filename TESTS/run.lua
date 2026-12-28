@@ -174,6 +174,7 @@ local specs = {
   "scoring_spec.lua",
   "window_matches_spec.lua",
   "window_best_target_spec.lua",
+  "window_border_spec.lua",
   "tab_buffers_spec.lua",
   "move_buffer_to_tab_spec.lua",
   "ts_regions_spec.lua",
