@@ -575,6 +575,18 @@ composer.verb("Case", {
 `from_cmdline`, `set_keymap`); the option list itself is the pure
 `require("lib.nvim.bindings.usercmd.composer.help.entries").compute(root, committed_tokens, lead)`.
 
+## Mistyped commands (`did_you_mean`)
+
+A typed command line that names no command but is close to a composer verb (`:mdview start`), or that names a verb
+and a subcommand none of its group knows (`:MDView star`), is held back and asked about: `Did you mean :MDView
+start?`. Yes runs the corrected line with the same range, bang and arguments, no runs nothing.
+
+Only one clearly closest candidate is offered: case is ignored, and a word may be off by one letter (3 or 4
+letters) or two (5 and more); a tie or anything further gives the usual error. A word a route takes as its argument
+is never touched, and nothing changes for commands run from Lua. A plugin that loads lazily is only known once it
+has registered its verb. Switch it off with `composer.setup({ did_you_mean = false })`, or for one verb with
+`did_you_mean = false` in its spec.
+
 ## Documentation generation
 
 The route tree drives docs too:

@@ -110,6 +110,7 @@
 ---@field buffer?  boolean|integer                           # register buffer-locally: true = current buffer, or an explicit bufnr. Default: nil (global)
 ---@field visual?  Lib.UserCmd.Composer.VisualMode[]         # default `visual` allowlist for routes that declare none of their own
 ---@field notify_prefix? string                              # notify() bracket prefix for this verb's dispatch errors/usage. Default: "[Name]" (the verb name) — override when it doesn't already identify your plugin, e.g. two verbs from one plugin that should share one prefix
+---@field did_you_mean? boolean                              # false: this verb is never offered as a correction (see `composer.setup`)
 ---@field quotes?  boolean                                   # the verb's own handler cuts `ctx.raw.args` with a quote-aware tokenizer (`:Replace "foo bar" baz`): `<Tab>` and the help float then count a '...' / "..." run as ONE token instead of cutting at its blanks, so the slot they offer is the slot the handler fills. Dispatch reads the same cut: `ctx.args`, `ctx.pos`, `ctx.rest` and the flag/argument checks come from that split of the raw argument string, not from Neovim's `fargs`. Default false -- see README "Verbs that read quotes themselves"
 ---@field help?    boolean                                   # help float (cheatsheet + replaces the usage notification) for this verb: true = on, false = off, nil = follows `setup({ help = { enable } })` (default off -- opt-in)
 ---@field src?     string                                    # override the `file:line` recorded in `usercmd.registered()`. The composer already walks past itself to the declaring file, so this is only for a wrapper of your own that declares verbs on someone else's behalf
@@ -205,6 +206,7 @@
 ---@class Lib.UserCmd.Composer.SetupOpts
 ---@field docs? Lib.UserCmd.Composer.DocsOpts
 ---@field help? Lib.UserCmd.Composer.HelpOpts
+---@field did_you_mean? boolean  # ask "Did you mean ...?" for a mistyped command line (default true)
 
 --- `lib.nvim.bindings.usercmd.composer.help`: the option float (see its module doc).
 ---@class Lib.UserCmd.Composer.Help

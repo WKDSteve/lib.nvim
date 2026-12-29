@@ -35,6 +35,7 @@ local complete = require("lib.nvim.bindings.usercmd.composer.complete")
 local argtypes = require("lib.nvim.bindings.usercmd.composer.argtypes")
 local docgen = require("lib.nvim.bindings.usercmd.composer.docgen")
 local registry = require("lib.nvim.bindings.usercmd.composer.registry")
+local did_you_mean = require("lib.nvim.bindings.usercmd.composer.did_you_mean")
 
 local M = {}
 
@@ -247,6 +248,7 @@ local function register(name, spec)
 
   local handle = make_handle(name, spec, root)
   registry.add(name, handle)
+  did_you_mean.attach()
   return handle
 end
 
@@ -355,6 +357,9 @@ end
 ---@param opts? Lib.UserCmd.Composer.SetupOpts
 function M.setup(opts)
   opts = opts or {}
+  if opts.did_you_mean ~= nil then
+    did_you_mean.enabled = opts.did_you_mean and true or false
+  end
   if opts.docs ~= nil then
     registry.configure(opts.docs)
   end

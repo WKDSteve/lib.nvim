@@ -400,6 +400,7 @@ local specs = {
   "composer_quotes_spec.lua",
   "composer_modifiers_spec.lua",
   "composer_bang_spec.lua",
+  "composer_did_you_mean_spec.lua",
   "composer_greedy_spec.lua",
   "composer_path_blank_spec.lua",
   "usrcmds_help_spec.lua",
