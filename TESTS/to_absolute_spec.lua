@@ -92,6 +92,9 @@ return function(H)
     here,
     "a name that looks like a variable is a name"
   )
+  vim.env.LIB_TO_ABSOLUTE = "~/x"
+  eq(to_absolute("$LIB_TO_ABSOLUTE/y"), home .. "/x/y", "a variable whose value begins with ~")
+  eq(to_absolute("$LIB_TO_ABSOLUTE/../.."), parent, "and dots behind it")
   vim.env.LIB_TO_ABSOLUTE = nil
 
   -- ------------------------------------------------------ the root of a drive
