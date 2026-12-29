@@ -33,6 +33,7 @@ lib.nvim.window/
 ├── set_title.lua            -- set / clear a float title
 ├── printable_title.lua      -- (internal) a title with control characters spelled out
 ├── close_on_focus_lost.lua  -- auto-close on focus loss
+├── is_border.lua            -- can a value be passed to nvim_open_win as border?
 ├── center.lua               -- re-center a float
 ├── border.lua               -- the default border of a float, unless 'winborder' is set
 ├── open_named_scratch.lua   -- named, de-duplicated scratch split
@@ -202,6 +203,35 @@ editor size). No-op on non-floats and invalid IDs.
 ```lua
 window.center(winid)
 ```
+
+---
+
+### `is_border(border) -> boolean`
+
+Whether a value can be passed to `nvim_open_win` as `border`. For the `border`
+option of a plugin: `setup()` finds the wrong value, not the window that fails to
+open later.
+
+```lua
+if opts.border ~= nil and not window.is_border(opts.border) then
+  -- report it, keep the default
+end
+```
+
+- **A style name** counts when this Neovim knows it: `"none"`, `"single"`,
+  `"double"`, `"rounded"`, `"solid"`, `"shadow"`, and `"bold"` where
+  `'winborder'` has it. `""` is no border.
+- **A list** has 1, 2, 4 or 8 pieces, repeated round the frame from the top-left
+  corner: a character, `{ char }` or `{ char, hl_group }`. A character is empty
+  or one cell wide, and a corner is only empty next to an empty edge.
+- **Stricter than `nvim_open_win`** in three points: no control character (it
+  would reach the terminal raw), no highlight name or id that cannot be one, no
+  table without a piece (Neovim opens those without a border).
+- `nil` is `false`: whether the option may be missing is the caller's question.
+- A `'winborder'` that spells out its own characters (`"+,-,+,|,..."`) is `false`:
+  `nvim_open_win` does not take that string either.
+
+The type for the option is `Lib.Window.Border`.
 
 ---
 

@@ -1,6 +1,10 @@
 ---@meta
 ---@module 'lib.nvim.window.@types'
 
+---What `nvim_open_win` takes as `border`: a style name, or 1, 2, 4 or 8 pieces round the frame from the top-left
+---corner, each a character or `{ char, hl_group }`. For the type of a plugin's `border` option.
+---@alias Lib.Window.Border string|(string|[string]|[string, string|integer])[]
+
 ---@class Lib.Window.NiceQuitOpts
 ---@field keys? string[] Normal-mode lhs keys that close the window (default `{ "q", "<Esc>" }`)
 ---@field force? boolean Discard unsaved changes when closing (default `false`)
@@ -66,6 +70,7 @@
 ---@field max_float_width fun(): integer # The screen-width ceiling `make_scratch` clamps every float's width to -- the value a caller must clamp to before deriving a right-anchored `col` from that same width.
 ---@field border fun(default: string|string[]): string|string[]|nil # The `border` for `nvim_open_win`: `default`, or nil once 'winborder' is set, so that Neovim uses the option.
 ---@field close_on_focus_lost fun(winid: integer, opts?: Lib.Window.CloseOnFocusLostOpts): integer|nil
+---@field is_border fun(border: any): boolean # Whether `nvim_open_win` takes the value as `border`; stricter about control characters, impossible highlight names and a table without a piece.
 ---@field center fun(winid: integer): boolean
 ---@field attach fun(winid: integer): Lib.Window.Handle
 ---@field is_usable_window fun(winid: integer): boolean # True when winid is a normal, non-floating, non-sidebar window.
