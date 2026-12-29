@@ -474,6 +474,8 @@ end
 
 ---@param self Lib.Tree
 ---@param e Lib.Tree.Entry
+---@param list Lib.Tree.Node[]|nil  what `children` answered
+---@param err any  why there is no answer
 ---@param changes Lib.Tree.Splice[]
 ---@param async boolean  true when called back later: report through `on_change`
 local function finish_load(self, e, list, err, changes, async)

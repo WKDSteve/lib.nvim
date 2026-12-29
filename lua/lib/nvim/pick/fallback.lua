@@ -18,7 +18,8 @@ local function once(fn)
 end
 M.once = once
 
----@param opts table
+---@param items any[]
+---@param opts Lib.Pick.SelectOpts
 ---@param on_choice fun(item: any|nil, idx: integer|nil)
 ---@return boolean opened  `false`, and why, only for a call that names its engine; `on_choice` counts for nothing then.
 ---@return string|nil reason
