@@ -204,7 +204,10 @@ function M.open(call)
     binds.load = ("pos(%d)"):format(call.cursor)
   end
   if call.mark_key then
-    binds[M.key(call.mark_key)] = "toggle+down"
+    local key = M.key(call.mark_key)
+    -- not what a list of files has on it
+    actions[key] = nil
+    binds[key] = "toggle+down"
   end
 
   M.close_open()
