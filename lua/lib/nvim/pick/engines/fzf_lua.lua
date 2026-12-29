@@ -64,18 +64,12 @@ function M.place_actions(ctx)
   return bound
 end
 
----fzf knows the event `zero` since 0.40; an older one does not start with it.
----@param bin string|nil
----@return boolean
-local function has_zero(bin)
-  local version = vim.g.fzf_lua_fzf_version
-    or require("fzf-lua.utils").fzf_version({ fzf_bin = bin })
-  return type(version) == "table" and vim.version.ge(version, { 0, 40, 0 })
-end
-
----Tell the line under the cursor whenever fzf goes to another one (its event `focus`), and nil when none matches (its
----event `zero`), as actions that keep the list open. skim has no such events.
----@param actions table<string, any>  The actions of the call; gets these, too.
+---Tell the line under the cursor whenever fzf goes to another one (its event `focus`), nil when none matches, as an
+---action that keeps the list open. skim has no such event.
+---fzf can only run a command for an event, and fzf-lua makes that a Neovim of its own, for every row the cursor passes
+---(as for its previews). So there is no action for the event `zero`: that comes with every key typed into an empty
+---list, while `focus` tells once, without a line, that the list has become empty.
+---@param actions table<string, any>  The actions of the call; gets one more.
 ---@param tell fun(line: string|nil)
 ---@param start? string  The line fzf is sent to when it has read the list: the first row, which it tells before that, is
 ---left out.
@@ -87,9 +81,12 @@ function M.on_move(actions, tell, start)
   actions["focus"] = {
     fn = function(lines)
       local line = lines and lines[1] or ""
+      if line == "" then
+        return tell(nil)
+      end
       local early = start ~= nil and line ~= start
       start = nil
-      if line ~= "" and not early then
+      if not early then
         tell(line)
       end
     end,
@@ -97,16 +94,6 @@ function M.on_move(actions, tell, start)
     field_index = "{}",
     desc = "follow the cursor",
   }
-  if has_zero(bin) then
-    actions["zero"] = {
-      fn = function()
-        tell(nil)
-      end,
-      exec_silent = true,
-      field_index = "{}",
-      desc = "nothing matches",
-    }
-  end
 end
 
 ---The preview of the place of a row, in a window of the editor.

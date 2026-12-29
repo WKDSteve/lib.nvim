@@ -68,11 +68,59 @@ return function(H)
   eq(said(), "one nil", "kit: on_move does")
   h.close()
 
+  local in_time
+  h = nil
+  h = open({
+    on_move = function(item)
+      in_time = in_time or { h ~= nil, item }
+    end,
+  })
+  eq(in_time, nil, "kit: not told before `list` has returned")
+  vim.wait(60)
+  ok(
+    in_time and in_time[1] and in_time[2] == "one",
+    "kit: the caller has the handle in the first call"
+  )
+  h.close()
+
+  h = open()
+  keys("<Down>")
+  eq(said(), "two", "kit: moved at once: the row of now, not the one it opened on")
+  h.close()
+
+  open().close()
+  eq(said(), "", "kit: over at once: nothing is told")
+
+  -- a caller of the kit itself, without the rules of the pick
+  local warnings, real_notify = {}, vim.notify
+  vim.notify = function(m)
+    warnings[#warnings + 1] = m
+  end
+  local drawn = {}
+  local kit_ok, p = pcall(require("lib.nvim.ui.kit").picker, {
+    items = { "one", "two" },
+    preview = function(item)
+      drawn[#drawn + 1] = item
+    end,
+    on_move = function()
+      error("broken caller")
+    end,
+  })
+  if kit_ok then
+    keys("<Down>")
+    p.close()
+  end
+  vim.notify = real_notify
+  ok(kit_ok, "kit.picker: an on_move that raises does not take the list down")
+  eq(drawn[#drawn], "two", "kit.picker: ... and the preview still follows")
+  eq(#warnings, 1, "kit.picker: ... said once, not with every redraw")
+
   h = open({ cursor_key = "three" })
   eq(said(), "three", "kit: opens on the row of cursor_key")
   h.close()
 
   open()
+  said()
   keys("<Down>")
   keys("<CR>")
   eq(said(), "one two select two", "kit: the choice comes last")
@@ -135,11 +183,16 @@ return function(H)
   eq(said(), "early a b a nil a select a", "nothing after a choice")
 
   open()
+  said()
   listed.on_cancel()
   listed.on_move("b")
   eq(said(), "early cancel", "nothing after a dismissal")
+  open()
+  listed.on_cancel()
+  eq(said(), "cancel", "... nor what was still to be told")
 
   h = open()
+  said()
   h.close()
   listed.on_move("b")
   eq(said(), "early", "nothing after close()")
@@ -150,6 +203,7 @@ return function(H)
       stay = { key = "<M-s>", close = false, fn = function() end },
     },
   })
+  said()
   listed.actions.stay.fn({}, {})
   listed.on_move("b")
   eq(said(), "early b", "an action that keeps the list open is no end")
@@ -162,6 +216,7 @@ return function(H)
       return nil
     end,
   })
+  said()
   listed.on_select("early")
   listed.on_move("b")
   eq(said(), "early select early", "over")
@@ -193,41 +248,29 @@ return function(H)
 
   -- ── fzf-lua: its event `focus`, without the program ──────────────────────
   local config = package.loaded["fzf-lua.config"]
-  local version = vim.g.fzf_lua_fzf_version
-  vim.g.fzf_lua_fzf_version = { 0, 40, 0 }
   package.loaded["fzf-lua.config"] = { globals = {} }
   local follow = require("lib.nvim.pick.engines.fzf_lua").on_move
   local function lines_of(start, ...)
     local actions, told = {}, {}
     follow(actions, function(line)
-      told[#told + 1] = line
+      told[#told + 1] = tostring(line)
     end, start)
     for _, line in ipairs({ ... }) do
       actions.focus.fn({ line })
     end
     return table.concat(told, " ")
   end
-  eq(lines_of(nil, "a", "b", ""), "a b", "fzf: every line, but no empty one")
+  eq(lines_of(nil, "a", "b", "", "b"), "a b nil b", "fzf: every line, nil when none matches")
+  eq(lines_of("b", "", "a", "b"), "nil b", "fzf: an empty list is not the first row on the way")
   eq(
     lines_of("b", "a", "b", "a"),
     "b a",
     "fzf: the first row on the way to the asked one is left out"
   )
   eq(lines_of("b", "b", "a"), "b a", "fzf: also when it was not told at all")
-  local bound, nothing = {}, 0
-  follow(bound, function(line)
-    nothing = nothing + (line == nil and 1 or 0)
-  end)
-  bound.zero.fn({ "" })
-  eq(nothing, 1, "fzf: its event `zero` is no line")
-  vim.g.fzf_lua_fzf_version = { 0, 39, 0 }
-  bound = {}
+  local bound = {}
   follow(bound, function() end)
-  ok(
-    bound.focus and not bound.zero,
-    "fzf 0.39 does not know that event, and would not start with it"
-  )
-  vim.g.fzf_lua_fzf_version = version
+  eq(table.concat(vim.tbl_keys(bound), " "), "focus", "fzf: one event: each one starts a process")
   package.loaded["fzf-lua.config"] = { globals = { fzf_bin = "/usr/bin/sk" } }
   local actions = {}
   follow(actions, function() end)

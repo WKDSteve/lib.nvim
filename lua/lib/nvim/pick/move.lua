@@ -1,7 +1,8 @@
 ---@module 'lib.nvim.pick.move'
 ---The one place with the rules of `on_move` of `lib.nvim.pick.list`. An engine reports the row under its cursor as often
 ---as it likes, also while it opens and when it is over; the caller is told
----  * only once the list is there (its handle is returned first),
+---  * only once the caller has the handle: what is reported while the list opens is told in the next step of the
+---    event loop, and not at all when the list is over by then,
 ---  * once per row: not again for the row it knows already, however often the engine sets it,
 ---  * nil, once, when no row is under the cursor any more: only after a row, and the next row is told again,
 ---  * nothing after the end of the list, and again from the start when an engine brings it back.
@@ -9,7 +10,7 @@
 local M = {}
 
 ---@class Lib.Pick.Move
----@field opened fun(handle: Lib.Pick.Handle) The list is there: what was reported while it opened is told now.
+---@field opened fun(handle: Lib.Pick.Handle) The list is there: what was reported while it opened is told next.
 ---@field again fun() An engine has brought the list back.
 
 ---The options with an `on_move` that keeps the rules, and callbacks that know the end. Without `on_move` they come back
@@ -83,10 +84,15 @@ function M.follow(opts)
         if type(handle.close) == "function" then
           handle.close = ends(handle.close)
         end
-        there = true
-        if waits then
-          report(waits.item)
+        if not waits then
+          there = true
+          return
         end
+        -- `list` has not returned yet: until it has, the latest report waits
+        vim.schedule(function()
+          there = true
+          report(waits.item)
+        end)
       end,
       again = function()
         over, told = false, false
