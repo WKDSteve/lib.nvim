@@ -16,6 +16,11 @@ local uv = vim.uv or vim.loop
 
 local M = {}
 
+---A mark for callers: `ask_program` beside this module asks about an address of any scheme but http, https and mailto.
+---nil in a lib.nvim that hands such an address to the opener without a word; a caller then has to ask or refuse itself.
+---@type true
+M.asks_schemes = true
+
 ---@param words string
 ---@return table<string, true>
 local function set(words)

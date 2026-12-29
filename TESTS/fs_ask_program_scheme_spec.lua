@@ -8,6 +8,9 @@ return function(H)
   local uv = vim.uv or vim.loop
   local SYSTEMS = { "windows", "wsl", "other" }
 
+  -- what the plugins look at before they leave the question to lib.nvim
+  eq(require("lib.nvim.fs.open.is_program").asks_schemes, true, "the mark for callers")
+
   local uis, files = { {} }, {}
   local real_stat = uv.fs_stat
 

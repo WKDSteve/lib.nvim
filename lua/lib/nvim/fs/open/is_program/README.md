@@ -17,6 +17,18 @@ end
 | `link(target, system?)` | why a `file:` link may not be opened: `"names a program"`, `"names another computer"`, `"contains a control character"`; `nil` for any other link and for a file that is only shown |
 | `path(path, system?)` | `true` when the system's handler would run the file of that name |
 
+`asks_schemes` is `true` when [`ask_program`](../ask_program/README.md) asks about an
+address of any scheme but `http`, `https` and `mailto` (`vscode:`, `ssh:`, ...). An older
+lib.nvim has no such field and passes the address to `open` without a word. Plugins are
+updated one by one, so a caller that hands on such addresses looks at it, and asks or
+refuses itself when it is missing:
+
+```lua
+if not is_program.asks_schemes then
+  return notify.warn("not opened, lib.nvim is too old to ask about it: " .. address)
+end
+```
+
 What counts as a program:
 
 - **By name**, on every system: the types a system runs or that point at

@@ -27,7 +27,8 @@ An address is opened at once only when it is a complete `http://`, `https://` or
 `mailto:` address (any case, nothing in front) or a `www.` host. What the system
 starts for any other scheme (`ms-settings:`, `vscode:`, `search-ms:`, `ssh:`,
 `javascript:`, `url:https://...`) cannot be said here, so it is asked about as
-unclear, on every system.
+unclear, on every system. A lib.nvim that does so has the mark
+[`is_program.asks_schemes`](../is_program/README.md).
 
 | System | Asked about |
 | --- | --- |
