@@ -13,7 +13,11 @@ utility.
 2. Elsewhere **`vim.ui.open`** (Neovim 0.10+) — the shell-independent,
    upstream-maintained path. Used unless `cfg.prefer_ui_open == false` or
    `cfg.on_exit` is set. If it errors or reports no usable opener, dispatch
-   falls through to (3).
+   falls through to (3). So does a target with the `$NAME` of a variable that is
+   set: Neovim's own `vim.ui.open` would put the value in its place, also in
+   `www.example.com/$NAME`, and has no option against it. A `vim.ui.open` of
+   your own gets that target too, as it is; one that passes it on to the original
+   has the value put in there.
 3. **A per-OS argv list**, never a shell string. The list form is deliberate:
    the string form goes through `&shell` + `shellescape`, which quotes paths
    containing spaces incorrectly under `shell=pwsh` on Windows.
@@ -28,6 +32,13 @@ scheme, and a target that starts with a space or a control character, returns
 `false` and a message: the target often comes from a document, and the handler of
 another scheme is a program of the system. `C:\x` is a path. A `file:` address can
 name a program, which Windows starts: ask first when it comes from a document.
+
+An address is handed over as it is. A path follows the rules of
+[`cross.open_default`](../../../../cross/open_default/README.md): a file that is
+there keeps its name (`$HOME.md`, `~x.md`), only `~/` is resolved; one that is not
+there has `~/` and `$NAME` expanded, except in a share. A name with a dash in
+front (`-n.pdf`) never reaches a program as an option: `vim.ui.open` gets the whole
+path, a command `./-n.pdf`.
 
 ## Usage
 

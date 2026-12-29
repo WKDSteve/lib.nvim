@@ -510,6 +510,7 @@ local specs = {
   "cross_batch_argv_spec.lua",
   "cross_open_default_role_spec.lua",
   "system_opener_spec.lua",
+  "system_opener_ui_open_spec.lua",
   "fs_is_program_spec.lua",
   "fs_ask_program_spec.lua",
   "fs_ask_program_consent_spec.lua",

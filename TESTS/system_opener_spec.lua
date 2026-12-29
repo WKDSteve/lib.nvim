@@ -131,7 +131,9 @@ return function(H)
     eq(argvs[1], { "xdg-open", "./-n.pdf" }, "linux: a name with a dash in front")
     on("linux")
     open("-n.pdf")
-    eq(argvs[1], { "ui.open", "./-n.pdf" }, "linux: ... also for vim.ui.open")
+    -- the whole path: vim.ui.open takes a "./" away (system_opener_ui_open_spec.lua runs the real one)
+    local whole = vim.fs.normalize(vim.fn.getcwd(), { expand_env = false }) .. "/-n.pdf"
+    eq(argvs[1], { "ui.open", whole }, "linux: ... also for vim.ui.open")
 
     -- a program that is not there: an answer, not an error out of the call
     on("linux")
