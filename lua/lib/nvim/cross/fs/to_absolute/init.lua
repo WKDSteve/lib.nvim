@@ -18,10 +18,26 @@
 --- meant. `collapse_dots` runs a second time on `fnamemodify`'s own output
 --- because that modifier both expects the native separator on its input on
 --- some platforms and re-adds a trailing separator to what it returns.
+---
+--- The root of a drive keeps its slash on Windows, `C:/`: `C:` alone is the
+--- current folder of that drive, for the system as for `fnamemodify`. So `C:`
+--- in the input means that folder, too.
 
 local expand_path = require("lib.nvim.cross.fs.expand_path")
 local literal = require("lib.nvim.fs.literal")
 local collapse_dots = require("lib.nvim.cross.fs.separators.collapse_dots")
+local is_windows = require("lib.nvim.cross.platform.is_windows")
+
+---`collapse_dots`, but the root of a drive (`C:/`, `//?/C:/`) keeps its slash on Windows.
+---@param path string
+---@return string
+local function collapse(path)
+  local out = collapse_dots(path)
+  if (out:find("^%a:$") or out:find("^//[?.]/%a:$")) and path:find("%a:[/\\]") and is_windows() then
+    return out .. "/"
+  end
+  return out
+end
 
 ---@param path string
 ---@param opts? { literal?: boolean }  `literal`: `path` is a real name, only a leading "~/" is resolved
@@ -31,13 +47,14 @@ return function(path, opts)
     type(path) == "string",
     "[lib.nvim.cross.fs.to_absolute] parameter 'path' must be type of string, but is " .. type(path)
   )
-  local unified = collapse_dots(path)
+  local unified = collapse(path)
   if unified == "" then
-    unified = "/"
+    -- ".", "a/..", "": the cwd. Nothing but separators is "/" already.
+    unified = "."
   end
   -- a table, not just truthy: `f(s:gsub(...))` passes the count here
   if type(opts) == "table" and opts.literal then
-    return collapse_dots(literal.absolute(unified))
+    return collapse(literal.absolute(unified))
   end
-  return collapse_dots(vim.fn.fnamemodify(expand_path(unified), ":p"))
+  return collapse(vim.fn.fnamemodify(expand_path(unified), ":p"))
 end
