@@ -496,6 +496,54 @@ return function(H)
     os.remove(target .. "/new.txt")
   end
 
+  -- Windows: libuv before Neovim 0.13 reports a deleted root without a pause, and the editor hangs. The events of the
+  -- real handle are counted and capped, so that a failure is a red check and not a hang.
+  if vim.fn.has("win32") == 1 then
+    local gone = root .. "-gone"
+    vim.fn.mkdir(gone, "p")
+    local real, events, reported = uv.new_fs_event, 0, {}
+    uv.new_fs_event = function()
+      local handle = assert(real())
+      return {
+        start = function(_, path, flags, cb)
+          return handle:start(path, flags, function(...)
+            events = events + 1
+            if events >= 500 then
+              handle:stop()
+            end
+            cb(...)
+          end)
+        end,
+        stop = function()
+          return handle:stop()
+        end,
+        close = function()
+          return handle:close()
+        end,
+        is_closing = function()
+          return handle:is_closing()
+        end,
+      }
+    end
+    local started, w = pcall(fast.watch, gone, { tier = "libuv", debounce_ms = 20 }, function(dirs)
+      vim.list_extend(reported, dirs)
+    end)
+    uv.new_fs_event = real
+    assert(started, w)
+    vim.wait(100)
+    vim.fn.delete(gone, "rf")
+    vim.wait(500, function()
+      return events >= 500
+    end, 10)
+    ok(events < 100, "watch: a deleted root is not reported without end, got " .. events)
+    eq(w.handles(), 0, "watch: ... its handle is given back")
+    ok(
+      vim.tbl_contains(reported, fast.norm(gone)),
+      "watch: ... and the root is reported as changed"
+    )
+    w.stop()
+  end
+
   -- ── the helper, when a program is there ────────────────────────────────────
   local program = vim.env.LIB_FS_HELPER_TEST
   if not program or program == "" then

@@ -28,16 +28,18 @@
 ---```
 ---
 --- A watcher can also fail after it started (the watched directory is removed,
---- EPERM, the inotify limit): libuv then reports the error through the event
---- callback and usually stops delivering. `opts.on_error(err, path)` is called
+--- EPERM, the inotify limit). It ends there: the handle is closed, since on
+--- Windows libuv before Neovim 0.13 reports the same failure again and again
+--- without a pause, and the editor hangs. `opts.on_error(err, path)` is called
 --- for it (scheduled, so editor APIs are usable) and `handle.last_error()`
 --- returns the latest one; a caller that must not miss changes falls back to a
---- full scan there.
+--- full scan there, and calls `start()` again once the path is back.
 
 require("lib.nvim.fs.watch.@types")
 
 local debounce = require("lib.nvim.debounce")
 local uv = vim.uv or vim.loop
+local is_win = vim.fn.has("win32") == 1
 
 local M = {}
 
@@ -53,6 +55,17 @@ function M._normalize(filename, recursive)
     return filename
   end
   return filename:match("[^/\\]+$") or filename
+end
+
+---`path` as it is given to libuv. On Windows a deleted folder is reported by exactly this string in place of a
+---name in it; a relative one could be the name of an entry too (`sub` watched, `sub/sub` changed), a full one not.
+---@param path string
+---@return string
+local function watched_name(path)
+  if not is_win or path:find("^%a:") or path:find("^[/\\]") then
+    return path
+  end
+  return uv.cwd() .. "/" .. path
 end
 
 ---Watch `path` (a file or directory) for filesystem changes, debounced.
@@ -76,6 +89,14 @@ function M.start(path, on_change, opts)
   local recursive = opts.recursive or false
   local stopped = false
   local last_error ---@type string|nil
+  local name = watched_name(path)
+
+  local function close()
+    if not ev:is_closing() then
+      pcall(ev.stop, ev)
+      pcall(ev.close, ev)
+    end
+  end
 
   -- libuv reports a failed start (e.g. ENOENT for a missing path) as a
   -- `nil, err` return, not by raising -- so the return value has to be read,
@@ -83,10 +104,18 @@ function M.start(path, on_change, opts)
   local start_ok, start_res, start_err = pcall(
     ev.start,
     ev,
-    path,
+    name,
     { recursive = recursive },
     function(cb_err, filename, events)
+      -- Windows: the watched folder itself was deleted. No error, but nothing more will come.
+      local gone = is_win and not cb_err and filename == name
+      if gone then
+        d.call(M._normalize(filename, recursive), events)
+        cb_err = "ENOENT: the watched folder was deleted"
+      end
       if cb_err then
+        -- Here and not scheduled: the next report of the same failure is due at once (see the header).
+        close()
         -- A failing backend (watched directory removed, EPERM, inotify limit
         -- reached) used to vanish here, leaving a watcher that looks live and
         -- never fires again. Keep the error and hand it to the caller.
@@ -119,10 +148,7 @@ function M.start(path, on_change, opts)
     end
     stopped = true
     d.cancel()
-    if ev and not ev:is_closing() then
-      pcall(ev.stop, ev)
-      pcall(ev.close, ev)
-    end
+    close()
   end
 
   return {

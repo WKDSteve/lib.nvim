@@ -913,7 +913,9 @@ local function watch_libuv(root, o, report)
       if stopped then
         return
       end
-      if err then
+      -- `dir` in place of a name in it: Windows, the watched folder itself was deleted. Kept, the handle would
+      -- answer without a pause (libuv before Neovim 0.13), and the editor hangs.
+      if err or filename == dir then
         drop(dir)
         report(dir)
         return
