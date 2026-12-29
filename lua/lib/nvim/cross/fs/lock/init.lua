@@ -25,15 +25,19 @@ local function is_windows()
   return fn.has("win32") == 1 or fn.has("win64") == 1
 end
 
+-- The folder of this file, made absolute while it is loaded: over a relative runtime path (`rtp+=.`) the
+-- source is relative too and means another folder once Neovim has changed directory.
+local HERE = (function()
+  local source = debug.getinfo(1, "S").source
+  local file = source:sub(1, 1) == "@" and uv.fs_realpath(source:sub(2))
+  return file and vim.fs.dirname(file) or nil
+end)()
+
 -- The helper script ships next to this file (see `lock.ps1`).
 ---@return string|nil path
 local function helper_script()
-  local source = debug.getinfo(1, "S").source
-  if source:sub(1, 1) ~= "@" then
-    return nil
-  end
-  local path = vim.fn.fnamemodify(source:sub(2), ":p:h") .. "/lock.ps1"
-  return uv.fs_stat(path) and path or nil
+  local path = HERE and (HERE .. "/lock.ps1")
+  return path and uv.fs_stat(path) and path or nil
 end
 
 ---Whether holder lookup is available on this platform. `probe` works

@@ -393,6 +393,7 @@ local specs = {
   "harvest_spec.lua",
   "mutate_spec.lua",
   "lock_spec.lua",
+  "lock_script_path_spec.lua",
   "neotree_watch_spec.lua",
   "watch_spec.lua",
   "composer_spec.lua",

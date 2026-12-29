@@ -92,19 +92,22 @@ local function to_win_sep(path)
   return (path:gsub("/", "\\"))
 end
 
+-- The folder of this file, made absolute while it is loaded: over a relative runtime path (`rtp+=.`) the
+-- source is relative too and means another folder once Neovim has changed directory.
+local HERE = (function()
+  local source = debug.getinfo(1, "S").source
+  local file = source:sub(1, 1) == "@" and (vim.uv or vim.loop).fs_realpath(source:sub(2))
+  return file and vim.fs.dirname(file) or nil
+end)()
+
 ---@internal
 ---Absolute path of win_reveal.ps1, which ships next to this file.
 ---Resolved from this chunk's own source rather than `nvim_get_runtime_file`
 ---so it also works when lib.nvim is loaded from outside 'runtimepath'.
 ---@return string|nil
 local function win_script()
-  local source = debug.getinfo(1, "S").source
-  if source:sub(1, 1) ~= "@" then
-    return nil
-  end
-  local path = vim.fn.fnamemodify(source:sub(2), ":h") .. "/win_reveal.ps1"
-  local uv = vim.uv or vim.loop
-  return uv.fs_stat(path) and path or nil
+  local path = HERE and (HERE .. "/win_reveal.ps1")
+  return path and (vim.uv or vim.loop).fs_stat(path) and path or nil
 end
 
 ---@internal
