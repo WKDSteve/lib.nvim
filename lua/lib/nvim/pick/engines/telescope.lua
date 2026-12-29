@@ -107,16 +107,13 @@ end
 ---prompt; telescope's own colorscheme picker wraps the same function. Call it in `attach_mappings`: the picker that
 ---`:Telescope resume` makes is another one.
 ---@param prompt integer
----@param tell fun(entry: table)
+---@param tell fun(entry: table|nil) nil: no row matches what is typed
 function M.on_move(prompt, tell)
   local picker = require("telescope.actions.state").get_current_picker(prompt)
   local set_selection = picker.set_selection
   function picker:set_selection(...)
     set_selection(self, ...)
-    local entry = self:get_selection()
-    if entry then
-      tell(entry)
-    end
+    tell(self:get_selection())
   end
 end
 
@@ -228,7 +225,7 @@ function M.open(call)
         M.place_actions(bufnr, places)
         if call.moved then
           M.on_move(bufnr, function(entry)
-            call.moved(entry.value.index)
+            call.moved(entry and entry.value.index)
           end)
         end
         for _, key in ipairs(call.keys) do

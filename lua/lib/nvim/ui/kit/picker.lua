@@ -290,10 +290,7 @@ function M.open(opts)
 
   local function sync_preview()
     if opts.on_move then
-      local item = current_item()
-      if item ~= nil then
-        opts.on_move(item)
-      end
+      opts.on_move(current_item())
     end
     local preview = group.slots.preview
     if opts.preview and preview and preview:is_valid() then

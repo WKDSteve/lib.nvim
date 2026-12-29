@@ -316,7 +316,7 @@ local p = kit.picker({
   text = function(t) return t.title end,        -- what the prompt's words are matched against (default: item.text)
   format = function(t) return { { t.title, "Title" }, { " " .. t.status, "Comment" } } end,
   preview = function(t, surface) surface:set_lines(read_lines(t.path)) end,   -- follows the cursor item
-  on_move = function(t) end,   -- the cursor item, also without a preview; again for the same one after a redraw
+  on_move = function(t) end,   -- the cursor item (nil: no row), also without a preview; again after a redraw
   selectable = function(t) return not t.heading end,   -- rows that cannot be submitted, marked or rested on (headings)
   keys = { ["<M-d>"] = function(h) finish(h.marked()) end },                 -- lhs -> function(handle), in the prompt
   title = "Tasks", results_width = 0.6,

@@ -63,7 +63,14 @@ if pick.preview_window() then
 end
 
 -- `on_move` follows the cursor, with or without a preview: show a colour scheme while the user looks for one.
-pick.list({ items = schemes, on_move = apply, on_select = keep, on_cancel = put_back })
+pick.list({
+  items = schemes,
+  on_move = function(scheme) -- nil: nothing matches what is typed
+    if scheme then apply(scheme) end
+  end,
+  on_select = keep,
+  on_cancel = put_back,
+})
 
 pick.builtin("git_branches", { on_confirm = function(value) end, query = "" })
 pick.available("files")        -- quiet, never an error; pick.available() names the engine ("kit" without one)
@@ -71,9 +78,12 @@ pick.available("files")        -- quiet, never an error; pick.available() names 
 
 `on_move(item)` is told the item under the cursor once the list is there (after
 `list` has returned), then whenever it is another one (by `key`): by a key, the
-mouse or the typed words. It is not told for a list without rows, nor after the
-end of the list. fzf-lua reports it a moment later, from its own process; with
-skim (`fzf_bin = "sk"`) it is never told. A provider that does not know it stays
+mouse or the typed words. When nothing matches what is typed any more it is told
+`nil`, once, and the next row again, also the same one: `preview` gets no `nil`,
+so what it has drawn itself (a picture) goes away here. It is not told for a list
+that opens without rows, nor after the end of the list. fzf-lua reports it a
+moment later, from its own process (`nil` with fzf 0.40 or newer); with skim
+(`fzf_bin = "sk"`) it is never told. A provider that does not know it stays
 silent: `pick.available("on_move")` says so before.
 
 `sel` (in `on_select` and actions) is `{ current, marked, items, query }`:

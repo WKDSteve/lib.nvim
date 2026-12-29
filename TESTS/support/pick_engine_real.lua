@@ -370,6 +370,22 @@ return function(H, name)
       vim.wait(300)
       ok(lua("return _G.LOG[#_G.LOG]"):find("^select 3"), name .. ": nothing after the end")
 
+      -- nothing matches: nil, once, and the row of before again
+      open([[{ on_move = function(i) log("move " .. (i and i.id or "nil")) end }]])
+      visible("cedar row")
+      moved("move 1", "on_move: before words without a match")
+      keys("zzqq")
+      moved("move nil", "on_move: nothing matches")
+      keys("x")
+      vim.wait(500)
+      eq(lua("return _G.LOG"), { "move 1", "move nil" }, name .. ": told once")
+      keys("<BS><BS><BS><BS><BS>")
+      moved("move 1", "on_move: the row is back")
+      vim.wait(300)
+      eq(lua("return _G.LOG"), { "move 1", "move nil", "move 1" }, name .. ": and told again")
+      lua("H.close()")
+      wait("on_move: closed", "return _G.floats() == 0")
+
       -- new rows open the list again: the first row, where some engines begin, is not told on the way to the cursor
       open([[{ cursor_key = 2, on_move = function(i) log("move " .. i.id) end }]])
       visible("cedar row")
