@@ -346,6 +346,30 @@ return function(H, name)
       wait("no marks", "return #_G.LOG == 1")
       eq(lua("return _G.LOG[1]:match('^select %d  %d$') ~= nil"), true, name .. ": marks = false")
 
+      -- on_move: the row the list opens on, every other one after it, by a key or the typed words, without a preview
+      open([[{ cursor_key = 2, on_move = function(i) log("move " .. i.id) end }]])
+      visible("cedar row")
+      on(2)
+      local function moved(want, msg)
+        wait(msg, "return _G.LOG[#_G.LOG] == ...", want)
+      end
+      moved("move 2", "on_move: the row it opens on")
+      eq(lua("return _G.LOG"), { "move 2" }, "on_move: not the first row on the way there")
+      keys("<Down>")
+      vim.wait(300)
+      keys("<Up>")
+      moved("move 2", "on_move: there and back")
+      eq(#lua("return _G.LOG") >= 3, true, name .. ": on_move for each of them")
+      keys("cedar")
+      moved("move 3", "on_move: the typed words")
+      for i, line in ipairs(lua("return _G.LOG")) do
+        ok(i == 1 or line ~= lua("return _G.LOG[...]", i - 1), name .. ": never twice in a row")
+      end
+      keys("<CR>")
+      wait("on_move: the choice", "return _G.LOG[#_G.LOG]:find('^select 3') ~= nil")
+      vim.wait(300)
+      ok(lua("return _G.LOG[#_G.LOG]"):find("^select 3"), name .. ": nothing after the end")
+
       -- an action with a key closes the list and is its end
       open([[{ cursor_key = 2, actions = { go = { key = "<M-d>", fn = function(sel, h)
         log("action", sel.current.id, #sel.items, h.is_closed())

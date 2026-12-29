@@ -58,7 +58,7 @@ local function move_in(win, buf, delta)
 end
 
 --- Open an interactive picker. Item mode (`items` / `format`): see the README of the kit.
----@param opts table  # { theme?, debounce?, on_change(query), on_submit(idx, text, item?), prompt?, items?, format?(item), text?(item), key?(item), selectable?(item), preview?(item, surface), keys?, marks?, title?, results_width?, spec?, on_close? }
+---@param opts table  # { theme?, debounce?, on_change(query), on_submit(idx, text, item?), prompt?, items?, format?(item), text?(item), key?(item), selectable?(item), preview?(item, surface), on_move?(item), keys?, marks?, title?, results_width?, spec?, on_close? }
 ---@return table|nil  # handle: { slots, query(), set_results(lines), move(delta), submit(), close() }
 function M.open(opts)
   opts = opts or {}
@@ -289,6 +289,12 @@ function M.open(opts)
   end
 
   local function sync_preview()
+    if opts.on_move then
+      local item = current_item()
+      if item ~= nil then
+        opts.on_move(item)
+      end
+    end
     local preview = group.slots.preview
     if opts.preview and preview and preview:is_valid() then
       local item = current_item()

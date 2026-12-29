@@ -431,6 +431,14 @@ function M.own_list(name)
       end
     end
 
+    if opts.on_move then
+      function call.moved(index)
+        if index and not round.over then
+          opts.on_move(items[index])
+        end
+      end
+    end
+
     if opts.location then
       call.places = require("lib.nvim.pick.engines.place").new(opts.location, function(i)
         return items[i]

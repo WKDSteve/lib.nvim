@@ -62,9 +62,19 @@ if pick.preview_window() then
   pick.list({ items = files, preview = draw_in_window, on_close = clear_overlay, on_select = show })
 end
 
+-- `on_move` follows the cursor, with or without a preview: show a colour scheme while the user looks for one.
+pick.list({ items = schemes, on_move = apply, on_select = keep, on_cancel = put_back })
+
 pick.builtin("git_branches", { on_confirm = function(value) end, query = "" })
 pick.available("files")        -- quiet, never an error; pick.available() names the engine ("kit" without one)
 ```
+
+`on_move(item)` is told the item under the cursor once the list is there (after
+`list` has returned), then whenever it is another one (by `key`): by a key, the
+mouse or the typed words. It is not told for a list without rows, nor after the
+end of the list. fzf-lua reports it a moment later, from its own process; with
+skim (`fzf_bin = "sk"`) it is never told. A provider that does not know it stays
+silent: `pick.available("on_move")` says so before.
 
 `sel` (in `on_select` and actions) is `{ current, marked, items, query }`:
 `items` is the marked items, else the current one; `query` is what stands in the
@@ -273,6 +283,7 @@ local off = pick.register("pickers", {
   builtin = function(name, opts) return true end,   -- false/nil: the fallback tries
   available = function(what) return true end,       -- optional
   location = true,                                  -- optional: its `list` knows `location`
+  on_move = true,                                   -- optional: its `list` calls `on_move`, as often as it likes
   engine = function() return "snacks" end,          -- optional: the engine the user has chosen; nil for none
   serves = function(engine, op) return true end,    -- optional: false and why; nil for a name it does not know
 })
@@ -297,7 +308,7 @@ same place** (`cursor_key`, `marked_keys` in the options it receives).
 ### Tests and health
 
 `pick.testing.fake()` registers a recording stand-in: `fake.calls`,
-`fake:choose(idx)`, `fake:pick(item)`, `fake:cancel()`, `fake:leave("vsplit")` (a
+`fake:choose(idx)`, `fake:pick(item)`, `fake:cancel()`, `fake:move(item)`, `fake:leave("vsplit")` (a
 key that opens the place of a row), `fake:resume()` (the engine brings the list
 back), `fake:restore()`. No
 `package.loaded` hacks. Every engine is there for it, unless

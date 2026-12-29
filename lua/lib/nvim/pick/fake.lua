@@ -43,6 +43,7 @@ function M.new(pick)
 
   local provider = {
     location = true,
+    on_move = true,
     serves = function(engine)
       local state = there[engine]
       if state == nil or state == true then
@@ -131,6 +132,15 @@ function M.new(pick)
     )
     call.done = true
     call.on_select(item, { current = item, marked = {}, items = { item } })
+  end
+
+  ---Put the cursor of the latest list on `item`: `on_move(item)`.
+  ---@param item any
+  function fake:move(item)
+    local call = assert(pending({ "list" }), "pick fake: no list waits for an answer")
+    if call.opts.on_move then
+      call.opts.on_move(item)
+    end
   end
 
   ---End the latest list as a key of an engine does that opens the place of a row: `on_cancel(how)`. Opens nothing.

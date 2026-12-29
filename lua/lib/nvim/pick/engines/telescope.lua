@@ -103,6 +103,23 @@ function M.place_actions(prompt, ctx)
   end
 end
 
+---Tell the entry under the cursor whenever telescope sets it. It has no event for that, and the cursor stays in the
+---prompt; telescope's own colorscheme picker wraps the same function. Call it in `attach_mappings`: the picker that
+---`:Telescope resume` makes is another one.
+---@param prompt integer
+---@param tell fun(entry: table)
+function M.on_move(prompt, tell)
+  local picker = require("telescope.actions.state").get_current_picker(prompt)
+  local set_selection = picker.set_selection
+  function picker:set_selection(...)
+    set_selection(self, ...)
+    local entry = self:get_selection()
+    if entry then
+      tell(entry)
+    end
+  end
+end
+
 ---The preview of the place of a row.
 ---@param ctx Lib.Pick.TelescopePlaces
 ---@return table
@@ -209,6 +226,11 @@ function M.open(call)
           choose()
         end)
         M.place_actions(bufnr, places)
+        if call.moved then
+          M.on_move(bufnr, function(entry)
+            call.moved(entry.value.index)
+          end)
+        end
         for _, key in ipairs(call.keys) do
           map({ "i", "n" }, key.key, function()
             choose(key.run)
