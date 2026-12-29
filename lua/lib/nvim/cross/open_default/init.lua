@@ -22,17 +22,9 @@
 --- was itself upstreamed from open.nvim previously.
 
 local run = require("lib.nvim.cross.run")
-local expand_path = require("lib.nvim.cross.fs.expand_path")
 local windows = require("lib.nvim.cross.open_default.windows")
-
----@internal
----@param text string
----@return boolean
-local function looks_like_url(text)
-  -- Any URI scheme (`ssh:`, `mailto:`, `file:`, `magnet:`); at least two characters, so a
-  -- drive letter (`C:\x`) stays a path.
-  return text:match("^%a[%w+.-]+:") ~= nil or text:match("^www%.") ~= nil
-end
+-- which text is an address, and which path the rest names
+local names = require("lib.nvim.cross.open_default.target")
 
 --- Whether `opts.schemes` lets `target` through. Only a URL is judged: a path has no scheme. A
 --- value that is not a list of strings fails closed, because the caller asked for a limit and a
@@ -53,7 +45,7 @@ local function scheme_allowed(target, schemes)
     end
     wanted[name:lower()] = true
   end
-  if not looks_like_url(target) then
+  if not names.is_url(target) then
     return true
   end
   -- A bare `www.` target has no scheme of its own; the browser reads it as https.
@@ -71,53 +63,16 @@ local function wsl_to_win_path(unix_path)
   return require("lib.nvim.cross.fs.wslpath").to_win(unix_path)
 end
 
---- Whether a target that `looks_like_url` leaves to the paths names another computer all the same: a
---- share, or an address with something in front of it (`<https://…`). `//x/y` is a share on Windows and
---- an ordinary path elsewhere.
----@internal
----@param target string
----@param on_windows boolean
----@return boolean
-local function names_a_host(target, on_windows)
-  -- two characters at least, as in `looks_like_url`: `C://x` is a path
-  return target:find("%a[%w+.-]+://") ~= nil
-    or target:find(on_windows and "^[/\\][/\\]" or "^\\\\") ~= nil
-end
-
---- The path `target` names. A file that exists under exactly this name keeps it: `$` and `%` are
---- ordinary characters in a file name (`notes/$HOME.md`), so only a leading `~` is resolved for it.
---- Anything else gets its variables expanded (`$HOME/notes.md`), except behind the name of another
---- computer: there the value of a variable would be sent to it.
----@internal
----@param target string
----@param on_windows boolean
----@return string
-local function local_path(target, on_windows)
-  local named = target
-  if target == "~" or target:match(vim.fn.has("win32") == 1 and "^~[/\\]" or "^~/") then
-    named = ((vim.uv or vim.loop).os_homedir() or "~") .. target:sub(2)
-  end
-  if names_a_host(target, on_windows) or (vim.uv or vim.loop).fs_lstat(named) then
-    return named
-  end
-  return expand_path(target)
-end
-
----What the POSIX openers and `wslpath` get: a URL untouched, a path by `local_path`. A path that starts
----with a dash gets "./" in front, or they would read it as one of their options.
+---What the POSIX openers and `wslpath` get: a URL untouched, a path by `names.path`, never an option.
 ---@internal
 ---@param target string
 ---@return string
 local function local_target(target)
-  if looks_like_url(target) then
-    return target
-  end
-  local path = local_path(target, false)
-  return path:sub(1, 1) == "-" and "./" .. path or path
+  return names.is_url(target) and target or names.operand(names.path(target, false))
 end
 
 --- A path as Windows resolves it for an opener: absolute, and spelled with
---- backslashes. `local_path` leaves a relative path relative (`./clip.mp4`), and
+--- backslashes. `names.path` leaves a relative path relative (`./clip.mp4`), and
 --- an opener does not run in the folder it is relative to.
 ---
 --- URLs are handed over untouched: `:p` on `https://example.com/x` would
@@ -125,10 +80,10 @@ end
 ---@param target string
 ---@return string
 local function windows_target(target)
-  if looks_like_url(target) then
+  if names.is_url(target) then
     return target
   end
-  local path = local_path(target, true)
+  local path = names.path(target, true)
   if path:find("^~[^/\\]") then
     -- a name (`~$doc.docx`), in which `:p` would expand the variables
     local literal = require("lib.nvim.fs.literal")
@@ -192,9 +147,9 @@ return function(target, opts)
   local cmd, err, verbatim
 
   if is_windows and not is_wsl then
-    cmd, err, verbatim = windows.argv(windows_target(target), not looks_like_url(target), false)
+    cmd, err, verbatim = windows.argv(windows_target(target), not names.is_url(target), false)
   elseif is_wsl then
-    if looks_like_url(target) then
+    if names.is_url(target) then
       cmd, err = windows.argv(target, false, true)
     else
       local win_path = wsl_to_win_path(local_target(target))
