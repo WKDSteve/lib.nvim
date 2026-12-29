@@ -361,7 +361,61 @@ return size_of
     vim.fn.delete(root, "rf")
   end
 
+  -- A parse that runs out of 'redrawtime' answers "TIMEOUT" and no trees: it is taken up again, not read
+  -- as a file without findings.
+  local function parse_timeout()
+    local root = vim.fn.tempname():gsub("\\", "/")
+    -- under the size that is parsed through a buffer at once, and far more than 1 ms of work
+    write(
+      root .. "/lua/memo.lua",
+      MEMO .. ("local x = { a = 1, b = function() return 2 end }\n"):rep(400)
+    )
+    local ref = detect.scan(root)
+    ok(#ref > 0, "the file has findings")
+    local buffers = #vim.api.nvim_list_bufs()
+
+    local redrawtime = vim.o.redrawtime
+    vim.o.redrawtime = 1
+    local okr, run = pcall(function()
+      return wait(start(root))
+    end)
+    vim.o.redrawtime = redrawtime
+    assert(okr, run)
+    ok(vim.deep_equal(run.findings, ref), "after a timeout the findings are there")
+    eq(run.stats.skipped, 0, "and the file is not skipped")
+    eq(#vim.api.nvim_list_bufs(), buffers, "no buffer is left")
+
+    -- a parse that never gets through ends the file, not the scan
+    local calls = 0
+    local never = {
+      parse = function(_, _, on_parse)
+        calls = calls + 1
+        vim.schedule(function()
+          on_parse("TIMEOUT")
+        end)
+      end,
+    }
+    local real_string, real_buffer = vim.treesitter.get_string_parser, vim.treesitter.get_parser
+    vim.treesitter.get_string_parser = function()
+      return never
+    end
+    vim.treesitter.get_parser = function()
+      return never
+    end
+    okr, run = pcall(function()
+      return wait(start(root))
+    end)
+    vim.treesitter.get_string_parser, vim.treesitter.get_parser = real_string, real_buffer
+    assert(okr, run)
+    eq(#run.findings, 0, "a parse that never gets through gives nothing")
+    eq(run.stats.skipped, 1, "and the file counts as skipped")
+    ok(calls >= 21 and calls <= 2 * 21, ("asked %d times: not without end"):format(calls))
+    eq(#vim.api.nvim_list_bufs(), buffers, "no buffer is left")
+    vim.fn.delete(root, "rf")
+  end
+
   local blocks = {
+    parse_timeout,
     same_as_scan,
     cancel,
     newest_wins,

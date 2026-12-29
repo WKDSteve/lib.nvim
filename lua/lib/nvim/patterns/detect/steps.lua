@@ -16,6 +16,8 @@ local detectors = require("lib.nvim.patterns.detect.detectors")
 local M = {}
 
 local DEFAULT_BUDGET_MS = 5
+--- How often a parse that ran out of 'redrawtime' is taken up again.
+local PARSE_RETRIES = 20
 
 --- The scan running under each key: the next one under the same key discards it.
 ---@type table<string, Lib.Patterns.Detect.Handle>
@@ -102,6 +104,10 @@ end
 ---Parse `src` from inside the scan's coroutine; yields "wait" when Neovim goes on parsing in the
 ---background, and `resume` is called when it has finished. (Neovim 0.10 knows no callback here: it
 ---parses at once and returns the trees.)
+---
+---A parse that takes longer than 'redrawtime' is reported as "TIMEOUT", without trees. It is taken up
+---again, a bounded number of times, and through a buffer: a parser over a buffer goes on where it was,
+---one over a string starts from the beginning every time.
 ---@param src string
 ---@param resume fun()
 ---@param state Lib.Patterns.Detect.ScanState
@@ -119,28 +125,37 @@ local function parse(src, resume, state)
     end
     parser = string_parser
   end
-  local done, waiting = false, false
-  local trees
-  local okt, at_once = pcall(function()
-    return parser:parse(nil, function(_, parsed)
-      done, trees = true, parsed
-      if waiting then
-        waiting = false
-        resume()
-      end
+  for _ = 0, PARSE_RETRIES do
+    local done, waiting = false, false
+    local trees, failed
+    local okt, at_once = pcall(function()
+      return parser:parse(nil, function(err, parsed)
+        done, failed, trees = true, err, parsed
+        if waiting then
+          waiting = false
+          resume()
+        end
+      end)
     end)
-  end)
-  if not okt then
-    return nil
-  end
-  if not done then
-    if at_once then
-      return at_once[1]
+    if not okt then
+      return nil
     end
-    waiting = true
-    coroutine.yield("wait")
+    if not done then
+      if at_once then
+        return at_once[1]
+      end
+      waiting = true
+      -- `resume` is deferred: the parser has let go of this parse by the time it is asked again
+      coroutine.yield("wait")
+    end
+    if failed ~= "TIMEOUT" then
+      return trees and trees[1]
+    end
+    if not state.buf then
+      parser = buffer_parser(src, state) or parser
+    end
   end
-  return trees and trees[1]
+  return nil
 end
 
 ---What the coroutine does: every file, then the order of the result.
