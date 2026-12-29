@@ -214,7 +214,7 @@ kit.popup({ type = "prompt", question = "Delete?", answer_type = "confirm", on_a
 | Type     | What it is |
 | -------- | ---------- |
 | `note`   | centered title + message float; optional `timeout` (ms) auto-dismiss |
-| `viewer` | read-only info panel; auto-sized to content; closes on q/`<Esc>` OR the moment focus leaves it — the "show some info, dismiss it" float duplicated 6+ times across consumer plugins before this existed |
+| `viewer` | read-only info panel; auto-sized to content; closes on q/`<Esc>` OR the moment focus leaves it — the "show some info, dismiss it" float duplicated 6+ times across consumer plugins before this existed. `<C-c>` copies the whole text to the clipboard (`copy_all = false` leaves the key to you) |
 | `toast`  | ephemeral top-right message; stacks; never steals focus; auto-dismiss |
 | `input`  | single-line insert-mode prompt; `<CR>` submits, `<Esc>` cancels; `secret = true` masks it as you type; `completion = "file"` (or any `getcompletion()` type) wires `<Tab>` to the native completion popup |
 | `live_input` | like `input`, but also debounces keystrokes into `on_change(query)` as you type — for filter/search boxes |
@@ -226,6 +226,8 @@ kit.popup({ type = "prompt", question = "Delete?", answer_type = "confirm", on_a
 | `menu`    | anchored action list — `{ label, action }` items; picking runs the action. Also renders [`lib.nvim.contextmenu`](../../contextmenu/README.md) tables (`name`/`cmd`, `{ name = "separator" }`, `rtxt`, `icon`, nested `items`) and takes `mouse = true` to anchor at the pointer. It opens on the theme's `zindex.menu`, raised above the float it is opened from (the current window, `win`, the window under the pointer), so a menu from inside a picker is never hidden behind it; an explicit `zindex` wins. A row is a set of **fixed-width columns** measured across the whole level — icon, label, fly-out marker, `rtxt` — so entries line up whichever section they sit in; `icon` is a field, never a prefix on `label`. The marker follows the *label* column rather than the row, so it stays beside the list instead of against the frame, and the hint column keeps the right edge. Named groups (`contextmenu.heading`) are drawn as titled frames (`group_style` = `"box"` \| `"header"` \| `"plain"`; a menu that names nothing keeps the plain divider look). The block cursor is hidden while it is open, one left click picks, and a click or focus change elsewhere dismisses it (`hide_cursor` / `single_click` / `close_on_focus_lost` turn those off). A pick is acknowledged before it is acted on: the row lights up (`KitFlash`) for `flash_ms` (default 100) and the action follows, the way a button shows its press — the delay is the point, since a leaf action closes the menu and a flash painted at that moment would never be seen. A menu dismissed while a row is lit runs nothing (`flash_on_select = false` turns it off). The action **never runs in the call that picked it**, with or without the lit row: the menu closes (its `on_close` callbacks run), Neovim reports the way back into the window under it (`CursorMoved`), then the action runs, then the keys typed after the pick. So a window an action opens is not closed by that late report. It runs exactly once; if the window under the menu lost the focus in between, it is dropped like a menu that is dismissed, with a short warning that names the entry. Half a command typed meanwhile (an open command line, an operator, a named register) makes it run at once. Defaults to the `menu` preset, so the frame is coloured. Drilling into a submenu and walking back swap the list **inside the same window** — no flash, and the menu stays put |
 | `progress`| passthrough to [`lib.nvim.progress`](../../progress/README.md) (`:update`/`:finish`/`:cancel`) |
 | `compare` | pick two items out of one picker, then view them side by side — see [Compare](#compare-pick-two-view-side-by-side) below |
+| `shortlist` | a short list beside a preview of the entry under the cursor; `<CR>` submits. `number_keys = true` puts the digits `1`-`9` before the first nine entries, and the digit submits (off by default; `{ label = false }` binds the keys and leaves drawing the digit to `format_item`) |
+| `message_log` | entries with a time, in the order you ask for, each folded to its first line: `<CR>` opens one, `<C-l>` / `<C-h>` all or none, `+` loads an older page, `-` takes it out again (with `on_unload`), `<C-c>` copies the whole log, `?` shows every key |
 | `create_on_missing` | a path that does not exist: Create (with its parent directories) / Open in filetree / Cancel — see [Create on missing](#create-on-missing-a-path-that-does-not-exist) below (`kit.create_on_missing(opts)`, not a `popup` type) |
 
 ## History stack (back/forward trail, no UI)
@@ -731,7 +733,8 @@ kit.input({
 fragment before the cursor via `vim.fn.getcompletion()` and opens Neovim's
 real completion popup (`vim.fn.complete()`), so `<C-n>`/`<C-p>` cycle it same
 as anywhere else. While the popup is open, `<Tab>`/`<S-Tab>` advance/retreat
-the selection instead of re-triggering, and `<CR>` accepts the highlighted
+the selection instead of re-triggering; `<Down>` and `<Up>` open it too, on the
+first or the last entry, and walk it. `<CR>` accepts the highlighted
 candidate rather than submitting the whole prompt (a second `<CR>` — popup
 now closed — submits). `completion` accepts any type name `getcompletion()`
 does (`"dir"`, `"shellcmd"`, `"buffer"`, ...), not just `"file"`. A fragment
