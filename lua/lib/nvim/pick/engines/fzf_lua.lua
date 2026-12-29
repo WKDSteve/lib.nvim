@@ -64,6 +64,32 @@ function M.place_actions(ctx)
   return bound
 end
 
+---Tell the line under the cursor whenever fzf goes to another one (its event `focus`), as an action that keeps the
+---list open. skim has no such event.
+---@param actions table<string, any>  The actions of the call; gets one more.
+---@param tell fun(line: string)
+---@param start? string  The line fzf is sent to when it has read the list: the first row, which it tells before that, is
+---left out.
+function M.on_move(actions, tell, start)
+  local bin = (require("fzf-lua.config").globals or {}).fzf_bin
+  if type(bin) == "string" and vim.fs.basename(vim.fs.normalize(bin)):match("^sk%f[^%w]") then
+    return
+  end
+  actions["focus"] = {
+    fn = function(lines)
+      local line = lines and lines[1] or ""
+      local early = start ~= nil and line ~= start
+      start = nil
+      if line ~= "" and not early then
+        tell(line)
+      end
+    end,
+    exec_silent = true,
+    field_index = "{}",
+    desc = "follow the cursor",
+  }
+end
+
 ---The preview of the place of a row, in a window of the editor.
 ---@param ctx Lib.Pick.FzfPlaces
 ---@return table previewer
@@ -132,6 +158,13 @@ function M.open(call)
   actions["enter"], actions["default"] = nil, chooser()
   for _, key in ipairs(call.keys) do
     actions[fzf_key(key.key)] = chooser(key.run)
+  end
+
+  if call.moved then
+    M.on_move(actions, function(line)
+      call.moved(rows_of({ line })[1])
+      -- with words typed ahead the row of that number is any other one
+    end, (call.query or "") == "" and lines[call.cursor] or nil)
   end
 
   local created, window = false, nil

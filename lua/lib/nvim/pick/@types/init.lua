@@ -26,6 +26,7 @@
 ---@field text? fun(item: any): string What the typed words are matched against.
 ---@field format? fun(item: any): (string|{ [1]: string, [2]?: string }[]) Chunks `{ text, highlight }`.
 ---@field preview? fun(item: any, surface: table): ({ file?: string, line?: integer, lines?: string[], ft?: string }|nil) Draws into `surface` itself, or returns a description that is drawn for it. `surface.set_lines` is there everywhere; `surface.winid`/`surface.bufnr` only where the list has a preview window (`pick.preview_window()`), not on fzf-lua.
+---@field on_move? fun(item: any) The item under the cursor: once when the list is there, then whenever it is another one (by `key`), by a key, the mouse or the typed words. Needs no preview. Not told: a list without a row, anything after the end. On fzf-lua it comes a moment later, and not at all with skim.
 ---@field on_close? fun() The list is gone, however it ended (a choice, a dismissal, an action that closes, `handle.close()`): once, before `on_select`/`on_cancel`. With `location` once per time the list is shown.
 ---@field selectable? fun(item: any): boolean `false` for headings.
 ---@field marks? boolean Multi-select with `<Tab>` (default `true`).
@@ -99,6 +100,7 @@
 ---@field list? fun(opts: Lib.Pick.ProviderListOpts): Lib.Pick.Handle|nil
 ---@field builtin? fun(name: string, opts: Lib.Pick.BuiltinOpts): boolean|nil
 ---@field location? boolean `true`: its `list` knows `location`.
+---@field on_move? boolean `true`: its `list` calls `on_move`, as often as it likes: lib.nvim keeps the rules.
 ---@field engine? fun(): Lib.Pick.Engine|nil The engine the user has chosen for this provider, when it is there; nil for no choice (an "auto" of its own). `pick.auto` asks it. It must not call `pick.auto`.
 ---@field available? fun(what: string): boolean A provider without it is taken to serve what it has a function for.
 ---@field serves? fun(engine: Lib.Pick.Engine, op: "list"|"select"): boolean|nil, string|nil Whether `list`/`select` can be answered by this very engine: `true`; `false` and why; `nil` for an engine it does not know (lib.nvim tries itself). A provider without it never gets a call that names an engine. With `opts.engine` (one name) `list` answers `nil` and `select` `false`, both with a reason, when nothing opened.
@@ -155,6 +157,7 @@
 ---@field choose fun(index: integer|nil, marked: integer[], run?: fun(sel: Lib.Pick.Selection)) A row was chosen, with `run` by a key. Nil: nothing was there to choose.
 ---@field places? Lib.Pick.Places With `location`.
 ---@field leave Lib.Pick.Leave
+---@field moved? fun(index: integer|nil) With `on_move`: the row under the cursor, as often as the engine likes.
 ---@field closed fun() The list is gone; a dismissal when nothing was chosen.
 ---@field reopened fun() The engine shows the list once more, before the user can do anything in it.
 
@@ -168,6 +171,7 @@
 ---@field calls { op: string, args: any[], opts: table, done?: boolean }[]
 ---@field choose fun(self: Lib.Pick.Fake, idx: integer) Answer the latest `select`.
 ---@field pick fun(self: Lib.Pick.Fake, item: any) Answer the latest list, files, grep, smart or builtin call.
+---@field move fun(self: Lib.Pick.Fake, item: any) Put the cursor of the latest list on `item`.
 ---@field leave fun(self: Lib.Pick.Fake, how: Lib.Pick.How) End the latest list as a key does that opens the place of a row.
 ---@field resume fun(self: Lib.Pick.Fake): boolean, string|nil Bring the latest list back, as an engine does. False: it is over for good, and why.
 ---@field cancel fun(self: Lib.Pick.Fake) Cancel the latest open call.

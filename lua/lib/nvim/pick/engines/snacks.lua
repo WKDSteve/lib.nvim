@@ -141,6 +141,7 @@ function M.open(call)
   end
 
   local again = closing
+  local placed = false -- snacks tells its first row before it is sent to the row of the call
   local picker ---@type table|nil
   local function on_show(shown)
     if picker and shown ~= picker then
@@ -150,6 +151,10 @@ function M.open(call)
     picker = shown
     if call.cursor then
       picker.list:view(call.cursor)
+    end
+    if call.moved then
+      placed = true
+      call.moved(current(picker))
     end
     if again then
       vim.schedule(function()
@@ -177,6 +182,11 @@ function M.open(call)
     actions = actions,
     win = { input = { keys = keys }, list = { keys = keys } },
     on_show = on_show,
+    on_change = call.moved and function(_, item)
+      if placed then
+        call.moved(item and item.row)
+      end
+    end or nil,
     on_close = call.closed,
   })
   if not opened then

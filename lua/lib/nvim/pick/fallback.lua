@@ -171,6 +171,7 @@ function M.list(opts)
     marks = opts.marks,
     title = opts.title,
     preview = preview,
+    on_move = opts.on_move,
     keys = keys,
     on_submit = function(_, _, item)
       if settled then
