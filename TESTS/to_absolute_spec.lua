@@ -61,4 +61,48 @@ return function(H)
     to_absolute("/foo/bar"),
     "to_absolute: an internal separator run collapses"
   )
+
+  -- ------------------------------------------------------- the cwd by a name
+
+  -- "." collapses to nothing; that is the cwd, not the root.
+  local here = vim.fs.normalize(vim.fn.getcwd())
+  for _, name in ipairs({ ".", "./", "", "a/.." }) do
+    for _, opts in ipairs({ {}, { literal = true } }) do
+      eq(to_absolute(name, opts), here, ("%q is the cwd"):format(name))
+    end
+  end
+
+  -- ------------------------------------------------------ the root of a drive
+
+  if vim.fn.has("win32") == 0 then
+    eq(root, "/", "the root")
+    eq(to_absolute("C:/"), here .. "/C:", "a folder named like a drive is a name here")
+    return
+  end
+
+  local drive = here:sub(1, 2)
+  ok(#here > 3, "the cwd of this spec is not the root of its drive")
+  for _, opts in ipairs({ {}, { literal = true } }) do
+    for _, spelling in ipairs({ "/", "\\", "//", "/.", "/..", "\\Windows\\.." }) do
+      local path = drive .. spelling
+      eq(to_absolute(path, opts), drive .. "/", ("%q is the root of the drive"):format(path))
+      ok(vim.uv.fs_stat(to_absolute(path, opts)).ino ~= vim.uv.fs_stat(here).ino, path)
+    end
+    eq(to_absolute("/", opts), drive .. "/", "the root of the current drive")
+    eq(to_absolute(drive, opts), here, "a drive alone is its current folder")
+    eq(to_absolute(drive .. "x", opts), here .. "/x", "and a name behind it lies in there")
+    eq(to_absolute(drive .. "/x/", opts), drive .. "/x", "below the root no slash is left")
+    eq(to_absolute(drive .. "/x/..", opts), drive .. "/", "back up to the root")
+    eq(to_absolute("//nas/share/", opts), "//nas/share", "a share")
+    eq(to_absolute("\\\\nas\\share\\a\\..\\..", opts), "//nas/share", "never above the share")
+    -- a device path names the drive (its root) with the slash and the volume itself without
+    eq(to_absolute("\\\\?\\" .. drive, opts), "//?/" .. drive, "the volume")
+    ok(
+      vim.list_contains(
+        { drive .. "/", "//?/" .. drive .. "/" },
+        to_absolute("\\\\?\\" .. drive .. "\\", opts)
+      ),
+      "the root by a device path"
+    )
+  end
 end
