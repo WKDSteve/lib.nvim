@@ -179,6 +179,7 @@ return function(H)
       eq(errors[1][2], tmp, "watch: on_error gets the watched path")
       eq(wh.last_error(), "EPERM", "watch: last_error returns it")
       eq(changes, 0, "watch: an error is not a change")
+      ok(fake.closed, "watch: an error ends the watcher")
 
       fake.cb("ENOSPC")
       vim.wait(1000, function()
@@ -194,6 +195,106 @@ return function(H)
       end, 10)
       eq(#errors, 2, "watch: on_error is silent after stop()")
     end)
+  end
+
+  -- ------------------------------------------- the watched folder goes away
+
+  -- Before Neovim 0.13, libuv on Windows goes on reporting a folder that was deleted (by its own path in place of a
+  -- name in it), and an error, without a pause: the editor hangs. The real handle, its events counted and capped, so
+  -- that a failure is a red check and not a hang.
+  ---@param path string
+  ---@param act fun()
+  ---@return integer events, string[] errors, integer changes, boolean closed
+  local function events_after(path, act)
+    local real = uv.new_fs_event
+    local events, errors, changes, closed = 0, {}, 0, false
+    local event ---@type uv.uv_fs_event_t
+    H.with_patched(uv, "new_fs_event", function()
+      event = assert(real())
+      return {
+        start = function(_, p, flags, cb)
+          return event:start(p, flags, function(...)
+            events = events + 1
+            if events >= 500 then
+              event:stop()
+            end
+            cb(...)
+          end)
+        end,
+        stop = function()
+          return event:stop()
+        end,
+        close = function()
+          return event:close()
+        end,
+        is_closing = function()
+          return event:is_closing()
+        end,
+      }
+    end, function()
+      local wh = assert(watch.start(path, function()
+        changes = changes + 1
+      end, {
+        debounce_ms = 10,
+        on_error = function(err)
+          errors[#errors + 1] = err
+        end,
+      }))
+      vim.wait(100)
+      act()
+      vim.wait(500, function()
+        return events >= 500
+      end, 10)
+      vim.wait(50)
+      closed = event:is_closing()
+      wh.stop()
+    end)
+    return events, errors, changes, closed
+  end
+
+  if vim.fn.has("win32") == 1 then
+    local gone = tmp .. "/gone"
+    vim.fn.mkdir(gone, "p")
+    local events, errors, changes, closed = events_after(gone, function()
+      vim.fn.delete(gone, "rf")
+    end)
+    ok(events < 100, "watch: a deleted folder is not reported without end, got " .. events)
+    eq(#errors, 1, "watch: the deleted folder reaches on_error once")
+    ok(errors[1] and errors[1]:find("ENOENT", 1, true), "watch: ... as ENOENT")
+    ok(changes >= 1, "watch: ... and it is a change, as before")
+    ok(closed, "watch: ... and the handle is closed")
+
+    -- a file whose folder is deleted: an error (EPERM) in place of the folder's path
+    vim.fn.mkdir(gone, "p")
+    vim.fn.writefile({ "x" }, gone .. "/file.txt")
+    events, errors, changes, closed = events_after(gone .. "/file.txt", function()
+      vim.fn.delete(gone, "rf")
+    end)
+    ok(events < 100, "watch: an error is not reported without end, got " .. events)
+    ok(
+      #errors >= 1 and changes >= 1 and closed,
+      "watch: ... it reaches on_error, and the handle is closed"
+    )
+
+    -- a relative path can be the name of an entry too: that is a change, not the end
+    local cwd = uv.cwd()
+    vim.fn.mkdir(tmp .. "/same/same", "p")
+    vim.cmd.cd(vim.fn.fnameescape(tmp))
+    local same ---@type table
+    local ran, why = pcall(function()
+      same = {
+        events_after("same", function()
+          vim.fn.delete(tmp .. "/same/same", "rf")
+        end),
+      }
+    end)
+    vim.cmd.cd(vim.fn.fnameescape(cwd))
+    ok(ran, "watch: a relative path: " .. tostring(why))
+    ok(same[3] >= 1, "watch: an entry named like the relative path is a change")
+    eq(#same[2], 0, "watch: ... and no error")
+    eq(same[4], false, "watch: ... and the watcher goes on")
+  else
+    print("n/a  watch_spec: only Windows reports a deleted folder by its own path")
   end
 
   do

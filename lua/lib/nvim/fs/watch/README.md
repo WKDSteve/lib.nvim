@@ -29,7 +29,7 @@ handle.stop() -- safe to call more than once
 | Field          | Default | Meaning                                                        |
 |-----------------|---------|------------------------------------------------------------------|
 | `debounce_ms`   | `200`   | Quiet period before `on_change` fires                            |
-| `on_error`      | `nil`   | `fun(err, path)`, called (scheduled) when the running watcher reports an error -- the watched directory was removed, `EPERM`, inotify limit. The watcher usually delivers nothing afterwards, so fall back to a full scan there |
+| `on_error`      | `nil`   | `fun(err, path)`, called (scheduled) when the running watcher reports an error -- the watched directory was removed, `EPERM`, inotify limit. The watcher has ended then (its handle is closed: libuv before Neovim 0.13 would report the failure without a pause on Windows, and the editor hangs), so fall back to a full scan there and call `start` again once the path is back. Linux does not report a removed directory |
 | `recursive`     | `false` | Watch subdirectories too — Linux's `inotify` backend ignores this flag entirely (libuv limitation, not this module's), so a recursive watch on Linux needs one `M.start` per subdirectory |
 
 ## Returns

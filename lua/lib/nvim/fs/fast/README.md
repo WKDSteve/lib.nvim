@@ -64,5 +64,7 @@ without following it: on a machine with `rg` and no `fd` links are not found.
 - `fd` and `rg` are started as the program itself, not through a scoop shim (`resolve`): a shim costs
   40 to 70 ms per start, and ending it leaves the program running. `running()` counts the tools that
   have not ended.
+- A watch through libuv ends when its folder is deleted (Windows) or the system reports an error: the
+  folder is reported once more and `handles()` no longer counts it. Watch the root again when it is back.
 - The per-folder watch (Linux without helper) watches at most `max_watches` folders (default
   `MAX_WATCHES`, 4000) and adds a folder that appears.

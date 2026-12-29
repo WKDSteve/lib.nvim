@@ -4,7 +4,7 @@
 ---Options for `require("lib.nvim.fs.watch").start`.
 ---@class Lib.Fs.Watch.Opts
 ---@field debounce_ms? integer Quiet period before `on_change` fires (default `200`)
----@field on_error? fun(err: string, path: string) Called (scheduled) when the running watcher reports an error; the watcher may no longer deliver events afterwards
+---@field on_error? fun(err: string, path: string) Called (scheduled) when the running watcher fails or the watched folder is deleted (Windows); the watcher has ended then
 ---@field recursive? boolean Watch subdirectories too (default `false`; Linux inotify ignores this — see README)
 
 ---Handle returned by `require("lib.nvim.fs.watch").start`.
