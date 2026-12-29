@@ -67,6 +67,40 @@ local function parts(H, later)
     local fine, err = pcall(require("lib.nvim.pick.engines.fzf_lua").close_open)
     ok(fine, "a list without `hidden` is closed: " .. tostring(err))
     eq({ closed, list.closing }, { 1, true }, "once")
+
+    -- a list that its owner has closed, and whose `on_close` raised: fzf-lua stops there, `closing`, and builds every
+    -- further list into the window that is gone
+    local known ---@type table|nil
+    local ends_told = 0
+    local theirs = {
+      winopts = {
+        on_close = function()
+          ends_told = ends_told + 1
+          error("theirs")
+        end,
+      },
+      close = function(self)
+        if self.closing then
+          return
+        end
+        self.closing = true
+        if self.winopts.on_close then
+          self.winopts.on_close()
+        end
+        self.closing, known = nil, nil
+      end,
+    }
+    known = theirs
+    package.loaded["fzf-lua.utils"].fzf_winobj = function()
+      return known
+    end
+    local on_close = theirs.winopts.on_close
+    eq(pcall(theirs.close, theirs), false, "its own close raises")
+    eq(known, theirs, "and it is still the open one")
+    require("lib.nvim.pick.engines.fzf_lua").close_open()
+    eq(known, nil, "it is forgotten before the next one opens")
+    eq(ends_told, 1, "its end is not told again")
+    eq(theirs.winopts.on_close, on_close, "and its options are as before")
     package.loaded["fzf-lua.utils"] = utils
   end
 
