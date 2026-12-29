@@ -58,7 +58,6 @@ return function(H)
   for _, target in ipairs({
     "url:C:\\lib-none\\notes.txt",
     "url:C:\\lib-none\\",
-    "url:https://example.com/a%20b%20c",
     "https://example.com/%41%42",
     "C:\\lib-none\\x",
     "C:\\lib-none\\100%.txt",
@@ -69,9 +68,6 @@ return function(H)
   end
 
   -- outside Windows nothing expands a name, and a browser that is started itself shows what it gets
-  for _, target in ipairs({ "%ComSpec%", "url:/lib-none/calc" }) do
-    local question = run(target, false, "other")
-    eq(question, "", "other: " .. target)
-  end
+  eq((run("%ComSpec%", false, "other")), "", "other: no variable")
   eq((run("url:calc", false, "windows", { computer_only = true })), "", "a browser: no question")
 end

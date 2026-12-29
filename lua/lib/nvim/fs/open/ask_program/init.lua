@@ -18,6 +18,10 @@
 --- Windows may make another name of a path than what stands there: `%ComSpec%`, `%LOGONSERVER%\share`, and behind
 --- `url:` a name without an extension (`url:calc`). Nothing here can say what that runs, so it is asked about as
 --- unclear, on Windows and from WSL.
+---
+--- An address of any other scheme (`ms-settings:`, `vscode:`, `ssh:`, ...) goes to the program the system has for it,
+--- with what the text says as its argument. It is asked about as unclear on every system. Only `http://`, `https://`,
+--- `mailto:` and `www.` addresses that are written in full, with nothing in front, are opened at once.
 
 local literal = require("lib.nvim.fs.literal")
 
@@ -46,20 +50,25 @@ local function bare_address(text)
 end
 
 ---Whether `text` is an address that is never looked at as a path. Windows takes `..` out of a name by its text alone:
----"file:///C:/x/calc.exe#/../../README.md" is there as a file, while the handler gets the address. An address with
----none of these forms can only be there under its own name (a stream of a file: `name:stream`).
+---"file:///C:/x/calc.exe#/../../README.md" is there as a file, while the handler gets the address. A name with a colon
+---is only a stream there (`name:stream`), and the handler reads it as an address too. From WSL a file of Linux may be
+---called that.
+---Elsewhere only `scheme://` and a scheme with a `..` step are no path: a folder "vscode:" beside the document must not
+---hide the address.
 ---@param text string
 ---@param system "windows"|"wsl"|"other"
 ---@return boolean
 local function never_a_path(text, system)
   if system == "other" then
-    return false
+    return text:find("^%a[%w+.-]+://") ~= nil
+      or (text:find("^%a[%w+.-]+:") ~= nil and (text .. "/"):find("/%.%./") ~= nil)
   end
   local bare = text:gsub("^[^A-Za-z]+", ""):lower()
   if not bare:find("^%a[%w+.-]+:") then
     return false
   end
-  return bare:find("^file:") ~= nil
+  return (system == "windows" and text:find("^%a[%w+.-]+:") ~= nil)
+    or bare:find("^file:") ~= nil
     or bare:find("^url:") ~= nil
     or bare:find("://", 1, true) ~= nil
     or bare:find("..", 1, true) ~= nil
@@ -96,6 +105,48 @@ local function renamed(path, cut, system)
   end
   local name = path:match("[^/\\]*$")
   return cut and name ~= "" and not name:find("%.[^.]+$")
+end
+
+---Whether a handler may read a scheme at the start of `text`. A handler of Windows may drop quotes and other signs in
+---front of it, any handler a blank. With a separator, a dot or a digit in front it is a path.
+---@param text string
+---@param system "windows"|"wsl"|"other"
+---@return boolean
+local function has_scheme(text, system)
+  local front = system == "other" and "^[%s%c]*" or "^[^%w/\\.~]*"
+  return text:gsub(front, "", 1):find("^%a[%w+.-]+:") ~= nil
+end
+
+---What `path` is as an address, when no file is called that: "web" may be opened at once, "unclear" is up to the
+---system, "control" holds a control character. nil: it is a path.
+---@param path string
+---@param given string  The text `open` gets; not `path` when `url:` was taken off it
+---@param cut boolean  `url:` was taken off
+---@param system "windows"|"wsl"|"other"
+---@return "web"|"unclear"|"control"|nil
+local function address_kind(path, given, cut, system)
+  local lower = path:lower()
+  local kind
+  if path:find("^www%.") then
+    -- Nothing but a host and a port: `www.a:b@host` is on another host, and so may be a sign that looks like an `@`.
+    -- With a backslash or a `..` step Windows may read a path in it.
+    local host = path:match("^[^/?#]*"):gsub(":%d+$", "")
+    local plain = host:find("^[%w._-]+$")
+    local steps = path:find("\\", 1, true) or (path .. "/"):find("/%.%.[/?#]")
+    kind = plain and not steps and "web" or "unclear"
+  elseif lower:find("^https?://") or lower:find("^mailto:") then
+    kind = "web"
+  elseif has_scheme(path, system) then
+    kind = "unclear"
+  elseif path:find("[$%%]") then
+    -- `cross.open_default` puts in the value of a variable: "${EMPTY}vscode:x"
+    kind = has_scheme(require("lib.nvim.cross.fs.expand_path")(path), system) and "unclear" or nil
+  end
+  -- only Windows takes `url:` off; elsewhere it is a scheme like any other
+  if cut and (kind or system == "other") then
+    kind = "unclear"
+  end
+  return kind and given:find("%c") and "control" or kind
 end
 
 ---@class Lib.Fs.AskProgram.Opts
@@ -178,6 +229,15 @@ local function other_computer(path, opts, system, cut)
   return host
 end
 
+---@param warn? fun(message: string)
+---@param message string
+---@return false
+local function refuse(warn, message)
+  warn = warn or require("lib.nvim.notify").create("[lib.nvim.fs.open]").warn
+  warn(message)
+  return false
+end
+
 ---@param question string
 ---@param label string
 ---@param names string  The path, for the message when nobody can be asked
@@ -187,9 +247,7 @@ end
 ---@return boolean|nil  nil while the question is open; false when nobody can be asked
 local function ask(question, label, names, title, warn, yes)
   if #vim.api.nvim_list_uis() == 0 then
-    warn = warn or require("lib.nvim.notify").create("[lib.nvim.fs.open]").warn
-    warn("not started, nobody can be asked: " .. names)
-    return false
+    return refuse(warn, "not started, nobody can be asked: " .. names)
   end
   require("lib.nvim.ui.dialog").yesno(question, label, function(answer)
     if answer then
@@ -295,11 +353,15 @@ end
 ---@param system "windows"|"wsl"|"other"
 ---@param computer_only boolean|nil  Only ask when an address may name another computer that was not seen before
 ---@param cut boolean  As in `leaves`
+---@param given string  The text `open` gets
 ---@return boolean|nil
-local function ask_program(path, open, warn, system, computer_only, cut)
-  local stat = not never_a_path(path, system) and uv.fs_stat(path) or nil
+local function ask_program(path, open, warn, system, computer_only, cut, given)
+  -- outside Windows nothing takes `url:` off: what is behind it is not what is opened
+  local hidden = system == "other" and path ~= given and cut
+  local stat = not hidden and not never_a_path(path, system) and uv.fs_stat(path) or nil
   local address = not stat and as_file(path) or nil
   local program, unclear = path, nil
+  local kind = not stat and not address and address_kind(path, given, cut, system) or nil
   if address then
     program, unclear = program_in(address, system)
     if not program or (computer_only and not unclear) then
@@ -309,11 +371,15 @@ local function ask_program(path, open, warn, system, computer_only, cut)
   elseif system ~= "other" and bare_address(path):find("^file:") then
     -- a `file:` address with something in front that `as_file` does not take off, and a handler might
     unclear = true
-  elseif not stat and (path:match("^%a[%w+.-]+:") or path:match("^www%.")) then
-    -- `example.com` or `https://example.com/a.exe`: an address, unless a file is called that
+  elseif computer_only or kind == "web" then
     return open()
-  elseif computer_only then
-    return open()
+  elseif kind == "control" then
+    -- `strtrans` takes no NUL
+    local shown = vim.fn.strtrans((given:gsub("%z", "^@")))
+    return refuse(warn, "not opened, it contains a control character: " .. shown)
+  elseif kind then
+    -- the whole text is what is shown and agreed to
+    program, address, unclear = given, given, true
   elseif system ~= "other" and path:lower():find("^[^a-z]+url:") then
     -- `url:` behind a quote and the like: a handler that drops those opens what is behind it, a program or a share
     unclear = true
@@ -357,12 +423,13 @@ local function ask_program(path, open, warn, system, computer_only, cut)
 end
 
 ---Call `open`: at once for a file that is only shown, after a yes for one the system would run or one on another
----computer. Nothing looks at the latter before the answer.
----@param path string  A path as it is on disk, or a `file:` address; any other address is passed through
+---computer, or an address whose scheme decides what runs. Nothing looks at the other computer before the answer.
+---@param path string  A path as it is on disk, or an address
 ---@param open fun(): boolean
 ---@param warn? fun(message: string)  Says why nothing was started; default: a notification of lib.nvim
 ---@param opts? Lib.Fs.AskProgram.Opts
----@return boolean|nil ok  what `open` returned; nil while the question is open; false when nobody can be asked
+---@return boolean|nil ok  what `open` returned; nil while the question is open; false when nobody can be asked, or for
+---an address with a control character
 return function(path, open, warn, opts)
   opts = opts or {}
   local system = opts.system or current_system()
@@ -371,6 +438,7 @@ return function(path, open, warn, opts)
   -- Only a text that does start with `url:` is looked at here: nothing else is, before the questions.
   -- A `file:` address is left to `as_file`, which takes `url:` off itself. A handler of Windows may drop a blank
   -- or quote at its end, which would hide the extension here.
+  local given = path
   local rest
   local cut = false
   if not as_file(path) then
@@ -386,7 +454,7 @@ return function(path, open, warn, opts)
   end
   local host = other_computer(path, opts, system, cut)
   if not host then
-    return ask_program(path, open, warn, system, opts.computer_only, cut)
+    return ask_program(path, open, warn, system, opts.computer_only, cut, given)
   end
   local names = vim.fn.strtrans(path)
   local computer = host ~= "" and vim.fn.strtrans(host) or "(its name is not clear)"
@@ -401,7 +469,7 @@ return function(path, open, warn, opts)
     warn,
     function()
       -- whether it is a program shows only now
-      ask_program(path, open, warn, system, opts.computer_only, cut)
+      ask_program(path, open, warn, system, opts.computer_only, cut, given)
     end
   )
 end

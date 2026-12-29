@@ -574,4 +574,5 @@ should not be opened.
 
 [`lib.nvim.fs.open.ask_program`](../../lua/lib/nvim/fs/open/ask_program/README.md)
 asks before it does, and before anything looks at a path on another computer; a
-`file:` address is asked about like the path it stands for.
+`file:` address is asked about like the path it stands for, and one of any scheme
+but `http`, `https` and `mailto` as unclear.

@@ -197,7 +197,6 @@ return function(H)
             "file:///lib-none/a.png",
             "file:///lib-none/a.exe.html",
             "https://example.com/a.exe",
-            "url:https://example.com/a.exe",
             "url:file:///lib-none/a.png",
             "mailto:me@example.com",
             "www.example.com",

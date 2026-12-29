@@ -23,6 +23,12 @@ asked about before anything looks at it, with the name of the computer: on
 Windows the look alone signs in there. If it turns out to be a program, the
 question above follows. The computers the user works on are not asked about.
 
+An address is opened at once only when it is a complete `http://`, `https://` or
+`mailto:` address (any case, nothing in front) or a `www.` host. What the system
+starts for any other scheme (`ms-settings:`, `vscode:`, `search-ms:`, `ssh:`,
+`javascript:`, `url:https://...`) cannot be said here, so it is asked about as
+unclear, on every system.
+
 | System | Asked about |
 | --- | --- |
 | Windows | a path and a `file:` address on another computer |
@@ -38,14 +44,14 @@ exactly that is: `//localhost/c$`, `file:////localhost/c$`, `localhost:80`, and
 | --- | --- |
 | `own` | paths on the computers the user works on; default: the current file and the working directory. One that is not clearly named never counts |
 | `system` | `"windows"`, `"wsl"` or `"other"`; default: the one Neovim runs on. Also decides which types are programs |
-| `computer_only` | `true`: only the question about the computer. For a caller that hands the file to a program that shows it, such as a browser |
+| `computer_only` | `true`: only the question about the computer, none about a scheme. For a caller that hands the file to a program that shows it, such as a browser |
 | `host_asked` | `true`: the user has already said yes to the computer of this very path; a program is still asked about. For a caller that looks at the path itself, and so has to ask first: nobody is asked twice |
 
 | Return | Meaning |
 | --- | --- |
 | what `open` returned | nothing to ask |
 | `nil` | the question is on screen; `open` is called after a yes |
-| `false` | no user interface: not opened, `warn` got the message |
+| `false` | no user interface, or an address with a control character: not opened, `warn` got the message |
 
 A `file:` address, however it is spelled (`url:file:` too, which Windows takes), is asked about like the path it stands
 for: first the computer, then the program, each at most once. That goes for a
@@ -58,14 +64,17 @@ named the same way, read against the same working directory or drive, and a
 link still leads where it led; on Windows `/` and `\` count as one. Any other
 spelling is asked about again.
 
-Any other address (`https:`, `mailto:`) is passed through.
+A name with a colon (`note:1.md`) is an address only when no file is called that, and never with a folder in front
+(`./note:1.md`). A text with `://` or a `..` step, and on Windows any text with a scheme, is an address in any case: the opener takes
+it for one. On Windows and from WSL quotes and other signs in front of a scheme do not hide it, as a handler may drop
+them, and on every system neither does a variable that `cross.open_default` puts in (`${EMPTY}vscode:x`).
 
-A `url:` in front of a path or address is taken off before both questions: the handler of Windows does the same
-and opens what is left. Outside Windows and WSL a file that is there under the whole name (`url:run`) is judged as
-that file.
+A `url:` in front of a path is taken off before both questions on Windows and from WSL: the handler of Windows does the
+same and opens what is left. In front of another address it is asked about, and elsewhere it is a scheme like any other;
+a file that is there under the whole name (`url:run`) is judged as that file.
 
 On Windows and from WSL, a path with `%NAME%` in it and a name without an extension behind `url:` (`url:calc`) are
 asked about as unclear: what Windows makes of them cannot be said here.
 
-On Windows and from WSL an address with a scheme (`file:`, `url:`, `scheme://`, or one with `..` in it) is never
+From WSL an address with a scheme (`file:`, `url:`, `scheme://`, or one with `..` in it), and on Windows any, is never
 looked at as a path: Windows drops what stands before a `..` and would see another file than the address names.

@@ -86,9 +86,7 @@ return function(H)
   eq(after, 1, "two yes open it once")
 
   for _, target in ipairs({
-    "url:https://example.com/a.exe",
     [[url:C:\lib-none\x.png]],
-    "url:mailto:a@b.example",
   }) do
     local asked, opened = kinds(target)
     eq(asked, "", "nothing to ask: " .. target)
@@ -141,5 +139,5 @@ return function(H)
   eq(shown, "", "other: a plain file of such a name is shown")
   eq(at_once, 1, "other: and opened")
   local none = kinds("url:/lib-none/x.sh", nil, "other", { ["/lib-none/x.sh"] = executable })
-  eq(none, "program", "other: nothing of the whole name is there, so the rest is judged")
+  eq(none, "program", "other: nothing is called that, so it is asked about as an address")
 end
