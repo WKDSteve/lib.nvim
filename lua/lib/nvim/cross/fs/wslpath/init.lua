@@ -21,15 +21,17 @@ local M = {}
 ---Blocking by design: callers need the converted path to build the very next
 ---argv, and the conversion is a single sub-millisecond spawn.
 ---@param flag string  `-w` (unix → Windows) or `-u` (Windows → unix)
----@param path string
+---@param path string  A relative name with a dash in front is no option
 ---@return string|nil converted  nil when wslpath is absent or fails
 local function convert(flag, path)
   if type(path) ~= "string" or path == "" then
     return nil
   end
 
+  -- a relative name may start with a dash, which wslpath would read as an option
+  local operand = require("lib.nvim.cross.open_default.target").operand(path)
   local ok, out =
-    require("lib.nvim.cross.run_argv").run_blocking_captured({ "wslpath", flag, path })
+    require("lib.nvim.cross.run_argv").run_blocking_captured({ "wslpath", flag, operand })
   if not ok then
     return nil
   end

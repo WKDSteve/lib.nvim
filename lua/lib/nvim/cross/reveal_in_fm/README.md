@@ -17,6 +17,12 @@ Consolidates two independent copies of this dispatch: open.nvim's
 and preview paths — are *open with the default app*, i.e.
 [`open_default`](../open_default/README.md), not reveal).
 
+The target follows the rules of
+[`open_default`](../open_default/README.md): what exists under exactly the given
+name keeps it, only a leading `~/` is resolved; anything else has its variables
+expanded, except a share or a text with `scheme://` in it. A name with a dash in
+front goes as `./-name`, so that no file manager reads it as an option.
+
 ## Platform dispatch
 
 - **Windows (native)**: [`win_reveal.ps1`](win_reveal.ps1), which runs

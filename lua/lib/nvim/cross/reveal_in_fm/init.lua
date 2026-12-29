@@ -49,7 +49,8 @@
 --- `features/system/open_in_fm`.
 
 local run = require("lib.nvim.cross.run")
-local expand_path = require("lib.nvim.cross.fs.expand_path")
+-- which path the target names
+local names = require("lib.nvim.cross.open_default.target")
 -- a bare program name is never started from the current folder
 local executable = require("lib.nvim.cross.executable")
 
@@ -290,8 +291,12 @@ return function(target, opts)
     return false, "empty target"
   end
 
-  -- A file that exists under exactly this name is not expanded: `$` is an ordinary character there.
-  local path = (vim.uv or vim.loop).fs_lstat(target) and target or expand_path(target)
+  local is_windows = require("lib.nvim.cross.platform.is_windows")()
+  local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
+
+  -- A file that exists under exactly this name is not expanded: `$` is an ordinary character there. The
+  -- folder of an operand is one as well.
+  local path = names.operand(names.path(target, is_windows and not is_wsl))
   if path == "" then
     return false, "cannot resolve path: " .. target
   end
@@ -299,8 +304,6 @@ return function(target, opts)
   local reveal = opts.reveal ~= false
   local file = is_file(path)
 
-  local is_windows = require("lib.nvim.cross.platform.is_windows")()
-  local is_wsl = require("lib.nvim.cross.platform.is_wsl")()
   local is_macos = require("lib.nvim.cross.platform.is_macos")()
 
   -- An explicit launcher override skips platform dispatch entirely: the user
