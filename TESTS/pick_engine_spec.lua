@@ -46,6 +46,30 @@ local function parts(H, later)
   end
   local before = wins()
 
+  -- ── the open list of fzf-lua ────────────────────────────────────────────────
+  do
+    local utils = package.loaded["fzf-lua.utils"]
+    later(function()
+      package.loaded["fzf-lua.utils"] = utils
+    end)
+    local closed = 0
+    -- a window object without `hidden`
+    local list = {
+      close = function()
+        closed = closed + 1
+      end,
+    }
+    package.loaded["fzf-lua.utils"] = {
+      fzf_winobj = function()
+        return list
+      end,
+    }
+    local fine, err = pcall(require("lib.nvim.pick.engines.fzf_lua").close_open)
+    ok(fine, "a list without `hidden` is closed: " .. tostring(err))
+    eq({ closed, list.closing }, { 1, true }, "once")
+    package.loaded["fzf-lua.utils"] = utils
+  end
+
   -- ── nobody there ────────────────────────────────────────────────────────────
   do
     local handle, why = pick.list(ends({ engine = "nope" }))

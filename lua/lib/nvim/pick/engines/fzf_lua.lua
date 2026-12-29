@@ -130,10 +130,22 @@ function M.close_open()
   local utils = package.loaded["fzf-lua.utils"]
   local list = utils and utils.fzf_winobj and utils.fzf_winobj()
   -- a hidden one has told its end, and fzf-lua drops it itself
-  if not list or list.closing or list:hidden() then
+  if not list or list.closing or list.hidden and list:hidden() then
     return
   end
-  list:close()
+  local fine, err = pcall(list.close, list)
+  if not fine then
+    -- the `on_close` of somebody else's list: fzf-lua stops there and still takes the list for the open one
+    local winopts = list.winopts or {}
+    local on_close = winopts.on_close
+    list.closing, winopts.on_close = nil, nil
+    pcall(list.close, list)
+    winopts.on_close = on_close
+    vim.notify(
+      "lib.nvim.pick: closing the open fzf-lua list failed: " .. tostring(err),
+      vim.log.levels.WARN
+    )
+  end
   -- fzf-lua closes it once more when its fzf ends, and would forget the one that is open by then
   list.closing = true
 end
