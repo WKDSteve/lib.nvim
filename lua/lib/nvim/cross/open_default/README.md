@@ -52,8 +52,13 @@ as it is.
 A path that exists under exactly the given name is opened under that name: `$` and
 `%` are ordinary characters in a file name (`notes/$HOME.md`), only a leading `~` is
 resolved. Any other path goes through `lib.nvim.cross.fs.expand_path`
-(`$HOME/notes.md`). A URL is handed over untouched on every platform. The
-resolved command is spawned detached — via
+(`$HOME/notes.md`), so a caller that has the real name of a file passes
+[`opts.literal`](#optsliteral). In a share (`\\host\…`, on Windows also `//host/…`)
+and in a text with `scheme://` in it no variable is expanded: its value would be sent to
+that computer. A path that starts with `-` reaches `open`, `xdg-open` and `wslpath`
+as `./-name`, not as an option. A URL is handed over untouched on every platform.
+
+The resolved command is spawned detached — via
 `lib.nvim.cross.run.run_detached`, or through libuv for the `explorer.exe`
 command line of the workstation — so the browser/viewer keeps running after
 Neovim exits.

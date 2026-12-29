@@ -123,7 +123,9 @@ goes to `explorer.exe <path>`; WSL → the same, a path converted via
 `wslpath -w` first, falling back to `xdg-open`; macOS → `open`; Linux → `xdg-open`. Upstreamed from
 open.nvim's `handlers/default.lua`. A path that exists under exactly the given
 name keeps it (only a leading `~` is resolved); any other path is passed through
-`expand_path` (`~`, `$VAR`, `%VAR%`) first.
+`expand_path` (`~`, `$VAR`, `%VAR%`) first, except a share or a text with `scheme://`,
+where the value would be sent to another computer. A leading `-` is never read as
+an option of the opener.
 
 Detached and fire-and-forget by default (`ok` = "dispatched"). Pass
 `opts.on_exit` to run it attached and observe the exit code — the one bit
