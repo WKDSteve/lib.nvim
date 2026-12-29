@@ -201,6 +201,13 @@ return function(winid: integer, opts?: { events?: string[], force?: boolean }): 
 return function(winid: integer): boolean ok   -- no-op on non-floats/invalid
 ```
 
+### `lib.nvim.window.is_border` (documented in directory README)
+Whether `nvim_open_win` takes a value as `border`; for checking a plugin's
+`border` option in `setup()`.
+```
+return function(border: any): boolean   -- type of the option: Lib.Window.Border
+```
+
 ### `lib.nvim.window.matches` (documented in directory README)
 Window-local match ledger over `matchadd`/`matchdelete`, addressed by name.
 ```

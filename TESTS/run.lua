@@ -363,6 +363,7 @@ local specs = {
   "window_spec.lua",
   "window_open_named_scratch_spec.lua",
   "window_named_scratch_foreign_spec.lua",
+  "window_is_border_spec.lua",
   "capture_event_once_spec.lua",
   "buffer_open_literal_spec.lua",
   "buffer_hold_spec.lua",

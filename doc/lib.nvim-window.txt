@@ -29,6 +29,7 @@ CONTENTS                                          *lib.nvim-window-contents*
        find_by_filetype ........................ |lib.nvim-window-find_by_filetype|
        matches ................................. |lib.nvim-window-matches|
        max_float_width ......................... |lib.nvim-window-max_float_width|
+       is_border ............................... |lib.nvim-window-is_border|
        context ................................. |lib.nvim-window-context|
 
 ==============================================================================
@@ -337,6 +338,20 @@ max_float_width()                        *lib.nvim-window-max_float_width*
 The width `make_scratch` clamps every float to ('columns' - 4). Clamp to it
 before deriving `col` from a width.
 
+------------------------------------------------------------------------------
+is_border({border})                              *lib.nvim-window-is_border*
+
+Whether a value can be passed to |nvim_open_win()| as `border`: a style name
+this Neovim knows (`""` is no border), or a list of 1, 2, 4 or 8 pieces, each
+a character or `{ char, hl_group }`. A character is empty or one cell wide, a
+corner is only empty next to an empty edge. Stricter than |nvim_open_win()|
+about control characters, impossible highlight names and a table
+without a piece. `nil` is false. For the `border` option of a plugin, in `setup()`. >lua
+
+    if opts.border ~= nil and not window.is_border(opts.border) then
+      -- report it, keep the default
+    end
+<
 ------------------------------------------------------------------------------
 context                                          *lib.nvim-window-context*
 
