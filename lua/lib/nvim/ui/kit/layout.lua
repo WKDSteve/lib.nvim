@@ -15,6 +15,10 @@ local M = {}
 --- Border thickness assumed per slot when tiling (one cell all around).
 local BORDER = 1
 
+--- Per window of an open group: the windows the focus goes back to, the nearest one first.
+---@type table<integer, integer[]>
+local ways_back = {}
+
 ---@internal
 --- Resolve a size token against a total: a fraction (<=1) of `total`, a fixed
 --- integer (>1), or nil.
@@ -147,6 +151,13 @@ function M.mount(spec, opts)
   local geo = M.compute(spec)
   local surfaces = {}
   local opener = vim.api.nvim_get_current_win()
+  -- the opener can be a window of another group and close before this one: then the focus goes where that one's would
+  local way_back = { opener }
+  for _, win in ipairs(ways_back[opener] or {}) do
+    if vim.api.nvim_win_is_valid(win) then
+      way_back[#way_back + 1] = win
+    end
+  end
 
   for name, g in pairs(geo.slots) do
     local slot_opts = vim.tbl_extend("force", {
@@ -166,15 +177,17 @@ function M.mount(spec, opts)
   -- in the first window of the tab page, and the group below on the screen without it.
   local function give_back_focus()
     local current = vim.api.nvim_get_current_win()
-    if
-      not vim.api.nvim_win_is_valid(opener)
-      or vim.api.nvim_win_get_tabpage(opener) ~= vim.api.nvim_win_get_tabpage(current)
-    then
+    local has_focus = false
+    for _, s in pairs(surfaces) do
+      has_focus = has_focus or (s and s.winid == current)
+    end
+    if not has_focus then
       return
     end
-    for _, s in pairs(surfaces) do
-      if s and s.winid == current then
-        pcall(vim.api.nvim_set_current_win, opener)
+    local tab = vim.api.nvim_win_get_tabpage(current)
+    for _, win in ipairs(way_back) do
+      if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_tabpage(win) == tab then
+        pcall(vim.api.nvim_set_current_win, win)
         return
       end
     end
@@ -189,6 +202,7 @@ function M.mount(spec, opts)
     give_back_focus()
     for _, s in pairs(surfaces) do
       if s then
+        ways_back[s.winid] = nil
         s:close()
       end
     end
@@ -196,6 +210,7 @@ function M.mount(spec, opts)
 
   for _, s in pairs(surfaces) do
     if s then
+      ways_back[s.winid] = way_back
       s:on_close(close_all)
     end
   end

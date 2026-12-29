@@ -245,6 +245,7 @@ local specs = {
   "ui_kit_close_mode_spec.lua",
   "ui_kit_picker_close_mode_spec.lua",
   "ui_kit_stacked_pickers_spec.lua",
+  "ui_kit_layout_way_back_spec.lua",
   "ui_kit_prompt_keeps_cursor_spec.lua",
   "ui_kit_compare_focus_spec.lua",
   "ui_kit_foreign_prompt_spec.lua",
