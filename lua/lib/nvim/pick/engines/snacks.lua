@@ -67,6 +67,22 @@ function M.place_actions(ctx)
   return actions
 end
 
+---Tell the row under the cursor of a picker, nil when nothing matches what is typed. While snacks still searches an
+---empty list says nothing: it is asked again.
+---@param picker table
+---@param tell fun(item: table|nil)
+function M.tell_row(picker, tell)
+  local item = picker:current()
+  if item or not picker:is_active() then
+    return tell(item)
+  end
+  vim.defer_fn(function()
+    if not picker.closed then
+      M.tell_row(picker, tell)
+    end
+  end, 30)
+end
+
 ---The preview of the place of a row.
 ---@param ctx Lib.Pick.SnacksPlaces
 ---@return fun(ctx: table)
@@ -143,6 +159,9 @@ function M.open(call)
   local again = closing
   local placed = false -- snacks tells its first row before it is sent to the row of the call
   local picker ---@type table|nil
+  local function tell_row(item)
+    call.moved(item and item.row)
+  end
   local function on_show(shown)
     if picker and shown ~= picker then
       -- `Snacks.picker.resume()` makes a new one of the same options
@@ -154,7 +173,7 @@ function M.open(call)
     end
     if call.moved then
       placed = true
-      call.moved(current(picker))
+      M.tell_row(picker, tell_row)
     end
     if again then
       vim.schedule(function()
@@ -182,9 +201,9 @@ function M.open(call)
     actions = actions,
     win = { input = { keys = keys }, list = { keys = keys } },
     on_show = on_show,
-    on_change = call.moved and function(_, item)
+    on_change = call.moved and function(changed)
       if placed then
-        call.moved(item and item.row)
+        M.tell_row(changed, tell_row)
       end
     end or nil,
     on_close = call.closed,

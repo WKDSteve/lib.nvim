@@ -17,7 +17,7 @@ return function(H)
     return pick.list(vim.tbl_extend("force", {
       items = { "one", "two", "three" },
       on_move = function(item)
-        log[#log + 1] = item
+        log[#log + 1] = tostring(item)
       end,
       on_select = function(item)
         log[#log + 1] = "select " .. item
@@ -43,9 +43,30 @@ return function(H)
   h.set_items({ "zero" })
   eq(said(), "one two zero", "kit: another one, without a key")
   h.set_items({})
-  eq(said(), "one two zero", "kit: no row, nothing to tell")
+  eq(said(), "one two zero nil", "kit: no row is left")
+  h.refresh()
+  eq(said(), "one two zero nil", "kit: said once")
+  h.set_items({ "zero" })
+  eq(said(), "one two zero nil zero", "kit: the same row as before is told again")
   h.close()
-  eq(said(), "one two zero", "kit: close() tells nothing")
+  eq(said(), "one two zero nil zero", "kit: close() tells nothing")
+
+  h = open({ items = {} })
+  eq(said(), "", "kit: a list that opens without a row")
+  h.close()
+
+  local previews = {}
+  h = open({
+    preview = function(item)
+      previews[#previews + 1] = tostring(item)
+    end,
+  })
+  vim.wait(60)
+  h.set_items({})
+  vim.wait(60)
+  ok(#previews > 0 and not vim.tbl_contains(previews, "nil"), "kit: a preview never gets nil")
+  eq(said(), "one nil", "kit: on_move does")
+  h.close()
 
   h = open({ cursor_key = "three" })
   eq(said(), "three", "kit: opens on the row of cursor_key")
@@ -101,13 +122,17 @@ return function(H)
   eq(said(), "early", "told when the list is there")
   listed.on_move("a")
   listed.on_move("A")
-  listed.on_move(nil)
   listed.on_move("b")
   listed.on_move("a")
   eq(said(), "early a b a", "once per row, by its key")
+  listed.on_move(nil)
+  listed.on_move(nil)
+  listed.on_move("a")
+  eq(said(), "early a b a nil a", "no row: once, and the row of before is told again")
   listed.on_select("a")
   listed.on_move("b")
-  eq(said(), "early a b a select a", "nothing after a choice")
+  listed.on_move(nil)
+  eq(said(), "early a b a nil a select a", "nothing after a choice")
 
   open()
   listed.on_cancel()
@@ -168,6 +193,8 @@ return function(H)
 
   -- ── fzf-lua: its event `focus`, without the program ──────────────────────
   local config = package.loaded["fzf-lua.config"]
+  local version = vim.g.fzf_lua_fzf_version
+  vim.g.fzf_lua_fzf_version = { 0, 40, 0 }
   package.loaded["fzf-lua.config"] = { globals = {} }
   local follow = require("lib.nvim.pick.engines.fzf_lua").on_move
   local function lines_of(start, ...)
@@ -187,16 +214,64 @@ return function(H)
     "fzf: the first row on the way to the asked one is left out"
   )
   eq(lines_of("b", "b", "a"), "b a", "fzf: also when it was not told at all")
+  local bound, nothing = {}, 0
+  follow(bound, function(line)
+    nothing = nothing + (line == nil and 1 or 0)
+  end)
+  bound.zero.fn({ "" })
+  eq(nothing, 1, "fzf: its event `zero` is no line")
+  vim.g.fzf_lua_fzf_version = { 0, 39, 0 }
+  bound = {}
+  follow(bound, function() end)
+  ok(
+    bound.focus and not bound.zero,
+    "fzf 0.39 does not know that event, and would not start with it"
+  )
+  vim.g.fzf_lua_fzf_version = version
   package.loaded["fzf-lua.config"] = { globals = { fzf_bin = "/usr/bin/sk" } }
   local actions = {}
   follow(actions, function() end)
   eq(next(actions), nil, "skim has no such event and gets no key it does not know")
   package.loaded["fzf-lua.config"] = config
 
+  -- ── snacks: an empty list while it still searches ────────────────────────
+  local searching, row, heard = true, nil, {}
+  local picker = {
+    current = function()
+      return row
+    end,
+    is_active = function()
+      return searching
+    end,
+  }
+  local function tell_row()
+    require("lib.nvim.pick.engines.snacks").tell_row(picker, function(item)
+      heard[#heard + 1] = tostring(item)
+    end)
+  end
+  tell_row()
+  vim.wait(80)
+  eq(#heard, 0, "snacks: nothing is said while it searches")
+  searching = false
+  vim.wait(80)
+  eq(table.concat(heard, " "), "nil", "snacks: ... but when it is through")
+  searching, heard = true, {}
+  tell_row()
+  row = "found"
+  vim.wait(80)
+  eq(table.concat(heard, " "), "found", "snacks: ... or the row that came")
+  row, heard = nil, {}
+  tell_row()
+  picker.closed = true
+  searching = false
+  vim.wait(80)
+  eq(#heard, 0, "snacks: ... and nothing for a list that is gone")
+
   local fake = pick.testing.fake()
   open()
   fake:move("two")
+  fake:move(nil)
   fake:pick("two")
-  eq(said(), "two select two", "the fake moves its cursor")
+  eq(said(), "two nil select two", "the fake moves its cursor")
   fake:restore()
 end

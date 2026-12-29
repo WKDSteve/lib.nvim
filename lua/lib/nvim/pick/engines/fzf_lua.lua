@@ -64,10 +64,19 @@ function M.place_actions(ctx)
   return bound
 end
 
----Tell the line under the cursor whenever fzf goes to another one (its event `focus`), as an action that keeps the
----list open. skim has no such event.
----@param actions table<string, any>  The actions of the call; gets one more.
----@param tell fun(line: string)
+---fzf knows the event `zero` since 0.40; an older one does not start with it.
+---@param bin string|nil
+---@return boolean
+local function has_zero(bin)
+  local version = vim.g.fzf_lua_fzf_version
+    or require("fzf-lua.utils").fzf_version({ fzf_bin = bin })
+  return type(version) == "table" and vim.version.ge(version, { 0, 40, 0 })
+end
+
+---Tell the line under the cursor whenever fzf goes to another one (its event `focus`), and nil when none matches (its
+---event `zero`), as actions that keep the list open. skim has no such events.
+---@param actions table<string, any>  The actions of the call; gets these, too.
+---@param tell fun(line: string|nil)
 ---@param start? string  The line fzf is sent to when it has read the list: the first row, which it tells before that, is
 ---left out.
 function M.on_move(actions, tell, start)
@@ -88,6 +97,16 @@ function M.on_move(actions, tell, start)
     field_index = "{}",
     desc = "follow the cursor",
   }
+  if has_zero(bin) then
+    actions["zero"] = {
+      fn = function()
+        tell(nil)
+      end,
+      exec_silent = true,
+      field_index = "{}",
+      desc = "nothing matches",
+    }
+  end
 end
 
 ---The preview of the place of a row, in a window of the editor.
@@ -162,7 +181,7 @@ function M.open(call)
 
   if call.moved then
     M.on_move(actions, function(line)
-      call.moved(rows_of({ line })[1])
+      call.moved(line and rows_of({ line })[1])
       -- with words typed ahead the row of that number is any other one
     end, (call.query or "") == "" and lines[call.cursor] or nil)
   end

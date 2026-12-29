@@ -474,7 +474,7 @@ end
 --- the quickfix list. Such a key is the one end of the call: `on_cancel(how)`.
 ---
 --- With `opts.on_move` the caller is told the item under the cursor: when the list is there, and whenever it is
---- another one. It does not need a preview, nor room for one.
+--- another one; nil when no row is left under it. It does not need a preview, nor room for one.
 ---
 --- With `opts.engine` only that engine (or the first of an order that is there) answers. When none does, nothing
 --- opens, no callback runs, and the result is `nil` and the reason.

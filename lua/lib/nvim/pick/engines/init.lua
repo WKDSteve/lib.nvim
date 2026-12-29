@@ -433,8 +433,8 @@ function M.own_list(name)
 
     if opts.on_move then
       function call.moved(index)
-        if index and not round.over then
-          opts.on_move(items[index])
+        if not round.over then
+          opts.on_move(index and items[index])
         end
       end
     end

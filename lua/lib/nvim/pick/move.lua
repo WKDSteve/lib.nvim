@@ -3,6 +3,7 @@
 ---as it likes, also while it opens and when it is over; the caller is told
 ---  * only once the list is there (its handle is returned first),
 ---  * once per row: not again for the row it knows already, however often the engine sets it,
+---  * nil, once, when no row is under the cursor any more: only after a row, and the next row is told again,
 ---  * nothing after the end of the list, and again from the start when an engine brings it back.
 
 local M = {}
@@ -26,21 +27,24 @@ function M.follow(opts)
   local waits ---@type { item: any }|nil
 
   local function report(item)
-    if over or item == nil then
+    if over then
       return
     end
     if not there then
       waits = { item = item }
       return
     end
+    if item == nil and not told then
+      return
+    end
     local key = item
-    if opts.key then
+    if item ~= nil and opts.key then
       key = opts.key(item)
     end
     if told and key == last then
       return
     end
-    told, last = true, key
+    told, last = item ~= nil, key
     local ok, err = pcall(tell, item)
     if not ok then
       vim.notify("lib.nvim.pick: on_move failed: " .. tostring(err), vim.log.levels.WARN)

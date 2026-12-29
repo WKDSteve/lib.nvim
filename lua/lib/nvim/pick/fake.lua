@@ -135,7 +135,7 @@ function M.new(pick)
   end
 
   ---Put the cursor of the latest list on `item`: `on_move(item)`.
-  ---@param item any
+  ---@param item any|nil nil: nothing matches what is typed
   function fake:move(item)
     local call = assert(pending({ "list" }), "pick fake: no list waits for an answer")
     if call.opts.on_move then
