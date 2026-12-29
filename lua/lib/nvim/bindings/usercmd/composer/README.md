@@ -583,7 +583,8 @@ start?`. Yes runs the corrected line with the same range, bang and arguments, no
 
 Only one clearly closest candidate is offered: case is ignored, and a word may be off by one letter (3 or 4
 letters) or two (5 and more); a tie or anything further gives the usual error. A word a route takes as its argument
-is never touched, and nothing changes for commands run from Lua. A plugin that loads lazily is only known once it
+is never touched, and nothing changes for commands run from Lua, from a mapping or a macro, or in a headless
+session. A plugin that loads lazily is only known once it
 has registered its verb. Switch it off with `composer.setup({ did_you_mean = false })`, or for one verb with
 `did_you_mean = false` in its spec.
 

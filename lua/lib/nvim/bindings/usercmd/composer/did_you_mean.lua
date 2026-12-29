@@ -1,7 +1,8 @@
 ---@module 'lib.nvim.bindings.usercmd.composer.did_you_mean'
 --- A typed command line with a mistyped verb or subcommand (`:MDview start`, `:MDView star`) is held
 --- back and offered corrected: "Did you mean :MDView start?". Only for verbs built by the composer,
---- only for lines typed on the command line, and only when exactly one candidate is clearly closest.
+--- only for lines the user finished by hand (not from a mapping, a macro or a script), only when exactly
+--- one candidate is clearly closest, and never in a headless session, where nobody can be asked.
 
 local registry = require("lib.nvim.bindings.usercmd.composer.registry")
 local tree = require("lib.nvim.bindings.usercmd.composer.tree")
@@ -113,7 +114,8 @@ function M.suggest(line)
       if node.route or token:sub(1, 1) == "-" or vim.tbl_isempty(node.children) then
         break
       end
-      local meant = closest(token, tree.child_keys(node))
+      -- a word with punctuation in it (`rotate!`) is not a slip: the dispatcher says what is wrong
+      local meant = token:match("^[%w_%-]+$") and closest(token, tree.child_keys(node))
       if not meant then
         return nil
       end
@@ -141,8 +143,11 @@ function M.ask(fixed, on_answer)
   })
 end
 
+--- Whether the last key came from the user: false for the keys of a mapping, a macro or `feedkeys`.
+local by_hand = true
+
 local function on_leave()
-  if not M.enabled or vim.v.event.abort then
+  if not M.enabled or not by_hand or vim.v.event.abort or vim.fn.reg_executing() ~= "" then
     return
   end
   local typed = vim.fn.getcmdline()
@@ -164,19 +169,41 @@ local function on_leave()
 end
 
 local attached = false
+local keys_ns = vim.api.nvim_create_namespace("LibComposerDidYouMean")
 
---- Start listening, once per session.
-function M.attach()
-  if attached then
+---@return boolean
+local function headless()
+  return vim.tbl_contains(vim.v.argv, "--headless") or vim.tbl_contains(vim.v.argv, "-l")
+end
+
+--- Start listening, once per session. Not in a headless one unless `force` (the specs): a listener that
+--- can never ask is only a left-over autocmd in somebody's test.
+---@param force? boolean
+function M.attach(force)
+  if attached or (not force and headless()) then
     return
   end
   attached = true
+  by_hand = true
+  vim.on_key(function(_, typed)
+    by_hand = typed ~= ""
+  end, keys_ns)
   vim.api.nvim_create_autocmd("CmdlineLeave", {
     group = vim.api.nvim_create_augroup("LibComposerDidYouMean", { clear = true }),
     pattern = ":",
     desc = "composer: offer the command meant by a mistyped one",
     callback = on_leave,
   })
+end
+
+--- Stop listening.
+function M.detach()
+  if not attached then
+    return
+  end
+  attached = false
+  vim.on_key(nil, keys_ns)
+  pcall(vim.api.nvim_del_augroup_by_name, "LibComposerDidYouMean")
 end
 
 return M
