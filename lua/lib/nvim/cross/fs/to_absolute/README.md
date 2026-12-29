@@ -26,6 +26,7 @@ local to_absolute = require("lib.nvim.cross.fs.to_absolute")
 to_absolute("~/repos/x")     --> "/home/me/repos/x"
 to_absolute("E:\\repos\\x")  --> "E:/repos/x"
 to_absolute("$HOME.md", { literal = true })  --> "<cwd>/$HOME.md"  -- a real name, no variable
+to_absolute("~/..")          --> "/home"      -- "~" and variables first, then the dots
 to_absolute(".")             --> "<cwd>"      -- so are "" and "a/.."
 to_absolute("C:\\")          --> "C:/"        -- Windows: the root of a drive keeps its slash
 to_absolute("C:")            --> "<cwd of C>" -- Windows: a drive alone is its current folder

@@ -72,6 +72,28 @@ return function(H)
     end
   end
 
+  -- -------------------------------------------------- the home folder, then dots
+
+  local home = vim.fs.normalize(vim.uv.os_homedir())
+  local parent = vim.fs.dirname(home)
+  for _, opts in ipairs({ {}, { literal = true } }) do
+    eq(to_absolute("~", opts), home, "the home folder")
+    eq(to_absolute("~/", opts), home, "with a slash")
+    eq(to_absolute("~/x/..", opts), home, "back up to it")
+    eq(to_absolute("~/..", opts), parent, "and its parent")
+    eq(to_absolute("~\\..\\x", opts), to_absolute(parent .. "/x"), "the other slash")
+    eq(to_absolute("./~/x", opts), here .. "/~/x", "a folder named ~ is a name")
+    eq(to_absolute("a/../~", opts), here .. "/~", "also behind dots")
+  end
+  vim.env.LIB_TO_ABSOLUTE = home
+  eq(to_absolute("$LIB_TO_ABSOLUTE/.."), parent, "the parent of what a variable names")
+  eq(
+    to_absolute("$LIB_TO_ABSOLUTE/..", { literal = true }),
+    here,
+    "a name that looks like a variable is a name"
+  )
+  vim.env.LIB_TO_ABSOLUTE = nil
+
   -- ------------------------------------------------------ the root of a drive
 
   if vim.fn.has("win32") == 0 then

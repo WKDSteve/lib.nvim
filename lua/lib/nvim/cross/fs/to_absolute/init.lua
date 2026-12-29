@@ -22,10 +22,14 @@
 --- The root of a drive keeps its slash on Windows, `C:/`: `C:` alone is the
 --- current folder of that drive, for the system as for `fnamemodify`. So `C:`
 --- in the input means that folder, too.
+---
+--- What stands for a folder ("~", a variable) is filled in before the segments
+--- are collapsed: "~/.." is the parent of the home folder, not nothing at all.
 
 local expand_path = require("lib.nvim.cross.fs.expand_path")
 local literal = require("lib.nvim.fs.literal")
 local collapse_dots = require("lib.nvim.cross.fs.separators.collapse_dots")
+local unify_slashes = require("lib.nvim.cross.fs.separators.unify_slashes")
 local is_windows = require("lib.nvim.cross.platform.is_windows")
 
 ---`collapse_dots`, but the root of a drive (`C:/`, `//?/C:/`) keeps its slash on Windows.
@@ -47,14 +51,19 @@ return function(path, opts)
     type(path) == "string",
     "[lib.nvim.cross.fs.to_absolute] parameter 'path' must be type of string, but is " .. type(path)
   )
-  local unified = collapse(path)
+  -- a table, not just truthy: `f(s:gsub(...))` passes the count here
+  local is_literal = type(opts) == "table" and opts.literal
+  local spelled = unify_slashes(path)
+  local unified = collapse(is_literal and literal.home(spelled) or expand_path(spelled))
   if unified == "" then
     -- ".", "a/..", "": the cwd. Nothing but separators is "/" already.
     unified = "."
+  elseif unified == "~" or unified:sub(1, 2) == "~/" then
+    -- "./~/x": a folder of that name; the home folder has been filled in above
+    unified = "./" .. unified
   end
-  -- a table, not just truthy: `f(s:gsub(...))` passes the count here
-  if type(opts) == "table" and opts.literal then
+  if is_literal then
     return collapse(literal.absolute(unified))
   end
-  return collapse(vim.fn.fnamemodify(expand_path(unified), ":p"))
+  return collapse(vim.fn.fnamemodify(unified, ":p"))
 end
