@@ -146,6 +146,7 @@ function M.mount(spec, opts)
   opts = opts or {}
   local geo = M.compute(spec)
   local surfaces = {}
+  local opener = vim.api.nvim_get_current_win()
 
   for name, g in pairs(geo.slots) do
     local slot_opts = vim.tbl_extend("force", {
@@ -160,12 +161,32 @@ function M.mount(spec, opts)
     surfaces[name] = surface.open(slot_opts)
   end
 
+  -- The focus goes back to the window the group was opened from. Neovim gives that of a closed window to the one before
+  -- it, but knows only one of those: of several groups opened over each other, the second to close would leave the focus
+  -- in the first window of the tab page, and the group below on the screen without it.
+  local function give_back_focus()
+    local current = vim.api.nvim_get_current_win()
+    if
+      not vim.api.nvim_win_is_valid(opener)
+      or vim.api.nvim_win_get_tabpage(opener) ~= vim.api.nvim_win_get_tabpage(current)
+    then
+      return
+    end
+    for _, s in pairs(surfaces) do
+      if s and s.winid == current then
+        pcall(vim.api.nvim_set_current_win, opener)
+        return
+      end
+    end
+  end
+
   local closing = false
   local function close_all()
     if closing then
       return
     end
     closing = true
+    give_back_focus()
     for _, s in pairs(surfaces) do
       if s then
         s:close()
