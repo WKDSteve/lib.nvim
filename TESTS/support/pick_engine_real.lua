@@ -441,6 +441,28 @@ return function(H, name)
       end
       eq(lua("return FIRST.is_closed() and H.is_closed()"), true, name .. ": both handles know")
 
+      -- over a list of somebody else whose `on_close` raises
+      if engine.program then
+        lua([[
+          _G.LOG = {}
+          _G.told, _G.notify_was = {}, vim.notify
+          vim.notify = function(text) table.insert(_G.told, text) end
+          require("fzf-lua").fzf_exec({ "foreign row" }, {
+            winopts = { on_close = function() error("foreign failure") end },
+          })
+        ]])
+        visible("foreign row")
+        open()
+        visible("cedar row")
+        lua("vim.notify = _G.notify_was")
+        ok(
+          lua("return table.concat(_G.told, '|')"):find("foreign failure", 1, true),
+          name .. ": the failure of the other list is told"
+        )
+        keys("<Esc>")
+        ended({ "cancel" }, "ours opens and ends all the same")
+      end
+
       -- an action with a key closes the list and is its end
       open([[{ cursor_key = 2, actions = { go = { key = "<M-d>", fn = function(sel, h)
         log("action", sel.current.id, #sel.items, h.is_closed())
