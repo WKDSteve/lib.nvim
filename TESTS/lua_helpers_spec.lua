@@ -551,13 +551,46 @@ return function(H)
       attrs = { ["xml:space"] = "preserve" },
       children = { " ", { tag = "b" } },
     }),
-    '<a xml:space="preserve"><b/></a>',
-    "xml.encode: where whitespace is kept, a blank beside an element stays as before"
+    '<a xml:space="preserve"> <b/></a>',
+    "xml.encode: where whitespace is kept, so is a blank beside an element"
   )
   eq(
     xml.encode.pretty({ tag = "a", children = { "", { tag = "b" } } }),
     "<a>\n  <b/>\n</a>",
     "xml.encode: an empty text does not stop the indentation"
+  )
+
+  -- text beside elements: every blank in there is content, down to the elements below
+  for _, source in ipairs({
+    "<p>Hello <b>bold</b> <i>it</i>, bye</p>",
+    "<p>one<br/>two</p>",
+    "<p>Hi <b><i>a</i> <u>b</u></b></p>",
+    "<p>line\n  <b>x</b>\n  <i>y</i>\n</p>",
+    '<p xml:space="preserve"><b>a</b> <b>b</b></p>',
+    '<p xml:space="preserve"><b><i/> <i/></b></p>',
+  }) do
+    local tree = xml.decode(source)
+    eq(xml.encode(tree), source, "xml.encode: unchanged " .. source)
+    local pretty = xml.encode.pretty(tree)
+    eq(pretty, source, "xml.encode: no indentation in " .. source)
+    eq(xml.encode.pretty(xml.decode(pretty)), source, "xml.encode: nor by a second run " .. source)
+  end
+  eq(
+    xml.encode.pretty(xml.decode("<d>\n<p>a <b>b</b></p>\n<q><r/></q>\n</d>")),
+    "<d>\n  <p>a <b>b</b></p>\n  <q>\n    <r/>\n  </q>\n</d>",
+    "xml.encode: the elements around a text with elements are indented as before"
+  )
+  eq(
+    xml.encode.pretty(xml.decode('<d xml:space="preserve"><e xml:space="default"> <f/> </e></d>')),
+    '<d xml:space="preserve"><e xml:space="default">\n    <f/>\n  </e></d>',
+    "xml: xml:space=default ends what an element above keeps"
+  )
+
+  local twice, twice_err = xml.decode('<a x="1" y="2" x="3"/>')
+  eq(twice, nil, "xml.decode: an attribute given twice is an error, no value is dropped")
+  ok(
+    type(twice_err) == "string" and twice_err:find('duplicate attribute "x"', 1, true) ~= nil,
+    "xml.decode: ... that names the attribute"
   )
 
   -- attribute values: typed tabs and line breaks are spaces, references stay

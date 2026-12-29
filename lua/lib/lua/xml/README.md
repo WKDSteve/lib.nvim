@@ -28,7 +28,11 @@ for how it uses this in practice.
 ## Whitespace
 
 - Typed whitespace between elements, and a typed line break as the only text of
-  an element, is indentation and dropped (`xml:space="preserve"` keeps it).
+  an element, is indentation and dropped. It is content, and stays, in an element with
+  `xml:space="preserve"` or with visible text beside its elements
+  (`<p>a <b>b</b> <i>c</i></p>`), down to the elements in it; `encode.pretty`
+  does not indent there.
+- An attribute given twice in one element is a decode error.
 - A character reference is always content: `<b>&#10;</b>` holds a line break.
 - In an attribute value a typed tab or line break reads as a space; `&#9;`,
   `&#10;` and `&#13;` stay. `encode` writes such characters as references, so a

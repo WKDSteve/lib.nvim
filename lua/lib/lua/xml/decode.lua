@@ -28,8 +28,13 @@
 --- leaf element is kept verbatim, whitespace included, and so is a
 --- whitespace-only text of a leaf unless it holds a line break (`<t> </t>`
 --- keeps its blank, a pretty-printed `<t>\n</t>` stays empty). An element with
---- `xml:space="preserve"` keeps every whitespace-only text node. Only typed
+--- `xml:space="preserve"` keeps every whitespace-only text node, and so does one
+--- with visible text beside its elements (`<p>a <b>b</b> <i>c</i></p>`), both
+--- down through the elements in them until an `xml:space="default"`. Only typed
 --- whitespace is dropped: a character reference (`<t>&#10;</t>`) is content.
+---
+--- An attribute given twice in one element is an error: which value was meant
+--- is not to be told, and the tree has room for one.
 ---
 --- In an attribute value a typed tab or line break reads as one space (a CR LF
 --- pair too), as XML defines it; `&#9;`, `&#10;` and `&#13;` stay what they name.
@@ -115,6 +120,7 @@ end
 ---@field len integer
 ---@field pos integer # 1-based cursor into `text`, advanced by every helper below.
 ---@field depth integer # current element-nesting call depth, see MAX_DEPTH.
+---@field blanks table<table, table<integer, true>> # per element: the children that are whitespace as typed.
 
 ---@internal
 ---@param st Lib.Xml.DecodeState
@@ -183,6 +189,9 @@ local function parse_attrs(st)
     if st.text:sub(st.pos, st.pos) ~= "=" then
       return nil, ("expected '=' after attribute %q at position %d"):format(name, st.pos)
     end
+    if attrs[name] ~= nil then
+      return nil, ("duplicate attribute %q before position %d"):format(name, st.pos)
+    end
     st.pos = st.pos + 1
     skip_ws(st)
     local quote = st.text:sub(st.pos, st.pos)
@@ -202,6 +211,49 @@ end
 -- =========================================================
 -- Element tree
 -- =========================================================
+
+---@internal
+--- Drop the whitespace-only texts of `el`, and of the elements in it, that are indentation. Done from the root down
+--- once all is parsed: whether a blank is content also depends on the elements around it.
+---@param st Lib.Xml.DecodeState
+---@param el table
+---@param keep boolean  an element around `el` keeps its whitespace
+local function drop_indentation(st, el, keep)
+  local space = el.attrs["xml:space"]
+  if space == "preserve" then
+    keep = true
+  elseif space == "default" then
+    keep = false
+  end
+  local leaf, visible = true, false
+  for _, child in ipairs(el.children) do
+    if type(child) == "table" then
+      leaf = false
+    elseif child:find("%S") then
+      visible = true
+    end
+  end
+  keep = keep or (visible and not leaf)
+
+  local blanks = st.blanks[el]
+  if blanks and not keep then
+    -- Whitespace-only text stays where it is content: in a leaf element as long as it is no line break
+    -- (`<w:t> </w:t>`, a tab). Indentation between elements, and the line break of a pretty-printed
+    -- empty element, go.
+    local kept = {}
+    for i, child in ipairs(el.children) do
+      if not blanks[i] or (leaf and not child:find("[\r\n]")) then
+        kept[#kept + 1] = child
+      end
+    end
+    el.children = kept
+  end
+  for _, child in ipairs(el.children) do
+    if type(child) == "table" then
+      drop_indentation(st, child, keep)
+    end
+  end
+end
 
 ---@internal
 --- Recursive: forward-declared so it can call itself for nested elements.
@@ -270,28 +322,11 @@ parse_element = function(st)
       if close_name ~= name then
         return nil, ("mismatched closing tag: expected </%s>, got </%s>"):format(name, close_name)
       end
+      local el = { tag = name, attrs = attrs, children = children }
       if next(blanks) then
-        -- Whitespace-only text stays where it is content: in an element that asks for it
-        -- (`xml:space="preserve"`), or in a leaf element as long as it is no line break (`<w:t> </w:t>`,
-        -- a tab). Indentation between elements, and the line break of a pretty-printed empty element,
-        -- go as before.
-        local preserve = attrs["xml:space"] == "preserve"
-        local leaf = true
-        for _, c in ipairs(children) do
-          if type(c) == "table" then
-            leaf = false
-            break
-          end
-        end
-        local kept = {}
-        for i, c in ipairs(children) do
-          if not blanks[i] or preserve or (leaf and not c:find("[\r\n]")) then
-            kept[#kept + 1] = c
-          end
-        end
-        children = kept
+        st.blanks[el] = blanks
       end
-      return { tag = name, attrs = attrs, children = children }, nil
+      return el, nil
     elseif st.text:sub(st.pos, st.pos) == "<" then
       st.depth = st.depth + 1
       if st.depth > MAX_DEPTH then
@@ -308,8 +343,7 @@ parse_element = function(st)
       local raw = next_lt and st.text:sub(st.pos, next_lt - 1) or st.text:sub(st.pos)
       st.pos = next_lt or (st.len + 1)
       children[#children + 1] = decode_entities(raw)
-      -- Decided at the closing tag, when it is known whether the element has element children. On the
-      -- text as typed: a reference to a blank (`&#13;`) is content, never indentation.
+      -- Which of them go is decided in `drop_indentation`. On the text as typed: a reference to a blank (`&#13;`) is content, never indentation.
       if not raw:find("%S") then
         blanks[#children] = true
       end
@@ -332,7 +366,7 @@ function M.decode(text)
     return nil, "invalid input: expected string"
   end
 
-  local st = { text = text, len = #text, pos = 1, depth = 0 }
+  local st = { text = text, len = #text, pos = 1, depth = 0, blanks = {} }
   skip_ws(st)
 
   if st.text:sub(st.pos, st.pos + 1) == "<?" then
@@ -385,6 +419,8 @@ function M.decode(text)
     return nil, "unexpected content after the root element at position " .. st.pos
   end
 
+  ---@cast root table
+  drop_indentation(st, root, false)
   return root, nil
 end
 

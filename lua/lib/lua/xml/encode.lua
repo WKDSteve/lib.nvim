@@ -28,6 +28,10 @@
 ---     reference: typed, it would read back as a space, or as indentation. An
 ---     element with such a text beside other children is written without
 ---     indentation, which would otherwise become part of that text
+---   * an element with visible text beside its elements (`<p>a <b>b</b></p>`),
+---     or with `xml:space="preserve"`, is written as it is, with no indentation
+---     and its blanks typed, and so are the elements in it until an
+---     `xml:space="default"`: there every blank is content
 ---   * cycles, or a child that is neither a string nor an element table ->
 ---     nil + error message
 ---
@@ -73,10 +77,10 @@ end
 --- The only text of an element. Without a visible character its line breaks would read back as the
 --- indentation of an empty element, unless the element keeps its whitespace.
 ---@param s string
----@param attrs table<string, any>|nil
+---@param keep boolean
 ---@return string
-local function escape_leaf(s, attrs)
-  if s:find("%S") or (type(attrs) == "table" and attrs["xml:space"] == "preserve") then
+local function escape_leaf(s, keep)
+  if keep or s:find("%S") then
     return escape_text(s)
   end
   return (s:gsub("[\n\r]", BREAK_ESCAPES))
@@ -104,13 +108,31 @@ local function encode_attrs(attrs)
 end
 
 ---@internal
+--- Whether `el` has visible text beside elements.
+---@param children table
+---@return boolean
+local function is_mixed(children)
+  local text, element = false, false
+  for i = 1, #children do
+    local child = children[i]
+    if type(child) == "table" then
+      element = true
+    elseif type(child) == "string" and child:find("%S") then
+      text = true
+    end
+  end
+  return text and element
+end
+
+---@internal
 ---@param el any
 ---@param indent integer|nil # nil = compact (no newlines/padding)
 ---@param level integer
 ---@param seen table
+---@param keep boolean # an element around `el` keeps its whitespace
 ---@return string|nil encoded
 ---@return string|nil err
-local function emit_element(el, indent, level, seen)
+local function emit_element(el, indent, level, seen, keep)
   if level > MAX_DEPTH then
     return nil, ("maximum element nesting depth (%d) exceeded"):format(MAX_DEPTH)
   end
@@ -130,27 +152,34 @@ local function emit_element(el, indent, level, seen)
     return open .. "/>", nil
   end
 
+  local space = type(el.attrs) == "table" and el.attrs["xml:space"]
+  if space == "preserve" then
+    keep = true
+  elseif space == "default" then
+    keep = false
+  end
+  keep = keep or is_mixed(children)
+
   if #children == 1 and type(children[1]) == "string" then
     seen[el] = nil
-    return open .. ">" .. escape_leaf(children[1], el.attrs) .. "</" .. el.tag .. ">", nil
+    return open .. ">" .. escape_leaf(children[1], keep) .. "</" .. el.tag .. ">", nil
   end
 
-  -- A whitespace-only text is content (a decoded tree has no indentation in it), except where
-  -- whitespace is kept anyway: there it stays as it was before.
-  local preserve = type(el.attrs) == "table" and el.attrs["xml:space"] == "preserve"
+  -- A whitespace-only text is content (a decoded tree has no indentation in it). Where whitespace is
+  -- kept it can be typed.
   local parts = {}
   local references = false
   for i = 1, #children do
     local child = children[i]
     if type(child) == "string" then
-      if child:find("%S") then
+      if keep or child:find("%S") then
         parts[#parts + 1] = escape_text(child)
-      elseif not preserve and child ~= "" then
+      elseif child ~= "" then
         parts[#parts + 1] = (child:gsub("[ \t\n\r]", BLANK_ESCAPES))
         references = true
       end
     else
-      local enc, err = emit_element(child, indent, level + 1, seen)
+      local enc, err = emit_element(child, indent, level + 1, seen, keep)
       if not enc then
         return nil, err
       end
@@ -159,7 +188,7 @@ local function emit_element(el, indent, level, seen)
   end
 
   -- indentation around a reference would be read back as part of its text
-  local pretty = indent and not references
+  local pretty = indent and not references and not keep
   local child_pad = pretty and ("\n" .. string.rep(" ", (level + 1) * indent)) or ""
   local close_pad = pretty and ("\n" .. string.rep(" ", level * indent)) or ""
 
@@ -193,7 +222,7 @@ function M.encode(value, opts)
     return nil, "expected an element table with a string 'tag' field at the top level"
   end
 
-  return emit_element(value, indent, 0, {})
+  return emit_element(value, indent, 0, {}, false)
 end
 
 --- Convenience wrapper: multi-line output with 2-space indentation.
