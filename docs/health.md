@@ -20,7 +20,8 @@ The **optional plugins** section has one line per plugin a lib.nvim module uses 
 
 The **deprecated API calls** section (`lib.nvim.dev.deprecations`) scans every `*.lua` under `stdpath('config')` (not in dot-directories or `---@meta` files) and
 warns per deprecated Neovim call still in it (`vim.loop`, `nvim_buf_set_option`, `vim.highlight`, ...) with file, line,
-column and the replacement. A line under `---@diagnostic disable-next-line: deprecated` is not reported. The same
+column and the replacement. Uses whose replacement 0.11 does not have yet (`vim.diff`, the key `buffer` of
+`vim.keymap.set`, ...) are one info line per kind, with the count and the first place. A line under `---@diagnostic disable-next-line: deprecated` is not reported. The same
 check on save: `require("lib.nvim.dev.deprecations").watch()`, see the [module README](../lua/lib/nvim/dev/README.md).
 
 ## `ℹ️ INFO` highlighting for consumers

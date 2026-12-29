@@ -11,13 +11,39 @@
 --- replacement may not exist yet. `unless` skips a line that already carries
 --- the replacement as a fallback (`vim.uv or vim.loop`).
 ---
+--- `needs` marks a replacement that 0.11 lacks; the finding is then only a note
+--- (see init.lua), because switching would break the plugin on 0.11. `removed`
+--- is the version in which the call is gone. `guard` is the check for the new
+--- form that makes the old call a deliberate fallback. The versions were
+--- read off the runtimes of 0.11.6, 0.12.2 and 0.13.0 and probed there.
+---
+--- The dot calls (`client.request(...)`) are matched only for a variable named
+--- `client`, and where other clients have the same method only with an LSP
+--- method name (`"textDocument/hover"`) as the first argument.
+---
 --- Deliberately left out: deprecations a line pattern cannot tell apart from
---- the current form (`vim.validate{...}` table form, `client.request` dot
---- calls, `vim.diagnostic.enable(bufnr)`), and anything that is a convention
---- rather than a Neovim deprecation (`vim.notify` -> a project notifier).
+--- the current form (`vim.diagnostic.enable(bufnr)`, a `jump = {` table with
+--- `float` on a later line), and anything that is a convention rather than a
+--- Neovim deprecation (`vim.notify` -> a project notifier).
 
 ---@type Lib.Dev.Deprecations.Rule[]
 return {
+  -- 0.8 --------------------------------------------------------------------
+  {
+    id = "terminal_job_id",
+    pattern = "%.terminal_job_id%f[^%w_]",
+    replacement = "vim.bo[buf].channel",
+    since = "0.8",
+    unless = "%.terminal_job_id%s*=[^=]",
+  },
+  {
+    id = "vim.lsp.diagnostic.get_line_diagnostics",
+    pattern = "vim%.lsp%.diagnostic%.get_line_diagnostics%f[^%w_]",
+    replacement = "vim.diagnostic.get(buf, { lnum = ... })",
+    since = "0.8",
+    removed = "0.13",
+  },
+
   -- 0.9 --------------------------------------------------------------------
   {
     id = "nvim_exec",
@@ -117,30 +143,34 @@ return {
     pattern = "vim%.tbl_islist%f[^%w_]",
     replacement = "vim.islist()",
     since = "0.10",
+    removed = "0.13",
   },
   {
     id = "vim.tbl_add_reverse_lookup",
     pattern = "vim%.tbl_add_reverse_lookup%f[^%w_]",
     replacement = "a plain loop (no replacement)",
     since = "0.10",
+    removed = "0.13",
   },
   {
     id = "vim.lsp.get_active_clients",
     pattern = "vim%.lsp%.get_active_clients%f[^%w_]",
     replacement = "vim.lsp.get_clients()",
     since = "0.10",
+    removed = "0.13",
   },
   {
     id = "vim.lsp.buf_get_clients",
     pattern = "vim%.lsp%.buf_get_clients%f[^%w_]",
     replacement = "vim.lsp.get_clients({ bufnr = ... })",
     since = "0.10",
+    removed = "0.13",
   },
   {
     id = "vim.lsp.get_buffers_by_client_id",
     pattern = "vim%.lsp%.get_buffers_by_client_id%f[^%w_]",
     replacement = "vim.lsp.get_client_by_id(id).attached_buffers",
-    since = "0.10",
+    since = "0.12",
   },
   {
     id = "vim.diagnostic.disable",
@@ -153,6 +183,41 @@ return {
     pattern = "vim%.diagnostic%.is_disabled%f[^%w_]",
     replacement = "not vim.diagnostic.is_enabled(filter)",
     since = "0.10",
+  },
+  {
+    id = "vim.lsp.for_each_buffer_client",
+    pattern = "vim%.lsp%.for_each_buffer_client%f[^%w_]",
+    replacement = "vim.lsp.get_clients({ bufnr = ... })",
+    since = "0.10",
+    removed = "0.13",
+  },
+  {
+    id = "vim.lsp.util.trim_empty_lines",
+    pattern = "vim%.lsp%.util%.trim_empty_lines%f[^%w_]",
+    replacement = "vim.split() with { trimempty = true }",
+    since = "0.10",
+    removed = "0.13",
+  },
+  {
+    id = "vim.lsp.util.try_trim_markdown_code_blocks",
+    pattern = "vim%.lsp%.util%.try_trim_markdown_code_blocks%f[^%w_]",
+    replacement = "your own code (no replacement)",
+    since = "0.10",
+    removed = "0.13",
+  },
+  {
+    id = "vim.lsp.util.set_lines",
+    pattern = "vim%.lsp%.util%.set_lines%f[^%w_]",
+    replacement = "your own code (no replacement)",
+    since = "0.10",
+    removed = "0.13",
+  },
+  {
+    id = "vim.lsp.util.lookup_section",
+    pattern = "vim%.lsp%.util%.lookup_section%f[^%w_]",
+    replacement = "vim.tbl_get()",
+    since = "0.10",
+    removed = "0.13",
   },
 
   -- 0.11 -------------------------------------------------------------------
@@ -197,6 +262,7 @@ return {
     pattern = "vim%.lsp%.util%.jump_to_location%f[^%w_]",
     replacement = "vim.lsp.util.show_document(location, encoding, { focus = true })",
     since = "0.11",
+    removed = "0.13",
   },
   {
     id = "vim.lsp.start_client",
@@ -209,6 +275,7 @@ return {
     pattern = "vim%.lsp%.buf%.execute_command%f[^%w_]",
     replacement = "client:exec_cmd()",
     since = "0.11",
+    removed = "0.13",
   },
   {
     id = "vim.diagnostic.goto_next",
@@ -233,5 +300,405 @@ return {
     pattern = "vim%.diagnostic%.get_prev_pos%f[^%w_]",
     replacement = "vim.diagnostic.get_prev()",
     since = "0.11",
+  },
+  {
+    id = "vim.lsp.buf.completion",
+    pattern = "vim%.lsp%.buf%.completion%f[^%w_]",
+    replacement = "vim.lsp.completion.get()",
+    since = "0.11",
+    removed = "0.13",
+  },
+  {
+    id = "vim.lsp.with",
+    pattern = "vim%.lsp%.with%f[^%w_]",
+    replacement = "the options of the vim.lsp.buf.* function",
+    since = "0.11",
+    removed = "0.13",
+  },
+  {
+    id = "vim.region",
+    pattern = "%f[%w_]vim%.region%f[^%w_]",
+    replacement = "vim.fn.getregionpos()",
+    since = "0.11",
+  },
+  {
+    id = "vim.validate{...}",
+    key = "vim.validate",
+    pattern = "%f[%w_]vim%.validate%s*%(?%s*{",
+    replacement = "vim.validate(name, value, validator, optional)",
+    since = "0.11",
+    guard = "nvim%-0%.11",
+  },
+  {
+    id = "vim.str_utfindex",
+    pattern = "%f[%w_]vim%.str_utfindex%s*%(%s*[%w_%.%[%]]+%s*%)",
+    replacement = "vim.str_utfindex(s, encoding, index)",
+    since = "0.11",
+  },
+  {
+    id = "vim.str_utfindex",
+    pattern = "%f[%w_]vim%.str_utfindex%s*%(%s*[%w_%.%[%]]+%s*,%s*[%w_][^,()]*%)",
+    replacement = "vim.str_utfindex(s, encoding, index)",
+    since = "0.11",
+    unless = "str_utfindex%s*%([^,()]+,[^,()]*enc",
+  },
+  {
+    id = "vim.str_byteindex",
+    pattern = "%f[%w_]vim%.str_byteindex%s*%(%s*[%w_%.%[%]]+%s*,%s*[%w_][^,()]*%)",
+    replacement = "vim.str_byteindex(s, encoding, index)",
+    since = "0.11",
+  },
+  {
+    id = "win_id",
+    pattern = "%f[%w_]win_id%s*=%f[^=]",
+    replacement = "winid",
+    since = "0.11",
+    within = { "%f[%w_]vim%.diagnostic%.[%w_]+" },
+  },
+  {
+    id = "cursor_position",
+    pattern = "%f[%w_]cursor_position%s*=%f[^=]",
+    replacement = "pos",
+    since = "0.11",
+    within = { "%f[%w_]vim%.diagnostic%.[%w_]+" },
+  },
+  {
+    id = "client.request",
+    pattern = "%f[%w_]client%.request%s*%(%s*[\"'][%w$]+/",
+    replacement = "client:request(...)",
+    since = "0.11",
+    strings = true,
+  },
+  {
+    id = "client.request_sync",
+    pattern = "%f[%w_]client%.request_sync%s*%(%s*[\"'][%w$]+/",
+    replacement = "client:request_sync(...)",
+    since = "0.11",
+    strings = true,
+  },
+  {
+    id = "client.notify",
+    pattern = "%f[%w_]client%.notify%s*%(%s*[\"'][%w$]+/",
+    replacement = "client:notify(...)",
+    since = "0.11",
+    strings = true,
+  },
+  {
+    id = "client.supports_method",
+    pattern = "%f[%w_]client%.supports_method%s*%(%s*[\"'][%w$]+/",
+    replacement = "client:supports_method(...)",
+    since = "0.11",
+    strings = true,
+  },
+  {
+    id = "client.cancel_request",
+    pattern = "%f[%w_]client%.cancel_request%s*%(",
+    replacement = "client:cancel_request(...)",
+    since = "0.11",
+    unless = "cancel_request%s*%(%s*client%f[^%w_]",
+  },
+  {
+    id = "client.is_stopped",
+    pattern = "%f[%w_]client%.is_stopped%s*%(%s*%)",
+    replacement = "client:is_stopped(...)",
+    since = "0.11",
+  },
+  {
+    id = "client.stop",
+    pattern = "%f[%w_]client%.stop%s*%(%s*%)",
+    replacement = "client:stop(...)",
+    since = "0.11",
+  },
+
+  -- 0.12 -------------------------------------------------------------------
+  {
+    id = "vim.lsp.stop_client",
+    pattern = "vim%.lsp%.stop_client%f[^%w_]",
+    replacement = "client:stop()",
+    since = "0.12",
+  },
+  {
+    id = "vim.lsp.client_is_stopped",
+    pattern = "vim%.lsp%.client_is_stopped%f[^%w_]",
+    replacement = "vim.lsp.get_client_by_id(id) == nil",
+    since = "0.12",
+  },
+  {
+    id = "vim.lsp.set_log_level",
+    pattern = "vim%.lsp%.set_log_level%f[^%w_]",
+    replacement = "vim.lsp.log.set_level()",
+    since = "0.12",
+  },
+  {
+    id = "vim.lsp.get_log_path",
+    pattern = "vim%.lsp%.get_log_path%f[^%w_]",
+    replacement = "vim.lsp.log.get_filename()",
+    since = "0.12",
+  },
+  {
+    id = "vim.lsp.log.should_log",
+    pattern = "vim%.lsp%.log%.should_log%f[^%w_]",
+    replacement = "vim.lsp.log.set_format_func()",
+    since = "0.12",
+  },
+  {
+    id = "vim.lsp.util.stylize_markdown",
+    pattern = "vim%.lsp%.util%.stylize_markdown%f[^%w_]",
+    replacement = 'vim.treesitter.start(buf, "markdown") and conceallevel = 2',
+    since = "0.12",
+  },
+  {
+    id = "vim.lsp.codelens.refresh",
+    pattern = "vim%.lsp%.codelens%.refresh%f[^%w_]",
+    replacement = "vim.lsp.codelens.enable(true, { bufnr = ... })",
+    since = "0.12",
+    needs = "0.12",
+    guard = "codelens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.codelens.clear",
+    pattern = "vim%.lsp%.codelens%.clear%f[^%w_]",
+    replacement = "vim.lsp.codelens.enable(false, filter)",
+    since = "0.12",
+    needs = "0.12",
+    guard = "codelens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.codelens.display",
+    pattern = "vim%.lsp%.codelens%.display%f[^%w_]",
+    replacement = "vim.lsp.codelens.enable(true, filter)",
+    since = "0.12",
+    needs = "0.12",
+    guard = "codelens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.codelens.save",
+    pattern = "vim%.lsp%.codelens%.save%f[^%w_]",
+    replacement = "vim.lsp.codelens.enable(true, filter)",
+    since = "0.12",
+    needs = "0.12",
+    guard = "codelens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.codelens.on_codelens",
+    pattern = "vim%.lsp%.codelens%.on_codelens%f[^%w_]",
+    replacement = "vim.lsp.codelens.enable(true, filter)",
+    since = "0.12",
+    needs = "0.12",
+    guard = "codelens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.semantic_tokens.start",
+    pattern = "vim%.lsp%.semantic_tokens%.start%f[^%w_]",
+    replacement = "vim.lsp.semantic_tokens.enable(true, filter)",
+    since = "0.12",
+    needs = "0.12",
+    guard = "semantic_tokens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.semantic_tokens.stop",
+    pattern = "vim%.lsp%.semantic_tokens%.stop%f[^%w_]",
+    replacement = "vim.lsp.semantic_tokens.enable(false, filter)",
+    since = "0.12",
+    needs = "0.12",
+    guard = "semantic_tokens%.enable%f[^%w_]",
+  },
+  {
+    id = "vim.diff",
+    pattern = "%f[%w_]vim%.diff%f[^%w_]",
+    replacement = "vim.text.diff()",
+    since = "0.12",
+    needs = "0.12",
+    guard = "vim%.text%f[^%w_]",
+  },
+  {
+    id = "vim.diagnostic.jump float",
+    pattern = "%f[%w_]float%s*=%f[^=]",
+    replacement = "on_jump",
+    since = "0.12",
+    needs = "0.12",
+    guard = "%f[%w_]on_jump%f[^%w_]",
+    unless = "%f[%w_]float%s*=%s*false",
+    within = { "%f[%w_]vim%.diagnostic%.jump%f[^%w_]" },
+  },
+  {
+    id = "vim.diagnostic.config jump.float",
+    pattern = "%f[%w_]jump%s*=%s*{[^}]*%f[%w_]float%s*=%f[^=]",
+    replacement = "jump = { on_jump = ... }",
+    since = "0.12",
+    needs = "0.12",
+    guard = "%f[%w_]on_jump%f[^%w_]",
+    within = { "%f[%w_]vim%.diagnostic%.config%f[^%w_]" },
+  },
+  {
+    id = "nvim_set_decoration_provider on_line",
+    pattern = "%f[%w_]on_line%s*=%f[^=]",
+    replacement = "on_range",
+    since = "0.12",
+    needs = "0.12",
+    guard = "%f[%w_]on_range%f[^%w_]",
+    within = { "%f[%w_]nvim_set_decoration_provider%f[^%w_]" },
+  },
+  {
+    id = "vim.keymap buffer",
+    pattern = "%f[%w_]buffer%s*=%f[^=]",
+    replacement = 'the key "buf"',
+    since = "0.12",
+    needs = "0.12",
+    within = { "%f[%w_]vim%.keymap%.set%f[^%w_]", "%f[%w_]vim%.keymap%.del%f[^%w_]" },
+  },
+
+  -- 0.13 -------------------------------------------------------------------
+  {
+    id = "vim.hl.on_yank",
+    pattern = "%f[%w_]vim%.hl%.on_yank%f[^%w_]",
+    replacement = "vim.hl.hl_op()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "%f[%w_]hl_op%f[^%w_]",
+  },
+  {
+    id = "vim.uri_encode",
+    pattern = "%f[%w_]vim%.uri_encode%f[^%w_]",
+    replacement = "vim.uri.encode() (or lib.nvim.uri)",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.uri%f[^%w_]",
+  },
+  {
+    id = "vim.uri_decode",
+    pattern = "%f[%w_]vim%.uri_decode%f[^%w_]",
+    replacement = "vim.uri.decode() (or lib.nvim.uri)",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.uri%f[^%w_]",
+  },
+  {
+    id = "vim.uri_from_fname",
+    pattern = "%f[%w_]vim%.uri_from_fname%f[^%w_]",
+    replacement = "vim.uri.from_fname() (or lib.nvim.uri)",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.uri%f[^%w_]",
+  },
+  {
+    id = "vim.uri_to_fname",
+    pattern = "%f[%w_]vim%.uri_to_fname%f[^%w_]",
+    replacement = "vim.uri.to_fname() (or lib.nvim.uri)",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.uri%f[^%w_]",
+  },
+  {
+    id = "vim.uri_from_bufnr",
+    pattern = "%f[%w_]vim%.uri_from_bufnr%f[^%w_]",
+    replacement = "vim.uri.from_buf()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.uri%f[^%w_]",
+  },
+  {
+    id = "vim.uri_to_bufnr",
+    pattern = "%f[%w_]vim%.uri_to_bufnr%f[^%w_]",
+    replacement = "vim.uri.to_buf()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.uri%f[^%w_]",
+  },
+  {
+    id = "vim.F.if_nil",
+    pattern = "%f[%w_]vim%.F%.if_nil%f[^%w_]",
+    replacement = "vim.nonnil()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.nonnil%f[^%w_]",
+  },
+  {
+    id = "vim.F.npcall",
+    pattern = "%f[%w_]vim%.F%.npcall%f[^%w_]",
+    replacement = "vim.npcall()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.npcall%f[^%w_]",
+  },
+  {
+    id = "vim.F.nil_wrap",
+    pattern = "%f[%w_]vim%.F%.nil_wrap%f[^%w_]",
+    replacement = "vim.npcall()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "vim%.npcall%f[^%w_]",
+  },
+  {
+    id = "vim.F.ok_or_nil",
+    pattern = "%f[%w_]vim%.F%.ok_or_nil%f[^%w_]",
+    replacement = "a check of the pcall() result",
+    since = "0.13",
+  },
+  {
+    id = "vim.treesitter.get_captures_at_pos",
+    pattern = "%f[%w_]vim%.treesitter%.get_captures_at_pos%f[^%w_]",
+    replacement = "vim.treesitter.get_captures(buf, { row, col })",
+    since = "0.13",
+    needs = "0.13",
+    guard = "treesitter%.get_captures%f[^%w_]",
+  },
+  {
+    id = "vim.lsp.util.character_offset",
+    pattern = "vim%.lsp%.util%.character_offset%f[^%w_]",
+    replacement = "vim.str_utfindex(line, encoding, col, false)",
+    since = "0.13",
+  },
+  {
+    id = "nvim_win_set_width",
+    pattern = "%f[%w_]nvim_win_set_width%f[^%w_]",
+    replacement = "nvim_win_resize()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "nvim_win_resize",
+  },
+  {
+    id = "nvim_win_set_height",
+    pattern = "%f[%w_]nvim_win_set_height%f[^%w_]",
+    replacement = "nvim_win_resize()",
+    since = "0.13",
+    needs = "0.13",
+    guard = "nvim_win_resize",
+  },
+  {
+    id = "nvim_*_autocmd buffer",
+    pattern = "%f[%w_]buffer%s*=%f[^=]",
+    replacement = 'the key "buf"',
+    since = "0.13",
+    needs = "0.12",
+    within = {
+      "%f[%w_]nvim_create_autocmd%f[^%w_]",
+      "%f[%w_]nvim_get_autocmds%f[^%w_]",
+      "%f[%w_]nvim_exec_autocmds%f[^%w_]",
+      "%f[%w_]nvim_clear_autocmds%f[^%w_]",
+    },
+  },
+  {
+    id = "BufModifiedSet",
+    pattern = "[\"']BufModifiedSet[\"']",
+    replacement = 'OptionSet with the pattern "modified"',
+    since = "0.13",
+    needs = "0.13",
+    removed = "0.13",
+    guard = "##BufModifiedSet",
+    within = { "autocmd" },
+    strings = true,
+  },
+  {
+    id = "vim.fn.rpcnotify",
+    pattern = "%f[%w_]vim%.fn%.rpcnotify%f[^%w_]",
+    replacement = "vim.rpcnotify()",
+    since = "0.13",
+  },
+  {
+    id = "vim.fn.rpcrequest",
+    pattern = "%f[%w_]vim%.fn%.rpcrequest%f[^%w_]",
+    replacement = "vim.rpcrequest()",
+    since = "0.13",
   },
 }

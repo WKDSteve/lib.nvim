@@ -21,6 +21,13 @@
 --- itself, silences that line -- the same marker LuaLS honours, so a gated
 --- fallback for older Neovim is waived once for both.
 ---
+--- A rule with `needs` names a replacement that came with a later Neovim than
+--- 0.11, so code that also runs on 0.11 cannot simply switch. Its findings are
+--- **notes**: left out of every scan and of the save warning unless
+--- `opts.notes` is set, and one info line per rule in `:checkhealth`. A call
+--- behind a check for the new form (`vim.text and vim.text.diff or vim.diff`,
+--- `if vim.fn.has("nvim-0.12") == 1 then ... else ... end`) is no finding.
+---
 --- Nothing here runs at startup: `watch()` registers one `BufWritePost`
 --- autocmd, the rule table is loaded on the first scan.
 
@@ -34,6 +41,13 @@ local M = {}
 ---@field replacement string What to use instead (human-readable)
 ---@field since string Neovim version that deprecated it ("0.10"); the rule is skipped on older Neovim
 ---@field unless? string Lua pattern: a line matching it (on the blanked line) is not reported
+---@field needs? string First Neovim that has the replacement, when 0.11 lacks it: the finding is a note
+---@field removed? string Neovim version without the call; from there on it is an error, never a note
+---@field guard? string Lua pattern of the check for the new form, looked for on the line and on the
+---  lines around the block above it; `has("nvim-0.x")` counts too when 0.x is new enough
+---@field within? string[] Lua patterns, one of which the call holding the line must match (for a
+---  table key such as `buffer`, which means something else in any other table)
+---@field strings? boolean Match with the contents of quoted strings left in
 
 ---@class Lib.Dev.Deprecations.Finding
 ---@field lnum integer 1-based line
@@ -41,6 +55,9 @@ local M = {}
 ---@field id string Rule id
 ---@field replacement string
 ---@field since string
+---@field needs? string First Neovim with the replacement (see the rule)
+---@field removed? string Neovim version that dropped the call (see the rule)
+---@field note? boolean Nothing to replace yet: the replacement is missing on older Neovim
 ---@field file? string Set by `scan_roots` / `scan_file`
 
 ---@class Lib.Dev.Deprecations.Opts
@@ -48,6 +65,7 @@ local M = {}
 ---@field extra_rules? Lib.Dev.Deprecations.Rule[] Appended to the (default or given) rules
 ---@field max_lines? integer A buffer/file longer than this is not scanned (default 20000)
 ---@field max_files? integer `scan_roots` stops after this many files (default 2000)
+---@field notes? boolean Also report uses whose replacement needs a Neovim newer than 0.11 (default false)
 
 local DEFAULT_MAX_LINES = 20000
 local DEFAULT_MAX_FILES = 2000
@@ -63,8 +81,17 @@ end
 local SUPPRESS_NEXT = "@diagnostic%s+disable%-next%-line:[^\n]*deprecated"
 local SUPPRESS_LINE = "@diagnostic%s+disable%-line:[^\n]*deprecated"
 
+---Is a hit of `rule` only a note? Not once the running Neovim has dropped the call.
+---@param rule Lib.Dev.Deprecations.Rule
+---@return boolean
+local function is_note(rule)
+  return rule.needs ~= nil
+    and not (rule.removed ~= nil and vim.fn.has("nvim-" .. rule.removed) == 1)
+end
+
 ---The rules active on the running Neovim: default (or `opts.rules`) plus
----`opts.extra_rules`, minus every rule whose `since` is newer than this Neovim.
+---`opts.extra_rules`, minus every rule whose `since` is newer than this Neovim,
+---and minus the notes unless `opts.notes`.
 ---@param opts? Lib.Dev.Deprecations.Opts
 ---@return Lib.Dev.Deprecations.Rule[]
 function M.active_rules(opts)
@@ -73,7 +100,7 @@ function M.active_rules(opts)
   local out = {}
   for _, list in ipairs({ base, extra }) do
     for _, rule in ipairs(list) do
-      if vim.fn.has("nvim-" .. rule.since) == 1 then
+      if vim.fn.has("nvim-" .. rule.since) == 1 and (opts and opts.notes or not is_note(rule)) then
         out[#out + 1] = rule
       end
     end
@@ -85,11 +112,12 @@ end
 ---that byte columns of what remains are the columns of the original line.
 ---`close` is the delimiter of a long string / block comment still open from an
 ---earlier line (`"]]"`, `"]==]"`) or nil; the second return is the same for the
----next line.
+---next line. `keep_strings` leaves quoted strings as they are.
 ---@param line string
 ---@param close string|nil
+---@param keep_strings? boolean
 ---@return string masked, string|nil close
-function M.mask(line, close)
+function M.mask(line, close, keep_strings)
   local n = #line
   local out = {}
   local i = 1
@@ -142,6 +170,10 @@ function M.mask(line, close)
         end
       end
       blank_from, blank_to = p, math.min(j, n)
+      if keep_strings then
+        i = blank_to -- stays in the pending segment
+        blank_from = nil
+      end
     end
     if blank_from then
       out[#out + 1] = line:sub(seg, blank_from - 1)
@@ -152,11 +184,114 @@ function M.mask(line, close)
       i = blank_to + 1
       seg = i
     else
-      i = p + 1
+      i = math.max(i, p) + 1
     end
   end
   out[#out + 1] = line:sub(seg)
   return table.concat(out), nil
+end
+
+---Lines above a hit that are searched for a guard, and for the call holding it
+---(a whole callback may stand between a call and its options).
+local MAX_ABOVE_GUARD = 30
+local MAX_ABOVE_CALL = 200
+
+---@param line string
+---@return integer
+local function indent_of(line)
+  return #line:match("^%s*")
+end
+
+---Does `line` (strings kept) check for a Neovim that is at least `version`?
+---@param line string
+---@param version string "0.12"
+---@return boolean
+local function has_version_check(line, version)
+  local wanted = tonumber(version:match("^0%.(%d+)"))
+  for minor in line:gmatch("has%s*%(%s*[\"']nvim%-0%.(%d+)") do
+    if wanted and tonumber(minor) >= wanted then
+      return true
+    end
+  end
+  return false
+end
+
+---Is the call on `lnum` behind a check for the new form? Looks at the line and,
+---above it, at the lines that are not indented deeper than what was already
+---passed: the `if` around the block, the `if` before an `else`, an early return.
+---@param code string[] Lines with comments and long strings blanked
+---@param lnum integer
+---@param rule Lib.Dev.Deprecations.Rule
+---@return boolean
+local function is_guarded(code, lnum, rule)
+  local indent = math.huge
+  for i = lnum, math.max(1, lnum - MAX_ABOVE_GUARD), -1 do
+    local line = code[i]
+    if line:find("%S") and indent_of(line) <= indent then
+      indent = indent_of(line)
+      if
+        (rule.guard and line:find(rule.guard))
+        or has_version_check(line, rule.needs or rule.since)
+      then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+---Does the call that holds `lnum` match one of `patterns`? The call is on the
+---line itself or on the line that opened the table or argument list around it.
+---@param code string[]
+---@param lnum integer
+---@param from integer Byte column of the hit
+---@param patterns string[]
+---@return boolean
+local function is_within(code, lnum, from, patterns)
+  local function matches(text)
+    for _, pattern in ipairs(patterns) do
+      if text:find(pattern) then
+        return true
+      end
+    end
+    return false
+  end
+  if matches(code[lnum]:sub(1, from - 1)) then
+    return true
+  end
+  -- `end, { buffer = buf })` closes what a line of the same indent opened.
+  local function closes_block(line)
+    return line:find("^%s*[%)}%]]") ~= nil or line:find("^%s*end%f[^%w_]") ~= nil
+  end
+  local closes = closes_block(code[lnum])
+  local limit = indent_of(code[lnum]) - (closes and 0 or 1)
+  for i = lnum - 1, math.max(1, lnum - MAX_ABOVE_CALL), -1 do
+    local line = code[i]
+    if line:find("%S") and indent_of(line) <= limit then
+      if not closes and line:find("function[%s%w_.:]*%b()%s*$") then
+        return false -- a function body, not an argument
+      end
+      if matches(line) then
+        return true
+      end
+      closes = closes_block(line)
+      if not closes and not line:find("^%s*{%s*$") then
+        return false -- some other call or table
+      end
+      limit = indent_of(line) - (closes and 0 or 1)
+    end
+  end
+  return false
+end
+
+---@param lines string[]
+---@return string[] code The lines with comments and long strings blanked, quoted strings kept
+local function code_lines(lines)
+  local code, close = {}, nil
+  for i = 1, #lines do
+    code[i], close = M.mask(lines[i], close, true)
+  end
+  return code
 end
 
 ---@param lines string[]
@@ -164,6 +299,7 @@ end
 ---@return Lib.Dev.Deprecations.Finding[]
 local function scan_with(lines, rules)
   local out = {}
+  local code ---@type string[]? built for the first hit that needs it
   local close = nil
   -- A plain-text key per rule ("loop", "nvim_buf_set_option") is far cheaper
   -- to look for than the pattern, and a line without it cannot match. Derived
@@ -210,17 +346,33 @@ local function scan_with(lines, rules)
     then
       for r = 1, #rules do
         local rule = rules[r]
-        if not (rule.unless and masked:find(rule.unless)) then
-          local from, to = masked:find(rule.pattern)
+        local text = masked
+        if rule.strings and raw:find(rule.pattern) then
+          code = code or code_lines(lines)
+          text = code[lnum]
+        end
+        if not (rule.unless and text:find(rule.unless)) then
+          local from, to = text:find(rule.pattern)
+          if from and (rule.guard or rule.needs or rule.within) then
+            code = code or code_lines(lines)
+            if (rule.guard or rule.needs) and is_guarded(code, lnum, rule) then
+              from = nil
+            end
+          end
           while from do
-            out[#out + 1] = {
-              lnum = lnum,
-              col = from,
-              id = rule.id,
-              replacement = rule.replacement,
-              since = rule.since,
-            }
-            from, to = masked:find(rule.pattern, math.max(to, from) + 1)
+            if not rule.within or is_within(code, lnum, from, rule.within) then
+              out[#out + 1] = {
+                lnum = lnum,
+                col = from,
+                id = rule.id,
+                replacement = rule.replacement,
+                since = rule.since,
+                needs = rule.needs,
+                removed = rule.removed,
+                note = is_note(rule) or nil,
+              }
+            end
+            from, to = text:find(rule.pattern, math.max(to, from) + 1)
           end
         end
       end
@@ -334,36 +486,76 @@ function M.scan_roots(roots, opts)
   return all, truncated
 end
 
----One finding as `12:5 vim.loop -> vim.uv (deprecated since 0.10)`.
+---One finding as `12:5 vim.loop -> vim.uv (deprecated since 0.10)`. The part in
+---brackets also names the Neovim that dropped the call and the one its
+---replacement needs, where the rule knows them.
 ---@param f Lib.Dev.Deprecations.Finding
 ---@return string
 function M.format(f)
-  return ("%d:%d %s -> %s (deprecated since %s)"):format(
+  return ("%d:%d %s -> %s (deprecated since %s%s%s)"):format(
     f.lnum,
     f.col,
     f.id,
     f.replacement,
-    f.since
+    f.since,
+    f.removed and ", removed in " .. f.removed or "",
+    f.needs and ", replacement needs " .. f.needs or ""
   )
+end
+
+---The notes among `findings` as one line per rule: how often and where first.
+---@param notes Lib.Dev.Deprecations.Finding[]
+---@return string[]
+local function note_lines(notes)
+  local order, by_id = {}, {}
+  for _, f in ipairs(notes) do
+    local entry = by_id[f.id]
+    if entry then
+      entry.count = entry.count + 1
+    else
+      by_id[f.id] = { count = 1, first = f }
+      order[#order + 1] = f.id
+    end
+  end
+  local out = {}
+  for _, id in ipairs(order) do
+    local f, count = by_id[id].first, by_id[id].count
+    out[#out + 1] = ("%s -> %s: %d use(s), first %s:%d (deprecated since %s; the replacement needs Neovim %s)"):format(
+      id,
+      f.replacement,
+      count,
+      vim.fn.fnamemodify(f.file, ":~"),
+      f.lnum,
+      f.since,
+      f.needs
+    )
+  end
+  return out
 end
 
 ---Report deprecated calls under `roots` through `vim.health` -- for
 ---`:checkhealth lib` (which passes `stdpath("config")`) and for a plugin's own
----`health.lua` (pass the plugin's root).
+---`health.lua` (pass the plugin's root). Notes (see `opts.notes`) are info, one
+---line per rule, and not counted; `opts.notes = false` leaves them out.
 ---@param roots? string[] Default `{ stdpath("config") }`
 ---@param opts? Lib.Dev.Deprecations.Opts|{ title?: string, max_listed?: integer }
----@return integer count Number of findings
+---@return integer count Number of findings that are not notes
 function M.health(roots, opts)
   roots = roots or { vim.fn.stdpath("config") }
   local h = vim.health
   h.start((opts and opts.title) or "lib.nvim: deprecated API calls")
-  local findings, truncated = M.scan_roots(roots, opts)
+  local scan_opts = vim.tbl_extend("keep", {}, opts or {}, { notes = true })
+  local all, truncated = M.scan_roots(roots, scan_opts)
+  local findings, notes = {}, {}
+  for _, f in ipairs(all) do
+    local list = f.note and notes or findings
+    list[#list + 1] = f
+  end
   if truncated then
     h.info(("stopped after %d files"):format((opts and opts.max_files) or DEFAULT_MAX_FILES))
   end
   if #findings == 0 then
     h.ok("no deprecated calls in " .. table.concat(roots, ", "))
-    return 0
   end
   local max_listed = (opts and opts.max_listed) or 50
   for i, f in ipairs(findings) do
@@ -375,6 +567,9 @@ function M.health(roots, opts)
       "Use " .. f.replacement,
       "Silence a deliberate fallback with ---@diagnostic disable-next-line: deprecated",
     })
+  end
+  for _, line in ipairs(note_lines(notes)) do
+    h.info(line)
   end
   return #findings
 end

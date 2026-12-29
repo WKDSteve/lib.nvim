@@ -172,6 +172,26 @@ the other option getters/setters, `vim.highlight`, `vim.tbl_flatten`,
 applies on a Neovim at least as new as its `since`, because on an older one
 the replacement may not exist.
 
+The table covers Neovim up to 0.13. Where the replacement is missing on 0.11
+(`needs` in the rule: `vim.diff` -> `vim.text.diff`, `vim.uri_*` -> `vim.uri.*`,
+`nvim_win_set_width` -> `nvim_win_resize`, the key `buffer` -> `buf` of
+`vim.keymap.set` and the autocmd functions, ...), switching would break a plugin
+that still runs on 0.11. Such a finding is a **note**: no scan and no save
+warning has it unless you pass `notes = true`, and `:checkhealth` shows one info
+line per rule with the count and the first place, not counted in the result of
+`health()` (`notes = false` drops the lines). Two things turn it off for a call:
+
+- a check for the new form, on the line or around the block:
+  `vim.text and vim.text.diff or vim.diff`, `if vim.api.nvim_win_resize then ...
+  else ... end`, `if vim.fn.has("nvim-0.12") == 1 then ... else ... end`,
+- the `deprecated` marker described below.
+
+A call that a Neovim has dropped (`removed`) is a full finding from that version
+on. The keys `buffer`, `float`, `on_line`, `win_id` and `cursor_position` count
+only inside a direct call of the Neovim function they belong to, not in a
+wrapper of your own; dot calls such as `client.request("textDocument/hover")`
+only on a variable named `client`.
+
 A line scanner, not a parser: comments and string contents are blanked
 before matching, with open long strings / block comments carried across
 lines, so a name inside a string or comment is not reported. A call built at
