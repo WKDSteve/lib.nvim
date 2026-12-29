@@ -54,7 +54,8 @@ return function(path, opts)
   -- a table, not just truthy: `f(s:gsub(...))` passes the count here
   local is_literal = type(opts) == "table" and opts.literal
   local spelled = unify_slashes(path)
-  local unified = collapse(is_literal and literal.home(spelled) or expand_path(spelled))
+  -- `home` once more behind the variables: the value of one may begin with "~/"
+  local unified = collapse(literal.home(is_literal and spelled or expand_path(spelled)))
   if unified == "" then
     -- ".", "a/..", "": the cwd. Nothing but separators is "/" already.
     unified = "."
