@@ -82,6 +82,12 @@ function M.open(opts)
   if opts.copy_all ~= false then
     map_copy_all(surf.bufnr)
   end
+  -- Neovim's own `gf` would put the file into this window, which is pinned to its buffer (E1513).
+  if opts.goto_file ~= false then
+    require("lib.nvim.buffer.goto_file").map(surf.bufnr, {
+      desc = "lib.nvim.ui.kit.viewer: open the file under the cursor in another window",
+    })
+  end
 
   -- Dismiss as soon as the user's attention moves elsewhere. Opt-out via
   -- `close_on_focus_lost = false` for a caller that wants the panel to stay

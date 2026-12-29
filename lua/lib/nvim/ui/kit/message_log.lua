@@ -655,6 +655,17 @@ function Handle:copy_all()
   return #lines
 end
 
+---Open the file under the cursor in another window (`lib.nvim.buffer.goto_file`): this one is pinned to its buffer.
+---A log that closes with the focus closes with it.
+---@return boolean ok
+function Handle:goto_file()
+  local ok, err = require("lib.nvim.buffer.goto_file").at_cursor()
+  if not ok then
+    self:_hint(tostring(err))
+  end
+  return ok
+end
+
 ---The keys of the log: one row each, shared by the mappings and the cheatsheet so the
 ---two can never drift apart. `show` is the label in the cheatsheet (default: all keys).
 ---@internal
@@ -719,6 +730,13 @@ local KEYS = {
       if not (type(self.opts.on_unload) == "function" and self:unload_older()) then
         self:load_more("newer")
       end
+    end,
+  },
+  {
+    keys = { "gf" },
+    desc = "open the file under the cursor in another window",
+    run = function(self)
+      self:goto_file()
     end,
   },
   {

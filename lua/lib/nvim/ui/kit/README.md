@@ -214,7 +214,7 @@ kit.popup({ type = "prompt", question = "Delete?", answer_type = "confirm", on_a
 | Type     | What it is |
 | -------- | ---------- |
 | `note`   | centered title + message float; optional `timeout` (ms) auto-dismiss |
-| `viewer` | read-only info panel; auto-sized to content; closes on q/`<Esc>` OR the moment focus leaves it — the "show some info, dismiss it" float duplicated 6+ times across consumer plugins before this existed. `<C-c>` copies the whole text to the clipboard (`copy_all = false` leaves the key to you) |
+| `viewer` | read-only info panel; auto-sized to content; closes on q/`<Esc>` OR the moment focus leaves it — the "show some info, dismiss it" float duplicated 6+ times across consumer plugins before this existed. `<C-c>` copies the whole text to the clipboard (`copy_all = false` leaves the key to you); `gf` opens the file under the cursor in another window ([`lib.nvim.buffer.goto_file`](../../buffer/goto_file.lua); a key `gf` of your own wins, `goto_file = false` leaves it alone) |
 | `toast`  | ephemeral top-right message; stacks; never steals focus; auto-dismiss |
 | `input`  | single-line insert-mode prompt; `<CR>` submits, `<Esc>` cancels; `secret = true` masks it as you type; `completion = "file"` (or any `getcompletion()` type) wires `<Tab>` to the native completion popup |
 | `live_input` | like `input`, but also debounces keystrokes into `on_change(query)` as you type — for filter/search boxes |
@@ -227,7 +227,7 @@ kit.popup({ type = "prompt", question = "Delete?", answer_type = "confirm", on_a
 | `progress`| passthrough to [`lib.nvim.progress`](../../progress/README.md) (`:update`/`:finish`/`:cancel`) |
 | `compare` | pick two items out of one picker, then view them side by side — see [Compare](#compare-pick-two-view-side-by-side) below |
 | `shortlist` | a short list beside a preview of the entry under the cursor; `<CR>` submits. `number_keys = true` puts the digits `1`-`9` before the first nine entries, and the digit submits (off by default; `{ label = false }` binds the keys and leaves drawing the digit to `format_item`) |
-| `message_log` | entries with a time, in the order you ask for, each folded to its first line: `<CR>` opens one, `<C-l>` / `<C-h>` all or none, `+` loads an older page, `-` takes it out again (with `on_unload`), `<C-c>` copies the whole log, `?` shows every key |
+| `message_log` | entries with a time, in the order you ask for, each folded to its first line: `<CR>` opens one, `<C-l>` / `<C-h>` all or none, `+` loads an older page, `-` takes it out again (with `on_unload`), `gf` opens the file under the cursor in another window, `<C-c>` copies the whole log, `?` shows every key |
 | `create_on_missing` | a path that does not exist: Create (with its parent directories) / Open in filetree / Cancel — see [Create on missing](#create-on-missing-a-path-that-does-not-exist) below (`kit.create_on_missing(opts)`, not a `popup` type) |
 
 ## History stack (back/forward trail, no UI)

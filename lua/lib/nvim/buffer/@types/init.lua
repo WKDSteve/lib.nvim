@@ -19,6 +19,19 @@
 ---Open a file by its real name; raises Neovim's own error.
 ---@alias Lib.Buffer.OpenLiteral fun(path: string, opts?: Lib.Buffer.OpenLiteralOpts)
 
+---@class Lib.Buffer.GotoFile.Target
+---@field path? string Absolute path (nil only for a help subject gopath.nvim opens)
+---@field lnum? integer 1-based
+---@field col? integer Byte column, 0-based
+---@field gopath? table The `GopathResult` it came from; gopath.nvim opens it
+
+---@class Lib.Buffer.GotoFile.Opts
+---@field source_win? integer Tried first: the window the view was opened from
+
+---@class Lib.Buffer.GotoFile.MapOpts: Lib.Buffer.GotoFile.Opts
+---@field lhs? string Default "gf"
+---@field desc? string
+
 ---Hold a place or a range; the returned function answers where it is by now, nil when it is lost.
 ---@alias Lib.Buffer.Hold fun(buf: integer, from: integer[], to?: integer[]): fun(): integer[]|nil
 

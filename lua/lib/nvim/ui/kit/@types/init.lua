@@ -127,6 +127,7 @@
 ---@field set_entry_collapsed fun(self: Lib.UI.Kit.MessageLog.Handle, value?: boolean, entry?: Lib.UI.Kit.MessageLog.Entry)  # one entry (default: under the cursor); nil flips it
 ---@field toggle_entry fun(self: Lib.UI.Kit.MessageLog.Handle)
 ---@field toggle_cheatsheet fun(self: Lib.UI.Kit.MessageLog.Handle)
+---@field goto_file fun(self: Lib.UI.Kit.MessageLog.Handle): boolean  # open the file under the cursor in another window
 ---@field on_close fun(self: Lib.UI.Kit.MessageLog.Handle, cb: fun())
 ---@field close fun(self: Lib.UI.Kit.MessageLog.Handle)
 

@@ -338,6 +338,8 @@ window.reveal_at_bottom(winid)   -- force_focus + ensure_bottom
 The window to put text into, by a fixed chain: `opts.source_win` (where the action came from) -> the
 alternate window (`:wincmd p`) -> the first usable window. Every step must be `is_usable_window` and, unless
 `writable = false`, hold a normal, modifiable buffer. `current_tab_only = true` limits the last step.
+`switchable = true` asks for a window that can show another file instead: an ordinary buffer, not pinned to it
+(`winfixbuf`). [`lib.nvim.buffer.goto_file`](../buffer/goto_file.lua) opens a file there.
 
 ```lua
 local win = window.best_target_window({ source_win = state.source_win })

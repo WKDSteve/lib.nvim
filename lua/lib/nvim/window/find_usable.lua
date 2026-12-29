@@ -89,18 +89,23 @@ end
 ---@field source_win? integer         # Tried first: the window the action came from (e.g. a picker's origin).
 ---@field writable? boolean           # Require a normal, modifiable buffer (default true: the text is going to be inserted).
 ---@field current_tab_only? boolean   # The last resort looks at the current tab only.
+---@field switchable? boolean         # Require a window that can show another file: an ordinary buffer ('buftype' empty) and not pinned to it ('winfixbuf'). Then `writable` is not asked.
 
 ---@param winid integer
 ---@param writable boolean
+---@param switchable? boolean
 ---@return boolean
-local function fits(winid, writable)
+local function fits(winid, writable, switchable)
   if type(winid) ~= "number" or not M.is_usable_window(winid) then
     return false
+  end
+  local buf = vim.api.nvim_win_get_buf(winid)
+  if switchable then
+    return vim.bo[buf].buftype == "" and not vim.wo[winid].winfixbuf
   end
   if not writable then
     return true
   end
-  local buf = vim.api.nvim_win_get_buf(winid)
   return vim.bo[buf].buftype == "" and vim.bo[buf].modifiable
 end
 
@@ -109,26 +114,27 @@ end
 ---(`is_usable_window`) and, unless `writable = false`, one with a modifiable, normal buffer.
 ---
 ---Generalised from the target search of `recommender.nvim`'s float; unlike `insertion_window` it knows an
----explicit origin window (a float or picker stores where it was opened from).
+---explicit origin window (a float or picker stores where it was opened from). `switchable = true` asks for a window to
+---show another file in instead (`lib.nvim.buffer.goto_file`).
 ---@param opts? Lib.Window.BestTargetOpts
 ---@return integer|nil winid
 function M.best_target_window(opts)
   opts = opts or {}
   local writable = opts.writable ~= false
 
-  if opts.source_win ~= nil and fits(opts.source_win, writable) then
+  if opts.source_win ~= nil and fits(opts.source_win, writable, opts.switchable) then
     return opts.source_win
   end
 
   local alt = vim.fn.win_getid(vim.fn.winnr("#"))
-  if alt ~= 0 and fits(alt, writable) then
+  if alt ~= 0 and fits(alt, writable, opts.switchable) then
     return alt
   end
 
   local wins = opts.current_tab_only and vim.api.nvim_tabpage_list_wins(0)
     or vim.api.nvim_list_wins()
   for _, winid in ipairs(wins) do
-    if fits(winid, writable) then
+    if fits(winid, writable, opts.switchable) then
       return winid
     end
   end

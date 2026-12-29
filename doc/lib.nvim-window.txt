@@ -310,7 +310,8 @@ best_target_window({opts})            *lib.nvim-window-best_target_window*
 The window to put text into: `opts.source_win`, then the alternate window
 (`:wincmd p`), then the first usable one, or nil. Each must pass
 `is_usable_window` and, unless `writable = false`, show a normal, modifiable
-buffer. `current_tab_only = true` limits the last step. >lua
+buffer. `current_tab_only = true` limits the last step. `switchable = true`
+asks for one that can show another file: an ordinary buffer, no 'winfixbuf'. >lua
 
     local win = window.best_target_window({ source_win = origin })
 <

@@ -370,6 +370,7 @@ local specs = {
   "window_is_border_spec.lua",
   "capture_event_once_spec.lua",
   "buffer_open_literal_spec.lua",
+  "buffer_goto_file_spec.lua",
   "buffer_hold_spec.lua",
   "focus_helpers_spec.lua",
   "selection_spec.lua",

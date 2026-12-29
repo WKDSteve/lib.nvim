@@ -235,7 +235,7 @@ reuse for content.
 ```
 M.is_usable_window(winid: integer): boolean
 M.target_window(opts?: { current_tab_only?: boolean }): integer|nil winid
-M.best_target_window(opts?: { source_win?: integer, writable?: boolean, current_tab_only?: boolean }): integer|nil winid
+M.best_target_window(opts?: { source_win?: integer, writable?: boolean, current_tab_only?: boolean, switchable?: boolean }): integer|nil winid
   -- chain: source_win -> alternate window -> first usable; each normal + modifiable unless writable = false
   -- SIDEBAR_FILETYPES: neo-tree, NvimTree, aerial, Outline, qf
 ```
@@ -595,6 +595,22 @@ return function(path: string, opts?: {
 ```
 `"drop"` goes to a window that shows the file (this tab page first), else it
 opens the file here, in a split when the current buffer cannot be left.
+
+### `lib.nvim.buffer.goto_file` (no README)
+`gf` for a window that must keep its buffer (a float, a panel with
+`winfixbuf`, where Neovim's own `gf` ends with E1513): the file under the
+cursor opens in the window the view came from, else in another one with an
+ordinary file, else in a new split. gopath.nvim resolves the name where it is
+installed, else `<cfile>`, `'path'` and `'suffixesadd'` do; the line of
+`file:12:3`, `file(12)` and `file line 12` is followed.
+
+```
+M.map(bufnr: integer, opts?: { lhs?: string, desc?: string, source_win?: integer }): nil  -- `gf` by default
+M.at_cursor(opts?: { source_win?: integer }): boolean ok, string|nil err
+M.resolve(): { path?: string, lnum?: integer, col?: integer, gopath?: table }|nil target, string|nil err
+M.open(target, opts?: { source_win?: integer }): boolean ok, string|nil err
+M.focus(opts?: { source_win?: integer }): integer win  -- only the window that takes a file
+```
 
 ### `lib.nvim.buffer.hold` (no README)
 Hold a place or a range while an answer is awaited (a prompt, a picker, a
