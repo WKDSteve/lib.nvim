@@ -356,7 +356,7 @@ return function(H, name)
       moved("move 2", "on_move: the row it opens on")
       eq(lua("return _G.LOG"), { "move 2" }, "on_move: not the first row on the way there")
       keys("<Down>")
-      vim.wait(300)
+      wait("on_move: a key", "return _G.LOG[#_G.LOG] ~= 'move 2'")
       keys("<Up>")
       moved("move 2", "on_move: there and back")
       eq(#lua("return _G.LOG") >= 3, true, name .. ": on_move for each of them")
@@ -369,6 +369,23 @@ return function(H, name)
       wait("on_move: the choice", "return _G.LOG[#_G.LOG]:find('^select 3') ~= nil")
       vim.wait(300)
       ok(lua("return _G.LOG[#_G.LOG]"):find("^select 3"), name .. ": nothing after the end")
+
+      -- new rows open the list again: the first row, where some engines begin, is not told on the way to the cursor
+      open([[{ cursor_key = 2, on_move = function(i) log("move " .. i.id) end }]])
+      visible("cedar row")
+      moved("move 2", "on_move: before new rows")
+      lua([[H.set_items({
+          { id = 7, name = "seven row" },
+          { id = 2, name = "berry again row" },
+          { id = 8, name = "eight times a row" },
+        }, { cursor_key = 2 })]])
+      visible("seven row")
+      gone("apple row")
+      on(2)
+      vim.wait(300)
+      eq(lua("return _G.LOG"), { "move 2" }, "on_move: new rows, the same item under the cursor")
+      lua("H.close()")
+      wait("on_move: closed", "return _G.floats() == 0")
 
       -- an action with a key closes the list and is its end
       open([[{ cursor_key = 2, actions = { go = { key = "<M-d>", fn = function(sel, h)
