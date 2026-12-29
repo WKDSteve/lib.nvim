@@ -166,6 +166,33 @@ return function(H)
   eq(said(), "", "so nothing was told")
   pick.unregister("spec-move")
 
+  -- ── fzf-lua: its event `focus`, without the program ──────────────────────
+  local config = package.loaded["fzf-lua.config"]
+  package.loaded["fzf-lua.config"] = { globals = {} }
+  local follow = require("lib.nvim.pick.engines.fzf_lua").on_move
+  local function lines_of(start, ...)
+    local actions, told = {}, {}
+    follow(actions, function(line)
+      told[#told + 1] = line
+    end, start)
+    for _, line in ipairs({ ... }) do
+      actions.focus.fn({ line })
+    end
+    return table.concat(told, " ")
+  end
+  eq(lines_of(nil, "a", "b", ""), "a b", "fzf: every line, but no empty one")
+  eq(
+    lines_of("b", "a", "b", "a"),
+    "b a",
+    "fzf: the first row on the way to the asked one is left out"
+  )
+  eq(lines_of("b", "b", "a"), "b a", "fzf: also when it was not told at all")
+  package.loaded["fzf-lua.config"] = { globals = { fzf_bin = "/usr/bin/sk" } }
+  local actions = {}
+  follow(actions, function() end)
+  eq(next(actions), nil, "skim has no such event and gets no key it does not know")
+  package.loaded["fzf-lua.config"] = config
+
   local fake = pick.testing.fake()
   open()
   fake:move("two")
