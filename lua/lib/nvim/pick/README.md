@@ -240,6 +240,13 @@ there goes on. A provider with adapters of its own finds both parts in
 `lib.nvim.pick.engines.closing`: `keep_cursor()` right before a prompt in Insert
 mode is closed, `after_terminal(fn)` for a list in a terminal.
 
+A list opened over an open one closes that on telescope and fzf-lua, which is a
+dismissal of it (`on_cancel`); on snacks and in lib.nvim's own list it waits
+behind the new one. Each of them ends once. fzf-lua itself would build the
+second into the window of the first and drop its end: a provider with an adapter
+of its own calls `require("lib.nvim.pick.engines.fzf_lua").close_open()` before
+it opens one.
+
 A list that is over can be brought back by its engine (`:Telescope resume`,
 `Snacks.picker.resume()`, `:FzfLua resume`). It has had its end: a second choice
 or key reaches no callback, and the user is told to open the list anew. Only a
