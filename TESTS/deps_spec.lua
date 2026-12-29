@@ -860,6 +860,26 @@ pkg:
   local ambient_first_run_optin = vim.g.lib_nvim_deps_first_run
   vim.g.lib_nvim_deps_disable_first_run = nil
 
+  -- `show_once` answers at once and opens its popup in a later tick. Left alone, the popup would open in
+  -- whatever spec the same editor runs next, focused and with 'winfixbuf' set: wait for it here and close it.
+  ---@param plugin_name string  # whose popup is due
+  local function close_popup(plugin_name)
+    local function find()
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        if vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "lib-deps-view" then
+          return win
+        end
+      end
+    end
+    ok(vim.wait(2000, find, 5), "show_once: the popup of " .. plugin_name .. " opens")
+    local win = find()
+    local text =
+      table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false), "\n")
+    ok(text:find(plugin_name, 1, true), "show_once: the popup is the one of " .. plugin_name)
+    vim.api.nvim_win_close(win, true)
+    eq(find(), nil, "show_once: one popup for " .. plugin_name .. ", and it is closed")
+  end
+
   -- Opt-in: without `vim.g.lib_nvim_deps_first_run = true` nothing is shown
   -- and nothing is marked seen (so opting in later still shows it once).
   do
@@ -902,6 +922,7 @@ pkg:
       true,
       "show_once: opted in -> the popup is shown once"
     )
+    close_popup("optin-fixture.nvim")
     vim.opt.rtp:remove(plugin_dir)
   end
 
@@ -951,6 +972,7 @@ pkg:
       true,
       "show_once: a genuinely missing declared tool -> true (would show)"
     )
+    close_popup("first-run-fixture.nvim")
     eq(first_run.seen("first-run-fixture.nvim", cache), true, "show_once: marks seen after showing")
     eq(
       first_run.show_once("first-run-fixture.nvim", { cache = cache }),
@@ -1099,6 +1121,7 @@ pkg:
       true,
       "show_once: opt-out removed -> behaves normally again"
     )
+    close_popup("optout-fixture.nvim")
 
     vim.opt.rtp:remove(plugin_dir)
   end
