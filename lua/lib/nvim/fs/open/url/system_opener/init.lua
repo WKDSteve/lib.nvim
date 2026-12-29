@@ -42,7 +42,7 @@ M.SCHEMES = { "http", "https", "mailto", "file" }
 ---@param path string
 ---@return string
 local function expand(path)
-  return vim.fs.normalize(path:find("^~[^/]") and "./" .. path or path)
+  return vim.fs.normalize(path:find("^~[^/]") and "./" .. path or path, { expand_env = true })
 end
 
 ---What `target` names for an opener outside Windows: an address as it is, a path by the rules of
