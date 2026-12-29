@@ -71,29 +71,49 @@ local function wsl_to_win_path(unix_path)
   return require("lib.nvim.cross.fs.wslpath").to_win(unix_path)
 end
 
---- The path `target` names. A file that exists under exactly this name keeps it: `$` and `%` are
---- ordinary characters in a file name (`notes/$HOME.md`), so only a leading `~` is resolved for it.
---- Anything else gets its variables expanded (`$HOME/notes.md`).
+--- Whether a target that `looks_like_url` leaves to the paths names another computer all the same: a
+--- share, or an address with something in front of it (`<https://…`). `//x/y` is a share on Windows and
+--- an ordinary path elsewhere.
 ---@internal
 ---@param target string
+---@param on_windows boolean
+---@return boolean
+local function names_a_host(target, on_windows)
+  -- two characters at least, as in `looks_like_url`: `C://x` is a path
+  return target:find("%a[%w+.-]+://") ~= nil
+    or target:find(on_windows and "^[/\\][/\\]" or "^\\\\") ~= nil
+end
+
+--- The path `target` names. A file that exists under exactly this name keeps it: `$` and `%` are
+--- ordinary characters in a file name (`notes/$HOME.md`), so only a leading `~` is resolved for it.
+--- Anything else gets its variables expanded (`$HOME/notes.md`), except behind the name of another
+--- computer: there the value of a variable would be sent to it.
+---@internal
+---@param target string
+---@param on_windows boolean
 ---@return string
-local function local_path(target)
+local function local_path(target, on_windows)
   local named = target
   if target == "~" or target:match(vim.fn.has("win32") == 1 and "^~[/\\]" or "^~/") then
     named = ((vim.uv or vim.loop).os_homedir() or "~") .. target:sub(2)
   end
-  if (vim.uv or vim.loop).fs_lstat(named) then
+  if names_a_host(target, on_windows) or (vim.uv or vim.loop).fs_lstat(named) then
     return named
   end
   return expand_path(target)
 end
 
----What the POSIX openers get: a URL untouched, a path by `local_path`.
+---What the POSIX openers and `wslpath` get: a URL untouched, a path by `local_path`. A path that starts
+---with a dash gets "./" in front, or they would read it as one of their options.
 ---@internal
 ---@param target string
 ---@return string
 local function local_target(target)
-  return looks_like_url(target) and target or local_path(target)
+  if looks_like_url(target) then
+    return target
+  end
+  local path = local_path(target, false)
+  return path:sub(1, 1) == "-" and "./" .. path or path
 end
 
 --- A path as Windows resolves it for an opener: absolute, and spelled with
@@ -108,7 +128,12 @@ local function windows_target(target)
   if looks_like_url(target) then
     return target
   end
-  local path = local_path(target)
+  local path = local_path(target, true)
+  if path:find("^~[^/\\]") then
+    -- a name (`~$doc.docx`), in which `:p` would expand the variables
+    local literal = require("lib.nvim.fs.literal")
+    path = literal.normalize(literal.absolute(path))
+  end
   -- `:p` also collapses `.` and `..`.
   local absolute = vim.fn.fnamemodify(path, ":p")
   if absolute == "" then
