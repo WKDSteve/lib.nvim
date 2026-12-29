@@ -406,6 +406,41 @@ return function(H, name)
       lua("H.close()")
       wait("on_move: closed", "return _G.floats() == 0")
 
+      -- a list over an open one: the first is closed for it or waits behind it, and each of them ends once
+      open(
+        "{ on_cancel = function() log('first cancel') end, on_close = function() log('first close') end }"
+      )
+      visible("cedar row")
+      lua([[
+        _G.FIRST = _G.H
+        _G.open_list("{ title = 'Second', items = { { id = 8, name = 'later row' }, { id = 9, name = 'last row' } } }")
+      ]])
+      visible("last row")
+      if name ~= "snacks" then
+        wait("the first list has ended", "return FIRST.is_closed()")
+        gone("cedar row")
+      end
+      eq(lua("return H.is_closed()"), false, name .. ": the second list is open")
+      if engine.program then
+        vim.wait(300) -- the fzf of the first list ends a moment after its window
+        eq(
+          lua("return require('fzf-lua.utils').fzf_winobj() ~= nil"),
+          true,
+          name .. ": and the one fzf-lua knows as open"
+        )
+      end
+      keys("<CR>")
+      wait("the choice in the second list", "return vim.tbl_contains(_G.LOG, 'select 8  8')")
+      if name == "snacks" then
+        eq(lua("return _G.LOG"), { "select 8  8" }, "snacks: the first list waits behind it")
+        vim.wait(300)
+        keys("<Esc>") -- it is in Normal mode
+        ended({ "select 8  8", "first close", "first cancel" }, "and ends once")
+      else
+        ended({ "first close", "first cancel", "select 8  8" }, "both lists end once")
+      end
+      eq(lua("return FIRST.is_closed() and H.is_closed()"), true, name .. ": both handles know")
+
       -- an action with a key closes the list and is its end
       open([[{ cursor_key = 2, actions = { go = { key = "<M-d>", fn = function(sel, h)
         log("action", sel.current.id, #sel.items, h.is_closed())

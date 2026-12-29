@@ -124,6 +124,20 @@ function M.place_previewer(ctx)
   }
 end
 
+---Close the list of fzf-lua that is open, before the next one opens. fzf-lua would build that into the window of the
+---open one and take over its `winopts`, and with them the `on_close` that tells the end of the first list.
+function M.close_open()
+  local utils = package.loaded["fzf-lua.utils"]
+  local list = utils and utils.fzf_winobj and utils.fzf_winobj()
+  -- a hidden one has told its end, and fzf-lua drops it itself
+  if not list or list.closing or list:hidden() then
+    return
+  end
+  list:close()
+  -- fzf-lua closes it once more when its fzf ends, and would forget the one that is open by then
+  list.closing = true
+end
+
 ---@param call Lib.Pick.EngineCall
 ---@return Lib.Pick.EngineView
 function M.open(call)
@@ -173,6 +187,7 @@ function M.open(call)
     end, (call.query or "") == "" and lines[call.cursor] or nil)
   end
 
+  M.close_open()
   local created, window = false, nil
   local co = require("fzf-lua").fzf_exec(lines, {
     prompt = call.title .. "> ",
