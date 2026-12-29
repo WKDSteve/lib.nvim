@@ -288,9 +288,15 @@ function M.open(opts)
     return shown[api.nvim_win_get_cursor(results.winid)[1]]
   end
 
+  local move_failed = false
   local function sync_preview()
     if opts.on_move then
-      opts.on_move(current_item())
+      local told, err = pcall(opts.on_move, current_item())
+      if not told and not move_failed then
+        -- once: it is called again with every redraw
+        move_failed = true
+        vim.notify("lib.nvim.ui.kit: on_move failed: " .. tostring(err), vim.log.levels.WARN)
+      end
     end
     local preview = group.slots.preview
     if opts.preview and preview and preview:is_valid() then

@@ -371,7 +371,10 @@ return function(H, name)
       ok(lua("return _G.LOG[#_G.LOG]"):find("^select 3"), name .. ": nothing after the end")
 
       -- nothing matches: nil, once, and the row of before again
-      open([[{ on_move = function(i) log("move " .. (i and i.id or "nil")) end }]])
+      open([[{ on_move = function(i)
+        if not H then log("no handle") end
+        log("move " .. (i and i.id or "nil"))
+      end }]])
       visible("cedar row")
       moved("move 1", "on_move: before words without a match")
       keys("zzqq")
