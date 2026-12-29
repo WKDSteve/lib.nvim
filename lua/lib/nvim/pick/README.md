@@ -87,6 +87,12 @@ so every row the cursor passes starts a short Neovim process, as each preview of
 fzf-lua does. With skim (`fzf_bin = "sk"`) it is never told. A provider that does not know it stays
 silent: `pick.available("on_move")` says so before.
 
+`mark_key = "<C-Space>"` is one more key that marks the row and goes to the next
+one, for a list whose own action takes `<Tab>`. The keys of the engine stay as
+they are. An action on the same key wins, and with `marks = false` it does
+nothing. A provider that does not know it leaves it out. On fzf-lua it has to be a
+key that fzf has a name for and that the terminal passes on.
+
 `sel` (in `on_select` and actions) is `{ current, marked, items, query }`:
 `items` is the marked items, else the current one; `query` is what stands in the
 prompt then, where the list knows it (to open another list with the same words).

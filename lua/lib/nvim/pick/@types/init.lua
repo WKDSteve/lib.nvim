@@ -30,6 +30,7 @@
 ---@field on_close? fun() The list is gone, however it ended (a choice, a dismissal, an action that closes, `handle.close()`): once, before `on_select`/`on_cancel`. With `location` once per time the list is shown.
 ---@field selectable? fun(item: any): boolean `false` for headings.
 ---@field marks? boolean Multi-select with `<Tab>` (default `true`).
+---@field mark_key? string One more key (`<C-Space>`) that marks the row and goes to the next one, for a list whose `actions` take `<Tab>`. The engine's own keys stay. An action on the same key wins; without `marks` it does nothing.
 ---@field title? string
 ---@field query? string Initial words in the prompt.
 ---@field actions? table<string, Lib.Pick.Action>
@@ -152,6 +153,7 @@
 ---@field query? string
 ---@field cursor? integer The row the cursor opens on.
 ---@field marks boolean
+---@field mark_key? string A key beside the engine's own that marks the row and goes to the next one.
 ---@field rows { index: integer, shown: string, ordinal: string }[]
 ---@field keys { key: string, desc: string, run: fun(sel: Lib.Pick.Selection) }[]
 ---@field choose fun(index: integer|nil, marked: integer[], run?: fun(sel: Lib.Pick.Selection)) A row was chosen, with `run` by a key. Nil: nothing was there to choose.

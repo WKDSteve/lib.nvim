@@ -58,7 +58,7 @@ local function move_in(win, buf, delta)
 end
 
 --- Open an interactive picker. Item mode (`items` / `format`): see the README of the kit.
----@param opts table  # { theme?, debounce?, on_change(query), on_submit(idx, text, item?), prompt?, items?, format?(item), text?(item), key?(item), selectable?(item), preview?(item, surface), on_move?(item), keys?, marks?, title?, results_width?, spec?, on_close? }
+---@param opts table  # { theme?, debounce?, on_change(query), on_submit(idx, text, item?), prompt?, items?, format?(item), text?(item), key?(item), selectable?(item), preview?(item, surface), on_move?(item), keys?, marks?, mark_key?, title?, results_width?, spec?, on_close? }
 ---@return table|nil  # handle: { slots, query(), set_results(lines), move(delta), submit(), close() }
 function M.open(opts)
   opts = opts or {}
@@ -662,6 +662,9 @@ function M.open(opts)
   map({ "i", "n" }, "<Esc>", handle.close, mo)
   if item_mode and opts.marks ~= false then
     map({ "i", "n" }, "<Tab>", handle.toggle_mark, mo)
+    if opts.mark_key then
+      map({ "i", "n" }, opts.mark_key, handle.toggle_mark, mo)
+    end
   end
   -- Caller keys: lhs -> function(handle), in the prompt window (insert and normal mode).
   for lhs, fn in pairs(opts.keys or {}) do

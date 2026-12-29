@@ -419,6 +419,36 @@ local function provider_list(provider_list_fn, opts, move)
   return handle
 end
 
+---The options with a `mark_key` only where it is to be bound, so that no engine has to ask: there are marks, it is a
+---key a list can bind while it is typed in, and no action has it.
+---@param opts Lib.Pick.ListOpts
+---@return Lib.Pick.ListOpts
+local function with_mark_key(opts)
+  local key = opts.mark_key
+  if key == nil then
+    return opts
+  end
+  local bound = opts.marks ~= false
+  if type(key) ~= "string" or not key:match("^<[^<>]+>$") then
+    vim.notify(
+      ("lib.nvim.pick: mark_key %s is no key for a list that is typed in"):format(vim.inspect(key)),
+      vim.log.levels.WARN
+    )
+    bound = false
+  end
+  for _, action in pairs(bound and opts.actions or {}) do
+    if type(action) == "table" and type(action.key) == "string" then
+      bound = bound and vim.keycode(action.key) ~= vim.keycode(key)
+    end
+  end
+  if bound then
+    return opts
+  end
+  opts = vim.tbl_extend("force", {}, opts)
+  opts.mark_key = nil
+  return opts
+end
+
 ---@param opts Lib.Pick.ListOpts
 ---@param move Lib.Pick.Move|nil
 ---@return Lib.Pick.Handle|nil
@@ -484,7 +514,7 @@ end
 function M.list(opts)
   assert(type(opts) == "table", "lib.nvim.pick.list: opts must be a table")
   local move
-  opts, move = require("lib.nvim.pick.move").follow(opts)
+  opts, move = require("lib.nvim.pick.move").follow(with_mark_key(opts))
   local handle, reason = open_list(opts, move)
   if move and handle then
     move.opened(handle)

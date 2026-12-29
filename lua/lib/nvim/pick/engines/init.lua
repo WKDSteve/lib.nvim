@@ -326,6 +326,7 @@ function M.own_list(name)
       title = opts.title or "Pick",
       query = opts.query,
       marks = opts.marks ~= false,
+      mark_key = opts.mark_key,
       rows = {},
       keys = {},
     }

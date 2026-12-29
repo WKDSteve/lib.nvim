@@ -323,7 +323,7 @@ local p = kit.picker({
   on_submit = function(idx, line, item) open(item) end,
   on_close = function() end,
 })
--- <Tab> marks and moves down. p.current() / p.marked() / p.set_items(items, { cursor_key?, keep_marks? }) /
+-- <Tab> marks and moves down (`mark_key = "<C-Space>"`: that key, too). p.current() / p.marked() / p.set_items(items, { cursor_key?, keep_marks? }) /
 -- p.set_title(t) / p.is_closed()
 ```
 

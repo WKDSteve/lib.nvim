@@ -169,6 +169,7 @@ function M.list(opts)
     format = opts.format,
     selectable = opts.selectable,
     marks = opts.marks,
+    mark_key = opts.mark_key,
     title = opts.title,
     preview = preview,
     on_move = opts.on_move,

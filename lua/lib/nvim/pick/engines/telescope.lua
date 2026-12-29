@@ -228,6 +228,12 @@ function M.open(call)
             call.moved(entry and entry.value.index)
           end)
         end
+        if call.mark_key then
+          map({ "i", "n" }, call.mark_key, function()
+            actions.toggle_selection(bufnr)
+            actions.move_selection_worse(bufnr)
+          end, { desc = "mark the row", nowait = true })
+        end
         for _, key in ipairs(call.keys) do
           map({ "i", "n" }, key.key, function()
             choose(key.run)

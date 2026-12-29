@@ -193,6 +193,61 @@ return function(H)
     eq(got and got[2][1], "a")
   end
 
+  -- mark_key: beside <Tab>, and where an action has <Tab>
+  do
+    local got
+    local function choose(sel)
+      got = table.concat(sel.marked, ",")
+    end
+    local function open(more)
+      got = nil
+      return pick.list(vim.tbl_extend("force", {
+        items = { "a", "b", "c" },
+        mark_key = "<C-Space>",
+        on_select = function(_, sel)
+          choose(sel)
+        end,
+      }, more or {}))
+    end
+    open()
+    keys("<C-Space>")
+    keys("<Tab>")
+    keys("<CR>")
+    eq(got, "a,b", "mark_key marks and moves on, <Tab> as before")
+    open({ actions = { fav = { key = "<Tab>", fn = choose } } })
+    keys("<C-Space>")
+    keys("<C-Space>")
+    keys("<Tab>")
+    eq(got, "a,b", "mark_key where an action has <Tab>")
+
+    -- what an engine is asked for
+    local seen
+    local undo = pick.register("spec-mark-key", {
+      list = function(o)
+        seen = o.mark_key or "none"
+        return { close = function() end }
+      end,
+    })
+    open()
+    eq(seen, "<C-Space>", "a provider gets it")
+    open({ marks = false })
+    eq(seen, "none", "not without marks")
+    open({ actions = { x = { key = "<c-space>", fn = choose } } })
+    eq(seen, "none", "an action on the same key wins")
+    local notify, told = vim.notify, 0
+    vim.notify = function()
+      told = told + 1
+    end
+    open({ mark_key = "m" })
+    vim.notify = notify
+    eq(seen .. told, "none1", "a letter is typed: told, not bound")
+    if type(undo) == "function" then
+      undo()
+    else
+      pick.unregister("spec-mark-key")
+    end
+  end
+
   -- close() ends without on_cancel; a closing action ends without either
   do
     local got = { cancel = 0, select = 0, act = 0 }

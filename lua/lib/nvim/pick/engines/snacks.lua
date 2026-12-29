@@ -127,6 +127,9 @@ function M.open(call)
   end
 
   local actions, keys = { confirm = chooser() }, {}
+  if call.mark_key then
+    keys[call.mark_key] = { "select_and_next", mode = { "i", "n" } }
+  end
   for i, key in ipairs(call.keys) do
     local name = "lib_pick_key_" .. i
     actions[name] = chooser(key.run)

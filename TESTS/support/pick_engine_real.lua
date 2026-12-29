@@ -335,6 +335,18 @@ return function(H, name)
         ids == "1,2" or ids == "2,3" or ids == "1,3",
         name .. ": two marked, in order: " .. tostring(ids)
       )
+      -- one more key for it, where an action has <Tab>
+      local tab =
+        "actions = { t = { key = '<Tab>', fn = function(sel) log('tab', #sel.marked) end } }"
+      open("{ cursor_key = 2, mark_key = '<C-e>', " .. tab .. " }")
+      visible("cedar row")
+      on(2)
+      keys("<C-e>")
+      vim.wait(80)
+      keys("<C-e>")
+      vim.wait(200)
+      keys("<Tab>")
+      ended({ "tab 2" }, "mark_key marks, <Tab> is the action")
       open("{ cursor_key = 1, marks = false }")
       visible("cedar row")
       vim.wait(150)

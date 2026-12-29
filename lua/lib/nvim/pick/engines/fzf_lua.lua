@@ -9,7 +9,7 @@ local NAMES = { cr = "enter", ["return"] = "enter", bs = "bspace", del = "delete
 ---`<M-s>` in the words of fzf: `alt-s`.
 ---@param key string
 ---@return string
-local function fzf_key(key)
+function M.key(key)
   local rest, has = key:lower():match("^<(.+)>$"), {}
   while rest:match("^[macs]%-.") do
     has[rest:sub(1, 1)] = true
@@ -189,7 +189,7 @@ function M.open(call)
   -- one of the caller's, or <CR>, is the caller's
   actions["enter"], actions["default"] = nil, chooser()
   for _, key in ipairs(call.keys) do
-    actions[fzf_key(key.key)] = chooser(key.run)
+    actions[M.key(key.key)] = chooser(key.run)
   end
 
   if call.moved then
@@ -197,6 +197,14 @@ function M.open(call)
       call.moved(line and rows_of({ line })[1])
       -- with words typed ahead the row of that number is any other one
     end, (call.query or "") == "" and lines[call.cursor] or nil)
+  end
+
+  local binds = {}
+  if call.cursor then
+    binds.load = ("pos(%d)"):format(call.cursor)
+  end
+  if call.mark_key then
+    binds[M.key(call.mark_key)] = "toggle+down"
   end
 
   M.close_open()
@@ -210,7 +218,7 @@ function M.open(call)
       ["--with-nth"] = "1",
     },
     previewer = places and M.place_previewer(places) or nil,
-    keymap = call.cursor and { fzf = { load = ("pos(%d)"):format(call.cursor) } } or nil,
+    keymap = next(binds) and { fzf = binds } or nil,
     winopts = {
       on_create = function()
         if created then
