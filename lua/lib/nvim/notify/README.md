@@ -8,7 +8,7 @@
   - [Minimum level per plugin: `min_level`](#minimum-level-per-plugin-min_level)
   - [`popup = true`](#popup--true-toast-instead-of-messages)
     - [Configuring the toast (cap, min level, timeouts)](#configuring-the-toast-cap-min-level-timeouts)
-    - [Global default: `notify.setup({ popup = true })`](#global-default-notifysetup-popup--true)
+    - [Global default: `notify.setup({ popup = true })`](#global-default-notifysetup-popup--true-)
     - [Full text: `expand_last()` and the history's `<C-s>` toggle](#full-text-expand_last-and-the-historys-c-s-toggle)
     - [`:Lib notify last | history | dismiss | clear`](#lib-notify-last--history--dismiss--clear)
   - [`lib.nvim.notify.safe`](#libnvimnotifysafe)
