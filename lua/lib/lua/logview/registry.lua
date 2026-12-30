@@ -26,6 +26,7 @@
 --- Pure: no `vim`, no `os`; the caller reads its config and reports the issues.
 
 local detect_mod = require("lib.lua.logview.detect")
+local shared = require("lib.lua.logview.formats.shared")
 local time = require("lib.lua.time.parse")
 
 local M = {}
@@ -256,7 +257,7 @@ local function parse_by_patterns(spec)
       end
       if ms then
         e.t_ms = ms
-        e.offset_min = type(info) == "table" and info.zone and info.offset_min or nil
+        shared.zone(e, info)
         e.time = time.format(ms, "time", e.offset_min)
       end
     end

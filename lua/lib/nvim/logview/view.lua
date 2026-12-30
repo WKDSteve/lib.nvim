@@ -1802,7 +1802,8 @@ function F.create(given)
     local s
     local ctx = {
       note = function()
-        return left_out_text(doc)
+        local zones = require("lib.lua.logview.merge").zone_text(doc)
+        return left_out_text(doc) or (zones and ("── %s ──"):format(zones)) or nil
       end,
       mode = function()
         return s.mode

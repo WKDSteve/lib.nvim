@@ -35,6 +35,7 @@
 
 local embed = require("lib.lua.logview.embed")
 local registry = require("lib.lua.logview.registry")
+local shared = require("lib.lua.logview.formats.shared")
 local time = require("lib.lua.time.parse")
 
 local M = {}
@@ -220,7 +221,7 @@ local function parse_text(raw, ctx)
   local ms, info = time.parse(stamp, { filename = ctx and ctx.filename })
   if ms then
     e.t_ms = ms
-    e.offset_min = type(info) == "table" and info.zone and info.offset_min or nil
+    shared.zone(e, info)
     e.time = time.format(ms, "time", e.offset_min)
   end
   local session, source, instance, rest = split_text_prefix(raw.head:sub(#stamp + 2))
@@ -266,7 +267,7 @@ function M.parse(raw, ctx)
     if ms then
       e.t_ms = ms
       -- Shown as written: in the zone the timestamp carries.
-      e.offset_min = type(info) == "table" and info.zone and info.offset_min or nil
+      shared.zone(e, info)
       e.time = time.format(ms, "time", e.offset_min)
     end
   end

@@ -210,6 +210,10 @@ function M.document(doc, opts)
   out[#out + 1] = ("| Format | %s |"):format(
     doc.known and M.escape(doc.format.label) or "unbekannt (Zeile für Zeile)"
   )
+  local zones = require("lib.lua.logview.merge").zone_text(doc, "de")
+  if zones then
+    out[#out + 1] = ("| Zeitzone | %s |"):format(M.escape(zones))
+  end
   for _, f in ipairs(doc.header or {}) do
     out[#out + 1] = ("| %s | %s |"):format(M.escape(f.key), M.escape(f.value))
   end

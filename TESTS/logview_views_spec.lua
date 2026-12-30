@@ -396,6 +396,221 @@ return function(H)
         )
       end)
 
+      describe("a log that writes no zone", function()
+        local AGENT = FIXTURES .. "zone-agent-log4net.log" -- log4net: no zone
+        local SERVICE = FIXTURES .. "zone-service-serilog.log" -- Serilog text: +01:00
+
+        ---@param d Lib.Logview.Doc
+        ---@return string[]  `file:line` in the order of the merge
+        local function order_of(d)
+          local out = {}
+          for i, e in ipairs(d.entries) do
+            out[i] = e.file .. ":" .. e.src
+          end
+          return out
+        end
+
+        --- UTC milliseconds of 2026-12-14 at h:m:s.ms.
+        local function dec(h, m, s, ms)
+          return time.civil_ms(2026, 12, 14, h, m, s, ms)
+        end
+
+        --- An invented log: `stamps` as `shared.time` reads them.
+        ---@param path string
+        ---@param stamps string[]
+        ---@param media? boolean
+        ---@return Lib.Logview.Doc
+        local function log(path, stamps, media)
+          local entries = {}
+          for i, stamp in ipairs(stamps) do
+            local e = { src = i, src_end = i, kind = "", text = stamp }
+            shared.time(e, stamp)
+            entries[i] = e
+          end
+          return {
+            path = path,
+            known = true,
+            format = { label = "invented", media = media },
+            lines = #stamps,
+            bytes = 0,
+            entries = entries,
+          }
+        end
+
+        it("stands beside a log with one: log4net and Serilog text of one machine", function()
+          local d = merge.build({ doc_of(AGENT), doc_of(SERVICE) })
+          assert.same({ "2:1", "1:1", "2:2", "2:3", "1:2", "2:4" }, order_of(d))
+          local e = d.entries[5]
+          assert.equals(dec(8, 44, 58, 640), e.t_ms)
+          assert.equals(60, e.offset_min)
+          assert.is_true(e.zone_assumed)
+          assert.equals("09:44:58.640", e.time) -- as written
+          assert.same(
+            { logs = { { file = 1, offset_min = 60, by = "assumed" } }, offsets = { 60 } },
+            d.zoneless
+          )
+          assert.equals(
+            "no zone written: zone-agent-log4net read as +01:00 (assumed)",
+            merge.zone_text(d)
+          )
+          assert.equals(
+            "nicht angegeben: zone-agent-log4net gelesen als +01:00 (angenommen)",
+            merge.zone_text(d, "de")
+          )
+        end)
+
+        it("a given zone wins, and merging the same docs again does not add up", function()
+          local docs = { doc_of(AGENT), doc_of(SERVICE) }
+          merge.build(docs)
+          local d = merge.build(docs, { zones = { [AGENT] = -300 } })
+          assert.equals(dec(12, 5, 2, 311), docs[1].entries[1].t_ms)
+          assert.equals(
+            "no zone written: zone-agent-log4net read as -05:00 (given)",
+            merge.zone_text(d)
+          )
+          merge.build(docs)
+          assert.equals(dec(6, 5, 2, 311), docs[1].entries[1].t_ms)
+          -- read alone afterwards: as written again
+          merge.place_alone(docs[1])
+          assert.equals(dec(7, 5, 2, 311), docs[1].entries[1].t_ms)
+          assert.is_nil(docs[1].entries[1].offset_min)
+        end)
+
+        it("two offsets are no answer (two machines, summer time): as written, and said", function()
+          local agent = log("agent.log", { "2026-10-25 02:30:00" })
+          for _, others in ipairs({
+            { log("a.log", { "2026-10-25 02:00:00 +02:00", "2026-10-25 02:10:00 +01:00" }) },
+            {
+              log("a.log", { "2026-10-25 02:00:00 +02:00" }),
+              log("b.log", { "2026-10-25 02:10:00 +01:00" }),
+            },
+          }) do
+            local d = merge.build({ agent, unpack(others) })
+            assert.equals(time.civil_ms(2026, 10, 25, 2, 30, 0, 0), agent.entries[1].t_ms)
+            assert.is_nil(agent.entries[1].offset_min)
+            assert.equals(
+              "no zone written: agent read as UTC (the other logs write +01:00, +02:00)",
+              merge.zone_text(d)
+            )
+          end
+        end)
+
+        it("Z says nothing about the machine's clock, +00:00 does", function()
+          local agent = log("agent.log", { "2026-12-14 09:00:00" })
+          local events = log("events.log", { "2026-12-14 08:00:00Z" })
+          local d = merge.build({ agent, events, log("svc.log", { "2026-12-14 09:00:00 +01:00" }) })
+          assert.equals(dec(8, 0, 0, 0), agent.entries[1].t_ms)
+          assert.same({ 60 }, d.zoneless.offsets)
+          d = merge.build({ agent, events })
+          assert.equals(dec(9, 0, 0, 0), agent.entries[1].t_ms)
+          assert.equals(
+            "no zone written: agent read as UTC (the other logs write UTC)",
+            merge.zone_text(d)
+          )
+          d = merge.build({
+            agent,
+            log("svc.log", { "2026-12-14 09:00:00 +01:00" }),
+            log("utc.log", { "2026-12-14 08:00:00 +00:00" }),
+          })
+          assert.equals("none", d.zoneless.logs[1].by)
+        end)
+
+        it("a log that writes a zone on some lines is read on its own one", function()
+          local mixed = log("mixed.log", { "2026-12-14 10:00:00 +02:00", "2026-12-14 10:00:01" })
+          merge.build({ mixed, log("svc.log", { "2026-12-14 09:00:00 +01:00" }) })
+          assert.equals(dec(8, 0, 1, 0), mixed.entries[2].t_ms)
+        end)
+
+        it("nothing is said when every log writes a zone, or none does", function()
+          assert.is_nil(merge.build({ doc_of(SERVICE), doc_of(GATEWAY) }).zoneless)
+          local d = merge.build({ doc_of(AGENT), log("b.log", { "2026-12-14 09:00:00" }) })
+          assert.is_nil(d.zoneless)
+          assert.is_nil(merge.zone_text(d))
+        end)
+
+        it("screenshots follow the logs, are no evidence, and get no row when left", function()
+          local shots = log("shots", { "2026-12-14 09:00:00", "2026-12-14 09:00:00 +05:00" }, true)
+          local agent = log("agent.log", { "2026-12-14 09:00:00" })
+          local svc = log("svc.log", { "2026-12-14 09:00:00 +01:00" })
+          merge.build({ agent, svc, shots })
+          assert.equals(dec(8, 0, 0, 0), agent.entries[1].t_ms)
+          assert.equals(dec(8, 0, 0, 0), shots.entries[1].t_ms)
+          local d = merge.build({ svc, log("x.log", { "2026-12-14 09:00:00 +02:00" }), shots })
+          assert.is_nil(d.zoneless)
+        end)
+
+        it("a clock without a date gets the zone too, on the day it had there", function()
+          -- 23:30 UTC on 2026-03-01 is 00:30 on 2026-03-02 at +01:00.
+          local svc = log("svc.log", { "2026-03-02 00:30:00 +01:00" })
+          local undated = module_log({ "0:40:00.000", "8:10:00.000" })
+          local d = merge.build({ svc, undated })
+          assert.equals(at(0, 40, 0, 0) - 3600000, undated.entries[1].t_ms)
+          assert.equals(at(7, 10, 0, 0), undated.entries[2].t_ms)
+          assert.equals(at(0, 0, 0, 0), d.undated.day_ms)
+          -- without a date anywhere a zone changes nothing
+          d = merge.build({ undated }, { zones = { ["*"] = 60 } })
+          assert.equals(40 * 60000, undated.entries[1].t_ms)
+          assert.is_nil(d.zoneless)
+        end)
+
+        it("shared.clock: a clock whose text has no zone claims none", function()
+          local e = {}
+          shared.clock(e, "8:10:00.000", { filename = "Log_20261214.txt" })
+          assert.is_true(e.dated)
+          assert.is_nil(e.offset_min)
+        end)
+
+        it("parse_zones: one zone for all, or by name; what it cannot use, it says", function()
+          local docs = {
+            log("C:/x/Agent.log", { "2026-12-14 09:00:00" }),
+            log("C:/x/Agent-old.log", { "2026-12-14 09:00:00" }),
+            log("C:/x/Service.log", { "2026-12-14 09:00:00 +01:00" }),
+          }
+          local function ok(text)
+            local zones, err = merge.parse_zones(text, docs)
+            assert.is_nil(err)
+            return zones
+          end
+          local function err(text, list)
+            local zones, e = merge.parse_zones(text, list or docs)
+            assert.is_nil(zones)
+            return e
+          end
+          assert.same({ ["*"] = 60 }, ok("+01:00"))
+          assert.same({ ["*"] = -330 }, ok("-5:30"))
+          assert.same({ ["*"] = 0 }, ok("utc"))
+          assert.same({ ["C:/x/Agent.log"] = 60 }, ok("agent=+0100"))
+          assert.same(
+            { ["C:/x/Agent.log"] = 60, ["C:/x/Agent-old.log"] = 0 },
+            ok("Agent.log = +1, old=Z")
+          )
+          assert.truthy(err("agen=+1"):find("names several logs: Agent, Agent-old", 1, true))
+          assert.truthy(err("nope=+1"):find("no log of the merge is named nope", 1, true))
+          assert.truthy(err("service=+2"):find("Service has no time without a zone", 1, true))
+          for _, bad in ipairs({ "agent", "+130", "+15:00", "+01:60", "agent=", "agent=CET" }) do
+            assert.truthy(err(bad):find("not a zone", 1, true), bad)
+          end
+          assert.truthy(err("=+1"):find("no log named", 1, true))
+          assert.truthy(err(" , "):find("no zone given", 1, true))
+          assert.truthy(
+            err("+1", { module_log({ "8:10:00.000" }) }):find("no log has a date", 1, true)
+          )
+        end)
+
+        it("the export names the zone in its head", function()
+          local d = merge.build({ doc_of(AGENT), doc_of(SERVICE) })
+          local text = table.concat(require("lib.lua.logview.export").document(d, {}), "\n")
+          assert.truthy(
+            text:find(
+              "| Zeitzone | nicht angegeben: zone-agent-log4net gelesen als +01:00",
+              1,
+              true
+            ),
+            text
+          )
+        end)
+      end)
+
       it("tags: the name without extension, cut, numbered when two read the same", function()
         assert.same(
           { "1:svc", "2:svc", "other" },

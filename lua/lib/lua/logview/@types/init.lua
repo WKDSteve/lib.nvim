@@ -21,6 +21,8 @@
 ---@field src_end integer  last original line
 ---@field t_ms? integer  milliseconds since 1970: UTC when the format writes a zone, else as written
 ---@field offset_min? integer  UTC offset the text writes, in minutes (nil: no zone written, `t_ms` is as written)
+---@field zulu? boolean  the zone is written as `Z`: UTC, not the clock of a machine
+---@field zone_assumed? boolean  a merge read the time on a zone nobody wrote (`merge.place_zoneless`): `offset_min` is that zone
 ---@field dated? boolean  false: the time has no date (neither in the text nor in the file name)
 ---@field clock_ms? integer  an undated time (`dated = false`): milliseconds since midnight of the written clock
 ---@field file? integer  index in `doc.files` of the log the entry comes from (merged view)
@@ -131,6 +133,7 @@
 ---@field header? Lib.Logview.HeaderField[]  the file header, read once (`core.header`)
 ---@field report? boolean  the format is a report: `entries` are sections
 ---@field undated? Lib.Logview.Undated  a merged view: logs whose times have no date, and the day they were put on
+---@field zoneless? Lib.Logview.Zoneless  a merged view: logs whose times have no zone, and how they were read
 ---@field left_out? { lines: integer, bytes: integer, max_lines: integer, max_bytes: integer }  a followed stream past its limit: what is no longer in the doc (`lib.nvim.logview`, `follow`)
 
 --- Logs of a merged view whose times have no date (`core.merge`).
@@ -139,6 +142,19 @@
 ---@field dated boolean  false: no log of the merge has a date, the day is 1970-01-01
 ---@field files integer[]  indexes in `doc.files`
 ---@field entries integer  undated entries in all
+
+--- The zone of logs that write none, in minutes: by the log's path, `*` for all of them.
+---@alias Lib.Logview.Zones table<string, integer>
+
+--- Logs of a merged view whose times have no zone (`merge.place_zoneless`).
+---@class Lib.Logview.Zoneless
+---@field logs Lib.Logview.ZonelessLog[]
+---@field offsets integer[]  the different offsets the logs write, ascending (`Z` is none)
+
+---@class Lib.Logview.ZonelessLog
+---@field file integer  index in `doc.files`
+---@field offset_min? integer  the zone it was read on; nil: as written, as if it were UTC
+---@field by "given"|"assumed"|"none"  who said so
 
 --- One log of a merged view.
 ---@class Lib.Logview.DocFile

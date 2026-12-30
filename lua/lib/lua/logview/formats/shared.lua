@@ -33,6 +33,18 @@ function M.detect(head, is_start, score)
   return hits / dated >= 0.5 and score or 0
 end
 
+--- The zone the text of a time writes, on its entry. Only a written zone counts:
+--- without one the time is taken as written.
+---@param e Lib.Logview.Entry
+---@param info Lib.Time.ParseInfo|string  `time.parse`'s second result
+function M.zone(e, info)
+  if type(info) ~= "table" or not info.zone then
+    return
+  end
+  e.offset_min = info.offset_min
+  e.zulu = info.zone == "Z" or nil
+end
+
 --- Set `t_ms` and `time` of an entry from its timestamp text.
 ---@param e Lib.Logview.Entry
 ---@param stamp string  `2026-10-23 09:59:43,122`, `2026-09-20 09:19:51.215 +00:00`, ISO
@@ -44,8 +56,7 @@ function M.time(e, stamp, ctx)
     if type(info) == "table" then
       M.date_info(e, ms, info)
     end
-    -- Only a zone the text writes counts: without one the time is taken as written.
-    e.offset_min = type(info) == "table" and info.zone and info.offset_min or nil
+    M.zone(e, info)
   end
   local clock = stamp:match("[T ](%d%d?:%d%d:%d%d)")
   local frac = stamp:match("%d%d:%d%d[.,](%d+)")
@@ -86,7 +97,7 @@ function M.clock(e, stamp, ctx)
   M.date_info(e, ms, info)
   if info.has_date then
     e.t_ms = ms
-    e.offset_min = info.offset_min
+    M.zone(e, info)
   end
 end
 

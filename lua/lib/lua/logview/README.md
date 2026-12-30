@@ -63,7 +63,7 @@ change; `doc.build(text, path, { formats = list })` uses a given list.
 | `detect` | scoring of the head lines (`HEAD_LINES`, `THRESHOLD`) |
 | `entries` | `lines(text)`, `cut(lines, is_start, stream_of)` with the original line numbers |
 | `header` | the file header a format reads |
-| `merge` | several docs -> one, by UTC; undated logs put on a day |
+| `merge` | several docs -> one, by UTC; undated logs put on a day, logs without a zone read on the one zone the others write (`doc.zoneless`, `zone_text`) or on a given one (`build(docs, { zones = parse_zones("agent=+01:00", docs) })`) |
 | `collapse` | runs of repeated entries and repeating blocks folded |
 | `range` | a time range text (`24:00-25:00`, `+1h`, dates) read and applied |
 | `timeline` | a timeline model and its text, Markdown and Mermaid renderings |

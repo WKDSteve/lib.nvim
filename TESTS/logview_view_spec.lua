@@ -130,6 +130,28 @@ return function(H)
       assert.equals("LineNr", vim.api.nvim_get_hl(0, { name = "LogviewLnum" }).link)
     end)
 
+    it("a merge names the log without a zone in a row under the header", function()
+      reset()
+      local dir = FIXTURE:match("^(.*)/")
+      local docs = {}
+      for i, name in ipairs({ "zone-agent-log4net.log", "zone-service-serilog.log" }) do
+        docs[i] = doc_of.build(read(dir .. "/" .. name), dir .. "/" .. name)
+      end
+      local merged = require("lib.lua.logview.merge").build(docs)
+      local l = lines(logview.create().open(merged, { tz = "utc" }))
+      assert.equals(1 + 1 + 6 + 1, #l) -- header, zone row, entries, one gap
+      assert.truthy(
+        l[2]:find(
+          "── no zone written: zone-agent-log4net read as +01:00 (assumed) ──",
+          1,
+          true
+        )
+      )
+      assert.truthy(l[7]:find("08:44:58.604", 1, true))
+      assert.truthy(l[8]:find("08:44:58.640", 1, true))
+      assert.is_nil(vim.wo.statusline:find("without zone", 1, true))
+    end)
+
     it("unfolds a page source in place and folds it back", function()
       reset()
       local buf = open(logview.create())
