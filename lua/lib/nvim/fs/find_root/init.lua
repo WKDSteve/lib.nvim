@@ -77,9 +77,9 @@ return function(opts)
   ---@return string
   local function dir_of(path)
     if vim.fn.isdirectory(path) == 1 then
-      return path
+      return matcher.top(path)
     end
-    return vim.fn.fnamemodify(path, ":h")
+    return matcher.top(vim.fn.fnamemodify(path, ":h"))
   end
 
   ---@internal
@@ -141,8 +141,8 @@ return function(opts)
     end
     local current = dir
     for _ = 0, max_depth do
-      local parent = vim.fs.dirname(current)
-      if not parent or parent == current then
+      local parent = matcher.parent(current)
+      if parent == current then
         return nil -- the bound reaches past the filesystem root: unbounded
       end
       current = parent
@@ -167,8 +167,8 @@ return function(opts)
   local function levels(dir, root)
     local n, current = 0, dir
     while current ~= root do
-      local parent = vim.fs.dirname(current)
-      if not parent or parent == current then
+      local parent = matcher.parent(current)
+      if parent == current then
         break
       end
       n, current = n + 1, parent
@@ -226,10 +226,10 @@ return function(opts)
         break
       end
 
-      local parent = vim.fs.dirname(current)
-      -- `dirname` is a fixed point at the filesystem root — that is the stop
-      -- condition, not an error. On Windows a share has nothing above it.
-      if not parent or parent == current or matcher.is_share_root(current) then
+      local parent = matcher.parent(current)
+      -- a fixed point at the filesystem root, and on Windows at a share: that is
+      -- the stop condition, not an error
+      if parent == current then
         break
       end
       current = parent
