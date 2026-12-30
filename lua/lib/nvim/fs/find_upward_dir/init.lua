@@ -28,9 +28,9 @@ local uv = vim.uv or vim.loop
 ---@return string|nil
 return function(names, from, opts)
   local matches = matcher.has_glob(names) and matcher.build(names) or nil
-  local stop = opts and opts.stop
+  local stop = opts and opts.stop and matcher.top(opts.stop)
   local walk = opts and opts.walk or matcher.walk()
-  local dir = literal.home(from)
+  local dir = matcher.top(literal.home(from))
   while true do
     if matches then
       if matcher.holds(matches, dir, walk, names) then
@@ -44,8 +44,8 @@ return function(names, from, opts)
         end
       end
     end
-    local parent = vim.fs.dirname(dir)
-    if not parent or parent == dir or parent == stop or matcher.is_share_root(dir) then
+    local parent = matcher.parent(dir)
+    if parent == dir or parent == stop then
       matcher.finish(walk)
       return nil
     end

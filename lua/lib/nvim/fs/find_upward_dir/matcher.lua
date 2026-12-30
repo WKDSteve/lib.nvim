@@ -49,6 +49,31 @@ function M.is_share_root(dir)
   return device:find("^[^/]+/?$") ~= nil
 end
 
+---The one spelling of the top of a share or a device; any other folder is returned as it is. Neovim 0.13 has a slash at
+---the end of a share it comes to from below (`//server/share/`), older ones have none, and a walk that starts there has
+---what the caller wrote. A share is spelled without, a drive or a volume (`//?/C:/`) with it: without, that is the
+---device, which cannot be listed.
+---@param dir string
+---@return string
+function M.top(dir)
+  if not M.is_share_root(dir) then
+    return dir
+  end
+  local path = dir:gsub("\\", "/"):gsub("/$", "")
+  local device = path:find("^//[?.]/") and not path:find("^//[?.]/[Uu][Nn][Cc]/")
+  return device and path .. "/" or path
+end
+
+---The folder above `dir`, or `dir` itself at the top.
+---@param dir string
+---@return string
+function M.parent(dir)
+  if M.is_share_root(dir) then
+    return dir
+  end
+  return M.top(vim.fs.dirname(dir) or dir)
+end
+
 ---True when any marker uses glob syntax.
 ---@param names string[]
 ---@return boolean

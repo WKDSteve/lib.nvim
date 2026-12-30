@@ -46,7 +46,8 @@ local function joinpath(windows, dir, name)
 end
 
 ---What the walk can run on. Neovim 0.13 takes `dirname` from `fnamemodify(":h")`, which differs at the top: on
----Windows a share is its own parent (before, the walk could go on above it), elsewhere all slashes a path starts with
+---Windows a share is its own parent (before, the walk could go on above it) and has a slash at the end when it is
+---reached from below, elsewhere all slashes a path starts with
 ---stay (the parent of `//server` is `//`, before it `/`).
 local ELSEWHERE = {
   {
@@ -83,7 +84,8 @@ local WINDOWS = {
       if path:find("^//[^/?.][^/]*/[^/]+/?$") then
         return path
       end
-      return dirname_lua(true, path)
+      local dir = dirname_lua(true, path)
+      return matcher.is_share_root(dir) and dir:gsub("/?$", "/", 1) or dir
     end,
   },
 }
@@ -149,6 +151,58 @@ local function walked(H, system, opts, from)
   end)
   H.eq(found, nil, "nothing is there")
   return seen
+end
+
+---The root a `find_root` finder gives when the marker is in `//server/share`; every path counts as a folder.
+---@param H table
+---@param system { windows: boolean, dirname: fun(file: string): string }
+---@param opts table
+---@param from string
+---@return string|nil
+local function found_at_share(H, system, opts, from)
+  local found
+  local function stat(path)
+    return path == "//server/share/.git" and { type = "directory" } or nil
+  end
+  local function find()
+    found = require("lib.nvim.fs.find_root")(opts).find(from)
+  end
+  -- { table, name, stand-in }, each put in place around the ones before it
+  local patches = {
+    { uv, "fs_stat", stat },
+    { uv, "fs_lstat", stat },
+    {
+      uv,
+      "fs_access",
+      function(path)
+        return path:find("^//server/share/?$") ~= nil
+      end,
+    },
+    {
+      vim.fn,
+      "isdirectory",
+      function()
+        return 1
+      end,
+    },
+    {
+      -- as the real one answers for such a path on Windows; another system would make one slash of the two
+      vim.fs,
+      "normalize",
+      function(path)
+        return path
+      end,
+    },
+  }
+  local run = find
+  for _, patch in ipairs(patches) do
+    local inner = run
+    run = function()
+      H.with_patched(patch[1], patch[2], patch[3], inner)
+    end
+  end
+  asked(H, system, run)
+  return found
 end
 
 local CHAIN = { markers = { ".git" }, cache_chain = true }
@@ -223,6 +277,42 @@ return function(H)
       walked(H, system, SKIPPING, "//server/node_modules/x"),
       {},
       system.name .. ": nothing above a share to start at"
+    )
+
+    -- ── one spelling of the share, whether the walk comes to it or starts there ──
+    for _, stop in ipairs({ "//server/share", "//server/share/" }) do
+      same(
+        asked(H, system, function()
+          find_upward_dir({ ".git" }, "//server/share/x", { stop = stop })
+        end),
+        { "//server/share/x/.git" },
+        system.name .. ": the walk stops below " .. stop
+      )
+    end
+    same(
+      walked(H, system, { markers = { ".git" }, max_depth = 0 }, "//server/share/x"),
+      { "//server/share/x/.git" },
+      system.name .. ": max_depth = 0 does not reach the share"
+    )
+    for _, from in ipairs({ "//server/share/x", "//server/share", "//server/share/" }) do
+      for _, chain in ipairs({ true, false }) do
+        eq(
+          found_at_share(H, system, { markers = { ".git" }, cache_chain = chain }, from),
+          "//server/share",
+          ("%s: the share as a root, from %s, cache_chain = %s"):format(
+            system.name,
+            from,
+            tostring(chain)
+          )
+        )
+      end
+    end
+    same(
+      asked(H, system, function()
+        find_upward_dir({ "*.rockspec" }, "//?/C:/x")
+      end),
+      { "//?/C:/x", "//?/C:/" },
+      system.name .. ": a drive in its device spelling is listed as a folder, not as the device"
     )
 
     -- ── the plain names beside a glob whose listing has not come ───────────────
@@ -328,6 +418,16 @@ return function(H)
         ["//?/unc/server/share"] = true,
       }) do
         eq(matcher.is_share_root(dir), top, "share root " .. vim.inspect(dir))
+      end
+      for dir, top in pairs({
+        ["\\\\server\\share\\"] = "//server/share",
+        ["//?/UNC/server/share/"] = "//?/UNC/server/share",
+        ["//?/C:"] = "//?/C:/",
+        ["//?/Volume{0}/"] = "//?/Volume{0}/",
+        ["//server/share/x/"] = "//server/share/x/",
+        ["C:/"] = "C:/",
+      }) do
+        eq(matcher.top(dir), top, "top " .. vim.inspect(dir))
       end
     end)
 
