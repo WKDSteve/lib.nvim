@@ -83,12 +83,14 @@ end
 
 -- ── environment ──────────────────────────────────────────────────────────────
 
----The lib.nvim root (the directory holding `lua/`), from this file's path.
----@return string
-local function lib_root()
-  local src = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/")
-  return (src:gsub("/lua/lib/nvim/companion/init%.lua$", ""))
-end
+---The lib.nvim root (the directory holding `lua/`).
+-- Made absolute while the module is loaded: over a relative runtime path (`rtp+=.`) the source is relative
+-- too and means another folder once Neovim has changed directory.
+local LIB_ROOT = (function()
+  local source = debug.getinfo(1, "S").source:sub(2)
+  local file = ((vim.uv or vim.loop).fs_realpath(source) or source):gsub("\\", "/")
+  return (file:gsub("/lua/lib/nvim/companion/init%.lua$", ""))
+end)()
 
 ---@return string|nil servername
 ---@return string|nil err
@@ -179,7 +181,7 @@ function M.open(opts)
   local direct = opts.terminal == false
   local inner = {
     progpath = vim.v.progpath,
-    root = lib_root(),
+    root = LIB_ROOT,
     server = server,
     id = handle.id,
     headless = direct,

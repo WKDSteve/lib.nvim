@@ -23,6 +23,14 @@
 
 local M = {}
 
+-- Made absolute while the module is loaded: over a relative runtime path (`rtp+=.`) the source is relative
+-- too and means another folder once Neovim has changed directory.
+local ROOT = (function()
+  local source = debug.getinfo(1, "S").source:sub(2)
+  local file = ((vim.uv or vim.loop).fs_realpath(source) or source):gsub("\\", "/")
+  return (file:gsub("/lua/lib/nvim/terminal/ask%.lua$", ""))
+end)()
+
 local uv = vim.uv or vim.loop
 
 --- An open question whose asker has not polled for this long is dropped.
@@ -151,9 +159,7 @@ end
 ---Absolute path of the client script `bin/nvim-ask` (lib.nvim's root `/bin`), `/`-separated.
 ---@return string
 function M.script()
-  local here = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/")
-  local root = here:gsub("/lua/lib/nvim/terminal/ask%.lua$", "")
-  return root .. "/bin/nvim-ask"
+  return ROOT .. "/bin/nvim-ask"
 end
 
 ---Number of questions still tracked (open or answered but not fetched). For tests and health.

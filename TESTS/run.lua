@@ -394,6 +394,7 @@ local specs = {
   "mutate_spec.lua",
   "lock_spec.lua",
   "lock_script_path_spec.lua",
+  "relative_rtp_paths_spec.lua",
   "neotree_watch_spec.lua",
   "watch_spec.lua",
   "composer_spec.lua",
