@@ -10,7 +10,7 @@
 --- and requests that took long (`dur_ms`). Three renderings of one model:
 ---   text      rows of block characters, for Neovim's float
 ---   markdown  a table per column with a bar, for the live view and the export
----             (mdview.nvim renders no Mermaid and drops inline SVG)
+---             (mdview.nvim drops inline SVG)
 ---   mermaid   a `gantt` chart (logs as sections, errors as milestones), for an
 ---             exported file read on GitHub, in Obsidian or VS Code
 ---
