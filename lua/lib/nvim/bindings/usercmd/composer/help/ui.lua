@@ -50,10 +50,14 @@ end
 
 --- Rich chooser items for `entries`. Headings are dropped when there is only
 --- one section (a lone "Subcommands" title says nothing).
+---
+--- The descriptions are what the float is opened to read, so they are drawn in its
+--- own text colour: a muted one is hard to read, most of all on the selected row.
 ---@param entries Lib.UserCmd.Composer.Help.Entry[]
+---@param desc_hl string|false|nil  # highlight group of the descriptions, none: the text colour of the float
 ---@return table[] items          # chooser items; each carries its `entry`
 ---@return integer|nil first      # index of the first pickable item
-function M.build_items(entries)
+function M.build_items(entries, desc_hl)
   local headings = 0
   for _, e in ipairs(entries) do
     if e.kind == "heading" then
@@ -92,12 +96,14 @@ function M.build_items(entries)
       if e.desc and e.desc ~= "" then
         local gap = "  "
         local desc = clip((e.desc:gsub("[\r\n]+", " ")), desc_budget)
-        hls[#hls + 1] = {
-          line = 0,
-          col_start = #text + #gap,
-          col_end = #text + #gap + #desc,
-          hl_group = "KitMuted",
-        }
+        if desc_hl then
+          hls[#hls + 1] = {
+            line = 0,
+            col_start = #text + #gap,
+            col_end = #text + #gap + #desc,
+            hl_group = desc_hl,
+          }
+        end
         text = text .. gap .. desc
       end
       items[#items + 1] = {
@@ -118,10 +124,10 @@ end
 --- free-text argument is exactly one inert `{name}  what it is for` row, and
 --- that row is the answer (`<Esc>` closes it, `on_cancel` hears about that).
 ---@param entries Lib.UserCmd.Composer.Help.Entry[]
----@param opts { title?: string, on_pick: fun(entry: Lib.UserCmd.Composer.Help.Entry), on_cancel?: fun() }
+---@param opts { title?: string, desc_hl?: string|false, on_pick: fun(entry: Lib.UserCmd.Composer.Help.Entry), on_cancel?: fun() }
 ---@return boolean opened  # false when there is nothing to draw or the float could not open
 function M.open(entries, opts)
-  local items, first = M.build_items(entries)
+  local items, first = M.build_items(entries, opts.desc_hl)
   if #items == 0 then
     return false
   end

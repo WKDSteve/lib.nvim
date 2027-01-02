@@ -344,6 +344,50 @@ return function(H)
     vim.fn.strdisplaywidth(long[1].lines[1]) <= vim.o.columns,
     "ui: a long description is cut to the screen"
   )
+  -- The descriptions are read, not glanced at: the text colour of the float, unless a group is named.
+  local function desc_groups(desc_hl)
+    local row = help_ui.build_items(
+      { { kind = "sub", label = "a", insert = "a", desc = "what it does" } },
+      desc_hl
+    )[1]
+    local at, out = row.lines[1]:find("what it does", 1, true) - 1, {}
+    for _, h in ipairs(row.highlights) do
+      if (h.col_end or math.huge) > at then
+        out[#out + 1] = h.hl_group
+      end
+    end
+    return table.concat(out, " ")
+  end
+  eq(desc_groups(), "", "ui: a description has the text colour of the float")
+  eq(desc_groups("Comment"), "Comment", "ui: desc_hl names another group")
+  do
+    local real_open, real_uis, seen = help_ui.open, vim.api.nvim_list_uis, {}
+    vim.api.nvim_list_uis = function()
+      return { {} }
+    end
+    help_ui.open = function(_, opts)
+      seen[#seen + 1] = tostring(opts.desc_hl)
+      return true
+    end
+    local state = { name = "Demo", base = "Demo ", committed = {}, lead = "" }
+    local passed, err = pcall(function()
+      help.open(root, state, {})
+      composer.setup({ help = { desc_hl = "Comment" } })
+      help.open(root, state, {})
+      composer.setup({ help = {} })
+      help.open(root, state, {})
+      composer.setup({ help = { desc_hl = false } })
+      help.open(root, state, {})
+    end)
+    help_ui.open, vim.api.nvim_list_uis = real_open, real_uis
+    help.cfg.desc_hl = nil
+    ok(passed, tostring(err))
+    eq(
+      table.concat(seen, " "),
+      "nil Comment Comment false",
+      "setup: help.desc_hl reaches the float and stays"
+    )
+  end
   local _, none = help_ui.build_items({ { kind = "hint", label = "{x}" } })
   eq(none, nil, "ui: nothing pickable -> no first item")
 

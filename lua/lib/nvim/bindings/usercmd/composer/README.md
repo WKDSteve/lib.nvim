@@ -490,6 +490,7 @@ It is **off** until you ask for it:
 composer.setup({ help = { keymap = "<C-\\>h" } })   -- cheatsheet key (command-line mode)
 composer.verb("Clipboard", { help = true, ... })    -- opt this verb in
 composer.setup({ help = { enable = true } })        -- or: every verb, minus `help = false`
+composer.setup({ help = { desc_hl = "Comment" } })  -- quieter descriptions; default: the text colour of the float
 ```
 
 A verb is on when `spec.help == true`, or `help.enable` is set and

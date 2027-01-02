@@ -28,7 +28,7 @@ local complete = require("lib.nvim.bindings.usercmd.composer.complete")
 
 local M = {}
 
----@type { enable: boolean, keymap: string|false|nil }
+---@type { enable: boolean, keymap: string|false|nil, desc_hl: string|false|nil }
 M.cfg = { enable = false, keymap = nil }
 
 --- Applied keymap lhs, so a second `setup` replaces it instead of stacking.
@@ -271,6 +271,7 @@ function M.open(root, state, opts)
     local ok_ui, shown =
       pcall(require("lib.nvim.bindings.usercmd.composer.help.ui").open, result.items, {
         title = title,
+        desc_hl = M.cfg.desc_hl,
         on_pick = function(entry)
           restored = true
           feed_cmdline(M.insertion(state, entry))
@@ -533,6 +534,9 @@ function M.setup(opts)
   if opts.keymap ~= nil then
     M.cfg.keymap = opts.keymap
     M.set_keymap(opts.keymap)
+  end
+  if opts.desc_hl ~= nil then
+    M.cfg.desc_hl = opts.desc_hl
   end
 end
 

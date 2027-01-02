@@ -251,8 +251,8 @@ composer.document({path?})                       *lib.nvim-composer-document*
 
 composer.setup({opts?})                             *lib.nvim-composer-setup*
     Configure docs defaults and the help float:
-    `{ docs = { path, mode }, help = { enable, keymap } }`. A section left
-    out stays as it is.
+    `{ docs = { path, mode }, help = { enable, keymap,
+    desc_hl } }`. A section left out stays as it is.
 
 composer.register_type({name}, {def})       *lib.nvim-composer-register_type*
     Register a custom argument type `{ validate, complete? }`.
@@ -290,5 +290,9 @@ A verb is on when `spec.help == true`, or `help.enable` is set and
 `spec.help ~= false`. For such a verb the float also replaces the usage
 notification (bare verb without `default`, unfinished or unknown subcommand,
 missing required argument).
+
+The descriptions have the text colour of the float. `help.desc_hl` names a
+highlight group for them instead (`"Comment"` for quieter ones), `false` goes
+back to the default.
 
 vim:tw=78:ts=8:sw=8:et:ft=help:norl:

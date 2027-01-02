@@ -202,6 +202,7 @@
 ---@class Lib.UserCmd.Composer.HelpOpts
 ---@field enable? boolean   # turn the help on for every verb that does not say `help = false` (default false: only verbs with `help = true`)
 ---@field keymap? string|false  # Cmdline-mode key that opens the cheatsheet for the verb being typed (default: none)
+---@field desc_hl? string|false  # highlight group of the descriptions in the float (default: none, the text colour of the float)
 
 ---@class Lib.UserCmd.Composer.SetupOpts
 ---@field docs? Lib.UserCmd.Composer.DocsOpts
@@ -210,7 +211,7 @@
 
 --- `lib.nvim.bindings.usercmd.composer.help`: the option float (see its module doc).
 ---@class Lib.UserCmd.Composer.Help
----@field cfg          { enable: boolean, keymap: string|false|nil }
+---@field cfg          { enable: boolean, keymap: string|false|nil, desc_hl: string|false|nil }
 ---@field enabled      fun(spec: Lib.UserCmd.Composer.Spec|nil): boolean
 ---@field parse_line   fun(line: string, quotes?: boolean): Lib.UserCmd.Composer.Help.State|nil
 ---@field sanitize     fun(line: string): string
