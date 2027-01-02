@@ -232,6 +232,7 @@ local specs = {
   "ui_kit_spec.lua",
   "ui_kit_preview_command_spec.lua",
   "ui_kit_preview_buffer_spec.lua",
+  "ui_kit_preview_gallery_spec.lua",
   "ui_kit_message_log_spec.lua",
   "ui_kit_history_spec.lua",
   "ui_kit_create_on_missing_spec.lua",

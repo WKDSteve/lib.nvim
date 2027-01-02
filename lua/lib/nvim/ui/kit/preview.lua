@@ -177,7 +177,9 @@ local function render_gallery(resolved)
     push("  confirm", "KitTitle")
   end
   local prefix = g and (g.v .. "   ") or "    "
-  push(prefix .. "[ Yes ]  [ No ]  [ Cancel ]")
+  local buttons = "[ Yes ]  [ No ]  [ Cancel ]"
+  -- "   " is the indent of the row inside the box
+  push(prefix .. buttons .. (g and (string.rep(" ", W - 3 - #buttons) .. g.v) or ""))
   do
     local start = #prefix + #"[ Yes ]  "
     hls[#hls + 1] =
@@ -197,7 +199,9 @@ local function render_gallery(resolved)
     push(g.bl .. string.rep(g.h, W) .. g.br, "KitBorder")
   end
   push("")
-  push("underlined letter = hotkey (KitHotkey) · q = close · <Tab> cycles presets", "KitMuted")
+  -- Two short lines: the window is half the screen and does not wrap.
+  push("underlined letter = hotkey (KitHotkey)", "KitMuted")
+  push("q = close · <Tab> cycles presets", "KitMuted")
 
   return lines, hls
 end
